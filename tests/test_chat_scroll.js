@@ -15,7 +15,8 @@ function fixture() {
         clientHeight: 200,
         get scrollTop() { return top; },
         set scrollTop(value) { top = Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight)); },
-        addEventListener(type, handler) { listeners[type] = handler; },
+        addEventListener(type, handler) { listeners[type] = (event = {}) => handler({...event, target: event.target || messages}); },
+        removeEventListener(type) { delete listeners[type]; },
     };
     const context = vm.createContext({document: {getElementById: () => messages, addEventListener(type, handler) { listeners[type] = handler; }}, CopyControls: {observe() {}}});
     vm.runInContext(state + '\nlet _suppressScroll = false;\n' + follow, context);
@@ -100,12 +101,87 @@ test('touch upward reading gesture pauses and returning down resumes', () => {
     messages.scrollHeight += 100;
     scroll();
     assert.equal(messages.scrollTop, 790);
+    listeners.touchend({touches: []});
+    listeners.touchstart({touches: [{clientY: 110}]});
     listeners.touchmove({touches: [{clientY: 0}]});
     messages.scrollTop = 900;
     listeners.scroll();
+    listeners.touchend({touches: []});
     messages.scrollHeight += 100;
     scroll();
     assert.equal(messages.scrollTop, 1000);
+});
+
+test('streaming does not move the viewport between touch-down and first movement', () => {
+    const {messages, listeners, scroll} = fixture();
+    listeners.touchstart({touches: [{clientY: 100}]});
+    messages.scrollHeight += 100;
+    scroll();
+    assert.equal(messages.scrollTop, 800);
+    listeners.touchend({touches: []});
+    assert.equal(messages.scrollTop, 900);
+});
+
+test('one-pixel finger reversal cannot undo an upward reading gesture', () => {
+    const {messages, listeners, scroll} = fixture();
+    listeners.touchstart({touches: [{clientY: 100}]});
+    listeners.touchmove({touches: [{clientY: 110}]});
+    messages.scrollTop = 790;
+    listeners.scroll();
+    listeners.touchmove({touches: [{clientY: 109}]});
+    messages.scrollTop = 791;
+    listeners.scroll();
+    listeners.touchend({touches: []});
+    for (let i = 0; i < 100; i++) {
+        messages.scrollHeight += 10;
+        scroll();
+        listeners.scroll();
+    }
+    assert.equal(messages.scrollTop, 791);
+});
+
+test('touch cancellation preserves an upward reading pause', () => {
+    const {messages, listeners, scroll} = fixture();
+    listeners.touchstart({touches: [{clientY: 100}]});
+    listeners.touchmove({touches: [{clientY: 110}]});
+    messages.scrollTop = 790;
+    listeners.touchcancel({touches: []});
+    messages.scrollHeight += 100;
+    scroll();
+    assert.equal(messages.scrollTop, 790);
+});
+
+test('reaching the bottom resumes even when text grows before the scroll event', () => {
+    const {messages, listeners, scroll} = fixture();
+    listeners.touchstart({touches: [{clientY: 100}]});
+    listeners.touchmove({touches: [{clientY: 200}]});
+    messages.scrollTop = 700;
+    listeners.scroll();
+    listeners.touchend({touches: []});
+    listeners.touchstart({touches: [{clientY: 200}]});
+    listeners.touchmove({touches: [{clientY: 100}]});
+    messages.scrollTop = 800;
+    messages.scrollHeight += 100;
+    scroll();
+    listeners.scroll();
+    listeners.touchend({touches: []});
+    assert.equal(messages.scrollTop, 900);
+    messages.scrollHeight += 100;
+    scroll();
+    assert.equal(messages.scrollTop, 1000);
+});
+
+test('downward reading short of the previous bottom does not resume on text growth', () => {
+    const {messages, listeners, scroll} = fixture();
+    listeners.wheel({deltaY: -200});
+    messages.scrollTop = 600;
+    listeners.scroll();
+    listeners.wheel({deltaY: 100});
+    messages.scrollTop = 700;
+    messages.scrollHeight += 100;
+    scroll();
+    listeners.scroll();
+    assert.equal(messages.scrollTop, 700);
 });
 
 test('scroll pill drag pauses before its scroll write and resumes at the bottom', () => {

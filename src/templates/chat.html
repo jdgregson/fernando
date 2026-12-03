@@ -2522,21 +2522,28 @@
 
     let _userScrolledUp = false;
     let _lastScrollTop = 0;
+    let _lastScrollBottom = 0;
     let _resumeFollowingOnScroll = false;
     let _scrollTouchY = null;
+    let _scrollTouchActive = false;
+    let _scrollTouchReading = false;
+    const _scrollTouchTargets = new Set();
     const _messagesEl = document.getElementById('messages');
 
     CopyControls.observe(_messagesEl);
 
-    _messagesEl.addEventListener('scroll', () => {
+    function updateChatScrollPosition() {
         if (_suppressScroll) return;
         const current = _messagesEl.scrollTop;
-        const distFromBottom = _messagesEl.scrollHeight - current - _messagesEl.clientHeight;
+        const bottom = Math.max(0, _messagesEl.scrollHeight - _messagesEl.clientHeight);
+        const distFromBottom = Math.min(bottom, _lastScrollBottom) - current;
         if (_resumeFollowingOnScroll && current > _lastScrollTop && distFromBottom < 20) {
             _userScrolledUp = false;
         }
         _lastScrollTop = current;
-    });
+        _lastScrollBottom = bottom;
+    }
+    _messagesEl.addEventListener('scroll', updateChatScrollPosition);
 
     function chatScrollInput(direction, destination) {
         if (!direction) return;
@@ -2551,15 +2558,43 @@
         if (!event.ctrlKey) chatScrollInput(event.deltaY);
     }, {passive: true});
     _messagesEl.addEventListener('touchstart', event => {
+        if (!_scrollTouchTargets.has(event.target)) {
+            _scrollTouchTargets.add(event.target);
+            event.target.addEventListener('touchmove', moveChatScrollTouch, {passive: true});
+            event.target.addEventListener('touchend', endChatScrollTouch, {passive: true});
+            event.target.addEventListener('touchcancel', endChatScrollTouch, {passive: true});
+        }
+        if (!_scrollTouchActive) _scrollTouchReading = false;
+        _scrollTouchActive = true;
+        _resumeFollowingOnScroll = false;
         _scrollTouchY = event.touches.length === 1 ? event.touches[0].clientY : null;
     }, {passive: true});
-    _messagesEl.addEventListener('touchmove', event => {
+    function moveChatScrollTouch(event) {
         const y = event.touches.length === 1 ? event.touches[0].clientY : null;
-        if (y !== null && _scrollTouchY !== null) chatScrollInput(_scrollTouchY - y);
+        if (y !== null && _scrollTouchY !== null) {
+            const direction = _scrollTouchY - y;
+            if (direction < 0) {
+                _scrollTouchReading = true;
+                chatScrollInput(direction);
+            } else if (direction > 0 && !_scrollTouchReading) {
+                _resumeFollowingOnScroll = true;
+            }
+        }
         _scrollTouchY = y;
-    }, {passive: true});
-    _messagesEl.addEventListener('touchend', () => { _scrollTouchY = null; }, {passive: true});
-    _messagesEl.addEventListener('touchcancel', () => { _scrollTouchY = null; }, {passive: true});
+    }
+    function endChatScrollTouch(event) {
+        _scrollTouchActive = event.touches.length > 0;
+        _scrollTouchY = event.touches.length === 1 ? event.touches[0].clientY : null;
+        if (!_scrollTouchActive) {
+            for (const target of _scrollTouchTargets) {
+                target.removeEventListener('touchmove', moveChatScrollTouch);
+                target.removeEventListener('touchend', endChatScrollTouch);
+                target.removeEventListener('touchcancel', endChatScrollTouch);
+            }
+            _scrollTouchTargets.clear();
+            scrollToBottom();
+        }
+    }
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
             || event.target.closest('input, textarea, select, button, [contenteditable="true"], [role="dialog"]')) return;
@@ -2602,11 +2637,12 @@
     });
     function scrollToBottom(force) {
         if (_suppressScroll) return;
+        updateChatScrollPosition();
         if (force) {
             _userScrolledUp = false;
             _resumeFollowingOnScroll = false;
         }
-        if (_userScrolledUp) return;
+        if (_userScrolledUp || (_scrollTouchActive && !force)) return;
         _messagesEl.scrollTop = _messagesEl.scrollHeight;
         _lastScrollTop = _messagesEl.scrollTop;
     }

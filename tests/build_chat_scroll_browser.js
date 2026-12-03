@@ -61,6 +61,51 @@ window.run = async () => {
     grow();
     await frame();
     check('explicit bottom navigation resumes following', Math.abs(messages.scrollTop - messages.scrollHeight + messages.clientHeight) <= 1);
+    function touch(type, y) {
+        const points = y === null ? [] : [new Touch({identifier: 1, target: messages, clientX: 100, clientY: y})];
+        messages.dispatchEvent(new TouchEvent(type, {touches: points}));
+    }
+    for (let i = 0; i < 50; i++) {
+        touch('touchstart', 100);
+        touch('touchmove', 200);
+        messages.scrollTop -= 100;
+        await frame();
+        touch('touchend', null);
+        touch('touchstart', 200);
+        touch('touchmove', 100);
+        messages.scrollTop = messages.scrollHeight;
+        grow(100);
+        touch('touchend', null);
+        await frame();
+        if (_userScrolledUp || messages.scrollTop !== messages.scrollHeight - messages.clientHeight) throw new Error('Missed streaming resume ' + i);
+        grow(40);
+        await frame();
+        if (messages.scrollTop !== messages.scrollHeight - messages.clientHeight) throw new Error('Lost following ' + i);
+    }
+    check('50 touch return cycles resume despite text growth before scroll delivery', !_userScrolledUp);
+    function targetedTouch(target, type, y) {
+        const points = y === null ? [] : [new Touch({identifier: 1, target, clientX: 100, clientY: y})];
+        target.dispatchEvent(new TouchEvent(type, {touches: points, bubbles: true}));
+    }
+    for (let i = 0; i < 20; i++) {
+        const paragraph = messages.lastElementChild;
+        targetedTouch(paragraph, 'touchstart', 100);
+        paragraph.replaceWith(paragraph.cloneNode(true));
+        targetedTouch(paragraph, 'touchmove', 200);
+        messages.scrollTop -= 100;
+        targetedTouch(paragraph, 'touchend', null);
+        if (!_userScrolledUp || _scrollTouchActive || _scrollTouchTargets.size) throw new Error('Detached reading gesture ' + i);
+        const returning = messages.lastElementChild;
+        targetedTouch(returning, 'touchstart', 200);
+        returning.replaceWith(returning.cloneNode(true));
+        targetedTouch(returning, 'touchmove', 100);
+        messages.scrollTop = messages.scrollHeight;
+        grow(100);
+        targetedTouch(returning, 'touchend', null);
+        await frame();
+        if (_userScrolledUp || _scrollTouchActive || _scrollTouchTargets.size || messages.scrollTop !== messages.scrollHeight - messages.clientHeight) throw new Error('Detached return gesture ' + i);
+    }
+    check('20 paragraph replacements preserve touch pause, release, resume and listener cleanup', !_userScrolledUp);
     document.getElementById('result').textContent = JSON.stringify(results, null, 2);
     return results;
 };
