@@ -17,6 +17,7 @@ class InitialPromptContextTests(unittest.TestCase):
         manager._save = Mock()
         manager._save_pid_map = Mock()
         session = Mock()
+        manager.sessions = {'self': session}
         group_data = {
             'groups': [{'id': 'group', 'name': 'Project', 'color': 'b8860b'}],
             'session_groups': {
