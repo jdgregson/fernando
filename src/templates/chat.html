@@ -607,6 +607,67 @@
         
         renderSessionMetaContent();
         overlay.classList.add('open');
+        refreshSessionMcp();
+    }
+
+    let sessionMcpTimer;
+    let sessionMcpSaving = false;
+
+    async function refreshSessionMcp() {
+        clearTimeout(sessionMcpTimer);
+        const section = document.getElementById('sessionMcpServers');
+        if (!section || !document.getElementById('sessionMetaOverlay')?.classList.contains('open')) return;
+        if (sessionMcpSaving) return;
+        try {
+            const response = await fetch(`/api/chats/${sessionId}/context`, {headers: {'X-API-Key': apiKey}, cache: 'no-store'});
+            if (!response.ok) throw new Error('Unable to load MCP server status');
+            const data = await response.json();
+            section.replaceChildren();
+            const title = document.createElement('div');
+            title.className = 'session-meta-section-title';
+            title.textContent = 'MCP servers';
+            section.appendChild(title);
+            const status = document.createElement('div');
+            status.className = 'session-meta-label';
+            status.textContent = data.mcp_reload_pending ? 'Reload queued after the current turn.' : data.reloading ? 'Reloading chat…' : '';
+            section.appendChild(status);
+            for (const server of data.mcp_servers) {
+                const row = document.createElement('label');
+                row.className = 'session-meta-row';
+                const name = document.createElement('span');
+                name.className = 'session-meta-label';
+                name.textContent = server.name + (server.status === 'failed' || server.status === 'unconfirmed' ? ` (${server.status})` : '');
+                name.title = server.error || server.status;
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = server.loaded;
+                checkbox.indeterminate = (data.mcp_reload_pending || data.reloading) && server.selected !== server.loaded;
+                checkbox.disabled = data.reloading;
+                checkbox.setAttribute('aria-label', server.name);
+                checkbox.onchange = () => {
+                    sessionMcpSaving = true;
+                    section.querySelectorAll('input').forEach(input => input.disabled = true);
+                    socket.timeout(15000).emit('acp_set_mcp_server', {
+                        csrf_token: csrfToken, session_id: sessionId, server: server.name,
+                        enabled: data.mcp_reload_pending ? !server.selected : checkbox.checked
+                    }, (error, result) => {
+                        sessionMcpSaving = false;
+                        if (error || result?.error) {
+                            status.textContent = result?.error || 'MCP selection request timed out. Reopen to check its status.';
+                            checkbox.checked = server.loaded;
+                            section.querySelectorAll('input').forEach(input => input.disabled = false);
+                            return;
+                        }
+                        refreshSessionMcp();
+                    });
+                };
+                row.append(name, checkbox);
+                section.appendChild(row);
+            }
+        } catch (error) {
+            section.textContent = error.message;
+        }
+        sessionMcpTimer = setTimeout(refreshSessionMcp, 2000);
     }
     
     function renderSessionMetaContent() {
@@ -685,6 +746,11 @@
         }
         
         body.appendChild(statsSection);
+        const mcpSection = document.createElement('div');
+        mcpSection.id = 'sessionMcpServers';
+        mcpSection.className = 'session-meta-section';
+        mcpSection.textContent = 'Loading MCP servers…';
+        body.appendChild(mcpSection);
         
         // Context section (if we have working directory info)
         if (agentCwd) {

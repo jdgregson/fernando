@@ -58,6 +58,46 @@ def configure_groups(root, stack):
     os.environ.get("RUN_CONTEXT_INTEGRATION") == "1", "Explicit native ACP check"
 )
 class NativeACPContextTests(unittest.TestCase):
+    def test_per_chat_mcp_reload_preserves_native_conversation(self):
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            configure_groups(root, stack)
+            stack.enter_context(patch.object(context, 'RUNTIME', root / 'runtime'))
+            stack.enter_context(patch.object(chat_history, 'HISTORY_DIR', root / 'history'))
+            stack.enter_context(patch.object(acp, 'HISTORY_DIR', str(root / 'history')))
+            stack.enter_context(patch.object(acp.ACPSession, '_index_rag_background'))
+            stack.enter_context(patch.dict(os.environ, {'KIRO_TEST_SESSIONS_DIR': str(root / 'sessions')}))
+            session = acp.ACPSession('cccccccc')
+            stack.callback(session.unload)
+            session.start()
+            session.ready = True
+            native_id = session.acp_session_id
+            manager = object.__new__(acp.ACPManager)
+            manager._lock = threading.Lock()
+            manager.sessions = {session.id: session}
+            manager._save = Mock()
+            manager._save_pid_map = Mock()
+            manager._broadcast_sessions_list = Mock()
+            stack.enter_context(patch.object(acp, 'acp_manager', manager))
+            for name, enabled, expected in [('beta', True, {'alpha', 'beta'}), ('alpha', False, {'beta'})]:
+                old_process = session.proc
+                self.assertFalse(manager.set_mcp_server(session.id, name, enabled)['queued'])
+                deadline = time.monotonic() + 30
+                while session._reloading and time.monotonic() < deadline:
+                    time.sleep(.1)
+                self.assertTrue(session.ready)
+                self.assertIsNotNone(old_process.poll())
+                self.assertEqual(session.acp_session_id, native_id)
+                self.assertEqual(set(session.context_snapshot['servers']), expected)
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    with session.mcp_startup.lock:
+                        loaded = {name for name, value in session.mcp_startup.servers.items() if value['status'] == 'connected'}
+                    if loaded == expected:
+                        break
+                    time.sleep(.1)
+                self.assertEqual(loaded, expected)
+
     def test_kiro_repeated_move_out_and_back(self):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             root = Path(directory)

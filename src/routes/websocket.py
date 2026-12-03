@@ -494,6 +494,15 @@ def register_handlers(socketio):
             return {'error': str(error)}
         return {'ok': True}
 
+    @socketio.on('acp_set_mcp_server')
+    def acp_set_mcp_server(data):
+        if not validate_csrf(data):
+            return {'error': 'Invalid CSRF token'}
+        try:
+            return acp_manager.set_mcp_server(data.get('session_id'), data.get('server'), data.get('enabled'))
+        except (ValueError, OSError) as error:
+            return {'error': str(error)}
+
     @socketio.on("group_rename")
     def handle_group_rename(data):
         if not validate_csrf(data):

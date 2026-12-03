@@ -311,6 +311,8 @@ class ACPSession:
         self._reloading = False  # True while reload is in progress (prevents race)
         self._start_on_open = False
         self.mcp_startup = MCPStartup(self._publish_mcp_status)
+        self.mcp_overrides = {}
+        self.mcp_reload_pending = False
 
     def _publish_mcp_status(self, event):
         if self.on_event:
@@ -331,8 +333,10 @@ class ACPSession:
         # they must not pin a chat to a deleted template or its previous group.
         group_id = groups.get_session_groups().get('chat:' + self.id)
         snapshot = context_templates.resolve(group_id, self.backend)
+        context_templates.apply_server_overrides(snapshot, self.backend, self.mcp_overrides)
         context_env, context_args = context_templates.prepare(self.id, snapshot, self.backend)
         self.context_snapshot = snapshot
+        self.mcp_reload_pending = False
         generation = self.mcp_startup.begin(snapshot['servers'])
         timer = threading.Timer(120, self.mcp_startup.unconfirmed, args=(
             generation, 'MCP startup has not been confirmed after 120 seconds. Its tools may be unavailable.',
@@ -573,6 +577,8 @@ class ACPSession:
 
     def _drain_agent_messages(self):
         with self._lock:
+            if self.mcp_reload_pending and acp_manager.reload_mcp_context(self.id):
+                return None
             if (self._is_prompting or self._turn_finishing or self._reloading
                     or self._retry_pending or not self.ready or not self._alive
                     or not self.acp_session_id or not self._agent_message_queue):
@@ -1361,6 +1367,8 @@ class ACPManager:
             session.last_interaction = info.get('last_interaction', 0) if isinstance(info, dict) else 0
             session.display_name = name
             session.context_snapshot = info.get('context_snapshot') if isinstance(info, dict) else None
+            session.mcp_overrides = info.get('mcp_overrides', {}) if isinstance(info, dict) else {}
+            session.mcp_reload_pending = info.get('mcp_reload_pending', False) if isinstance(info, dict) else False
             session.pinned_messages = list(info.get('pinned_messages', [])) if isinstance(info, dict) else []
             session.model = info.get('model', session.model) if isinstance(info, dict) else session.model
             self._wire_session_status_callback(session)
@@ -1645,6 +1653,44 @@ class ACPManager:
             raise
         return True
 
+    def set_mcp_server(self, session_id, name, enabled):
+        from src.services import context_templates
+        session = self.get_session(session_id)
+        if not session:
+            raise ValueError('Chat not found')
+        config = context_templates.get_config()
+        if not isinstance(name, str) or name not in config['servers'] or type(enabled) is not bool:
+            raise ValueError('Invalid MCP server selection')
+        context_templates.server_config(config['servers'][name], session.backend)
+        with session._lock:
+            if session._reloading or not session.acp_session_id or (session.is_loaded and not session.ready):
+                raise ValueError('Wait until the chat finishes starting or reloading')
+            session.mcp_overrides[name] = enabled
+            session.last_interaction = time.time()
+            session.mcp_reload_pending = True
+            self._save()
+            started = self.reload_mcp_context(session_id)
+        return {'ok': True, 'queued': not started}
+
+    def reload_mcp_context(self, session_id):
+        session = self.get_session(session_id)
+        if not session:
+            return False
+        with session._lock:
+            if (not session.mcp_reload_pending or session._is_prompting or session._turn_finishing
+                    or session._retry_pending or session._reloading or not session.acp_session_id):
+                return False
+            session._reloading = True
+            session.ready = False
+        threading.Thread(target=self._reload_mcp_context, args=(session,), daemon=True).start()
+        return True
+
+    def _reload_mcp_context(self, session):
+        if session.on_event:
+            session.on_event(session.id, {'type': 'session_loading'})
+        session.unload()
+        self._load_existing(session.id, session, session.acp_session_id)
+
     def apply_context(self, session_id):
         from src.services import context_templates, groups
         session = self.get_session(session_id)
@@ -1752,6 +1798,8 @@ class ACPManager:
                 "session_kind": session_kind,
                 **(owner or {}),
                 "context_snapshot": session.context_snapshot,
+                "mcp_overrides": session.mcp_overrides,
+                "mcp_reload_pending": session.mcp_reload_pending,
                 **({'pinned_messages': session.pinned_messages} if session.pinned_messages else {}),
                 "archived_at": time.time()
             }
@@ -1797,6 +1845,8 @@ class ACPManager:
         session = ACPSession(session_id, on_event=on_event, backend=backend)
         session.display_name = info.get("name", "Chat-" + session_id)
         session.context_snapshot = info.get('context_snapshot')
+        session.mcp_overrides = info.get('mcp_overrides', {})
+        session.mcp_reload_pending = info.get('mcp_reload_pending', False)
         session.pinned_messages = list(info.get('pinned_messages', []))
         session.model = info.get('model', session.model)
         self._wire_session_status_callback(session)
@@ -1959,6 +2009,7 @@ class ACPManager:
         session = ACPSession(new_id, on_event=on_event, backend=source.backend)
         session.model = source.model
         session.context_snapshot = copy.deepcopy(source.context_snapshot)
+        session.mcp_overrides = copy.deepcopy(source.mcp_overrides)
         session.effort = source.effort
         session.display_name = source.display_name + (f" (fork@{turn_index})" if turn_index else ' (fork)')
         session.acp_session_id = new_acp_id
@@ -2028,6 +2079,8 @@ class ACPManager:
                     "loaded": s.is_loaded,
                     "last_interaction": s.last_interaction,
                     "context_snapshot": s.context_snapshot,
+                    "mcp_overrides": s.mcp_overrides,
+                    "mcp_reload_pending": s.mcp_reload_pending,
                     **({'pinned_messages': s.pinned_messages} if s.pinned_messages else {}),
                 }
                 for sid, s in self.sessions.items()

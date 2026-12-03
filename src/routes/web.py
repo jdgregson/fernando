@@ -620,7 +620,21 @@ def api_chat_context(session_id):
     session = acp_manager.get_session(session_id)
     if not session:
         return {'error': 'Chat not found'}, 404
-    return context_templates.summary(session.context_snapshot)
+    result = context_templates.summary(session.context_snapshot)
+    with session._lock, session.mcp_startup.lock:
+        selected = (session.context_snapshot or {}).get('servers', {})
+        names = set(context_templates.get_config()['servers']) | set(selected)
+        result['mcp_servers'] = [
+            {'name': name,
+             'loaded': session.is_loaded and session.mcp_startup.servers.get(name, {}).get('status') == 'connected',
+             'selected': session.mcp_overrides.get(name, name in selected),
+             'status': session.mcp_startup.servers.get(name, {}).get('status', 'not loaded') if session.is_loaded else 'sleeping',
+             'error': session.mcp_startup.servers.get(name, {}).get('error', '')}
+            for name in sorted(names)
+        ]
+        result['mcp_reload_pending'] = session.mcp_reload_pending
+        result['reloading'] = session._reloading
+    return result
 
 
 @bp.route("/api/settings", methods=["POST"])

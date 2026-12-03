@@ -389,6 +389,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         with (
             patch.object(websocket, "acp_manager", Mock()),
             patch.object(websocket.automation_manager, "start"),
+            patch('src.services.jobs.JobController.start'),
             patch.object(websocket, "emit") as emit,
         ):
             websocket.register_handlers(Socket())
@@ -400,6 +401,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
                         "context_save",
                         "group_set_templates",
                         "acp_apply_context",
+                        "acp_set_mcp_server",
                     ):
                         self.assertIn("error", handlers[event]({"csrf_token": "wrong"}))
                     saved = handlers["context_save"](

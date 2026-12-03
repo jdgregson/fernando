@@ -70,6 +70,10 @@ Each chat launch tracks the MCP servers selected by its resolved global and temp
 
 The current failure snapshot accompanies every chat subscription, including incremental history reconnects. The close button dismisses the displayed failure for the current page; a changed failure or a freshly opened page shows it again. Startup status is independent of conversation-history replay suppression. A new launch checks the new resolved configuration, late results from older startup timers are ignored, and confirmed recovery clears the alert. Reload completion alone does not claim that MCP tools were restored.
 
+## Per-chat MCP selection
+
+The chat Session Info modal lists available MCP servers with checked boxes only for confirmed live connections. Changes persist as per-chat overrides of global and group-template selections. Idle chats restart and resume the same native conversation immediately. Working chats retain a durable pending reload, applied at the turn boundary before queued messages are delivered. A mixed checkbox indicates a pending selection; failed and unconfirmed servers remain unchecked. Overrides also survive sleep/wake and are copied when a conversation is forked.
+
 ## Automatic chat archival
 
 Settings > General > Agent sessions includes an opt-in automatic archive checkbox for ungrouped chats, disabled by default. Each active group's context menu has an independent automatic archive checkbox, also disabled by default. The runtime's existing 60-second idle maintenance loop checks sleeping chats after its sleep pass, independently of whether automatic sleep is enabled. A chat must have no interaction for at least 14 days and automatic archival must be enabled for its group, or for ungrouped chats if it has no group. Open panes, waking chats, active turns, and queued work are excluded. Group opt-in archives eligible chats, not the group itself; membership is retained.

@@ -271,6 +271,15 @@ def resolve(group_id, backend):
     }
 
 
+def apply_server_overrides(snapshot, backend, overrides):
+    config = get_config()
+    for name, enabled in overrides.items():
+        if not enabled:
+            snapshot['servers'].pop(name, None)
+        elif name in config['servers']:
+            snapshot['servers'][name] = server_config(config['servers'][name], backend)
+
+
 def clear_inherited_context(env):
     for provider in providers():
         provider.clear_inherited_context(env, RUNTIME)
