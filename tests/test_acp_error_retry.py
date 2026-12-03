@@ -69,6 +69,35 @@ class ErrorRetryTests(unittest.TestCase):
         self.session._dispatch({'id': 43, 'error': {'message': 'blocked by our safety systems'}})
         self.assertEqual(self.session._send.call_count, 1)
 
+    def test_cyber_policy_acp_errors_never_retry(self):
+        errors = [
+            {'message': 'Internal error: This content was flagged for possible cybersecurity risk.'},
+            {'message': 'Internal error', 'data': {'code': 'cyber_policy'}},
+            {'message': 'Model is not available', 'data': {'code': 'cyber_policy'}},
+        ]
+        for error in errors:
+            with self.subTest(error=error):
+                self.session._policy_retry_pending = True
+                self.session._dispatch({'id': 42, 'error': error})
+                self.assertFalse(self.session._policy_retry_pending)
+                self.assertEqual(self.session.history[-1]['type'], 'acp_error')
+        self.session._send.assert_not_called()
+
+    def test_native_cyber_policy_cancels_without_continue(self):
+        from src.services.providers.opencode import OpenCodeProvider
+        self.session._is_prompting = True
+        line = ('message="stream error" session.id=native-session '
+                'error.error.error.code=cyber_policy '
+                'error.error.error.message="This content was flagged for possible cybersecurity risk."')
+        OpenCodeProvider().handle_stderr(self.session, line)
+        self.assertEqual(self.session._send.call_args.args[0]['method'], 'session/cancel')
+        self.assertIn('cyber_policy', self.session.history[-1]['text'])
+        self.session._dispatch({'id': 42, 'result': {'stopReason': 'end_turn'}})
+        self.session._dispatch({'id': 43, 'error': {'message':
+            'Internal error: This content was flagged for possible cybersecurity risk.'}})
+        self.assertFalse(any(e.get('error_retry') for e in self.session.history))
+        self.assertEqual(self.session._send.call_count, 1)
+
     def test_native_policy_error_cancels_and_preserves_reason(self):
         from src.services.providers.opencode import OpenCodeProvider
         self.session._is_prompting = True

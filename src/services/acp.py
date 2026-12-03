@@ -15,7 +15,7 @@ import copy
 
 from src.services import rag, chat_history
 from src.services.mcp_startup import MCPStartup
-from src.services.provider_errors import is_policy_rejection
+from src.services.provider_errors import is_cyber_policy_rejection, is_policy_rejection
 from src.services.providers import get_provider, legacy_provider
 
 logger = logging.getLogger(__name__)
@@ -904,9 +904,10 @@ class ACPSession:
     def report_provider_error(self, text, terminal=False):
         event = {'type': 'system_message', 'text': 'Provider error: ' + text,
                  'level': 'error', 'ts': time.time()}
-        if terminal:
+        cyber_rejection = is_cyber_policy_rejection(text)
+        if terminal or cyber_rejection:
             event['text'] += ' Stopping this attempt.'
-            self.cancel(policy_rejection=True)
+            self.cancel(policy_rejection=not cyber_rejection)
         self.history.append(event)
         self._save_history()
         if self.on_event and self._broadcasting:
@@ -1063,7 +1064,8 @@ class ACPSession:
             # Prefer message; only use data if it's a string (not a dict)
             err_data = err.get("data")
             err_text = err.get("message", "") if not isinstance(err_data, str) else err_data
-            if "is not available" in err_text:
+            cyber_rejection = is_cyber_policy_rejection(json.dumps(err))
+            if "is not available" in err_text and not cyber_rejection:
                 if self._retry_count < self._max_retries:
                     threading.Thread(target=self._retry_after_unavailable, daemon=True).start()
                 else:
@@ -1084,6 +1086,10 @@ class ACPSession:
             self._save_history()
             if self.on_event and self._broadcasting:
                 self.on_event(self.id, error_evt)
+            if cyber_rejection:
+                self._policy_retry_pending = False
+                self._retry_pending = False
+                return
             if is_policy_rejection(json.dumps(err)):
                 self._retry_policy_once()
                 return
