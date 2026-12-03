@@ -84,7 +84,16 @@ function getOrCreateTerm(sessionName, pane) {
         }
         requestAnimationFrame(() => wterm.scrollToBottom());
         setupFocusScroll(entry);
-    }).catch(err => console.error('wterm init failed for', sessionName, err));
+    }).catch(err => {
+        entry.ready = false;
+        entry.resizeObserver?.disconnect();
+        const error = document.createElement('div');
+        error.setAttribute('role', 'alert');
+        error.style.cssText = 'padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;';
+        error.textContent = 'Terminal failed to initialize: ' + (err.message || String(err));
+        el.replaceChildren(error);
+        console.error('wterm init failed for', sessionName, err);
+    });
 
     return entry;
 }
