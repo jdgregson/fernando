@@ -1,5 +1,7 @@
 import subprocess
 import re
+import os
+import hashlib
 from pathlib import Path
 from collections import deque
 from datetime import datetime, timedelta
@@ -85,6 +87,67 @@ def sources(source):
                 if len(parts := line.split()) == 2 and
                 (parts[1] == 'fernando-desktop' or parts[1].startswith('fernando-notebook-'))]
     raise ValueError('Unknown log source')
+
+
+def flask_log_page(before=None, after=None):
+    if before and after:
+        raise ValueError('Specify only one log cursor')
+    with Path(FILES['flask']).open('rb') as stream:
+        stat = os.fstat(stream.fileno())
+        identity = f'{stat.st_dev}:{stat.st_ino}'
+
+        def cursor(offset):
+            stream.seek(max(0, offset - 64))
+            digest = hashlib.sha256(stream.read(min(offset, 64))).hexdigest()
+            return f'{identity}:{offset}:{digest}'
+
+        token = before or after
+        reset = False
+        offset = stat.st_size
+        if token:
+            if len(token) > 160 or not re.fullmatch(r'\d+:\d+:\d+:[a-f0-9]{64}', token):
+                raise ValueError('Invalid log cursor')
+            offset = int(token.split(':')[2])
+            reset = offset > stat.st_size or cursor(offset) != token
+            if reset:
+                offset = stat.st_size
+        if after and not reset:
+            start = offset
+            stream.seek(start)
+            lines = []
+            end = start
+            for _ in range(1000):
+                raw = stream.readline(1048577)
+                if len(raw) > 1048576:
+                    raise ValueError('Log line exceeds page size')
+                if not raw.endswith(b'\n'):
+                    break
+                lines.append(raw)
+                end = stream.tell()
+            text = b''.join(lines)
+        else:
+            end = offset
+            start = end
+            text = b''
+            while start > 0 and text.count(b'\n') <= 1000:
+                length = min(65536, start)
+                start -= length
+                stream.seek(start)
+                text = stream.read(length) + text
+                if len(text) > 2097152:
+                    raise ValueError('Log page exceeds maximum size')
+            if not before or reset:
+                complete = text.rfind(b'\n') + 1
+                end = start + complete
+                text = text[:complete]
+            lines = text.splitlines(keepends=True)
+            if start > 0:
+                lines = lines[1:]
+            text = b''.join(lines[-1000:])
+            start = end - len(text)
+        return {'records': [parse_line(line) for line in text.decode(errors='replace').splitlines()],
+                'before': cursor(start), 'after': cursor(end), 'has_more': start > 0,
+                'reset': reset}
 
 
 def read_logs(source, target):

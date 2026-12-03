@@ -1818,11 +1818,13 @@ def api_health_logs():
     if not _check_api_key():
         return {'error': 'Unauthorized'}, 401
     import subprocess
-    from src.services.health_logs import read_logs, sources, redact_payload
+    from src.services.health_logs import read_logs, sources, redact_payload, flask_log_page
     source = request.args.get('source', 'flask')
     try:
         if request.args.get('list') == '1':
             result = {'sources': sources(source)}
+        elif source == 'flask':
+            result = flask_log_page(request.args.get('before'), request.args.get('after'))
         else:
             result = {'records': read_logs(source, request.args.get('target', ''))}
     except ValueError as error:

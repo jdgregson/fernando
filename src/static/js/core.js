@@ -799,6 +799,10 @@ async function activateHealthLog() {
     const generation = ++healthLogGeneration;
     healthLogController = new AbortController();
     const signal = healthLogController.signal;
+    document.getElementById('healthLogs').parentElement.onscroll = () => {
+        saveHealthLogPosition();
+        if (healthLogSource === 'flask') loadOlderHealthLogs(generation, signal);
+    };
     const status = document.getElementById('healthLogStatus');
     status.textContent = 'Loading…';
     document.getElementById('healthLogs').textContent = '';
@@ -855,11 +859,21 @@ async function pollHealthLog(generation, signal) {
         if (state.records && (!state.following || (selection && !selection.isCollapsed && selection.containsNode(element, true)))) {
             status.textContent = 'Paused while reading. Scroll to the bottom to follow.';
         } else {
-            const data = await healthLogRequest({source: healthLogSource, target: healthLogTarget}, signal);
+            const params = {source: healthLogSource, target: healthLogTarget};
+            if (healthLogSource === 'flask' && state.after) params.after = state.after;
+            const data = await healthLogRequest(params, signal);
             if (!healthModalOpen || generation !== healthLogGeneration) return;
             saveHealthLogPosition();
             const currentSelection = window.getSelection();
             if (!state.following || (currentSelection && !currentSelection.isCollapsed && currentSelection.containsNode(element, true))) return;
+            if (healthLogSource === 'flask') {
+                if (state.after && !data.reset) data.records = state.records.concat(data.records);
+                else {
+                    state.before = data.before;
+                    state.hasMore = data.has_more;
+                }
+                state.after = data.after;
+            }
             const text = JSON.stringify(data.records);
             if (state.text !== text) {
                 renderHealthLogs(element, data.records);
@@ -873,6 +887,40 @@ async function pollHealthLog(generation, signal) {
         if (error.name !== 'AbortError' && generation === healthLogGeneration) status.textContent = error.message;
     } finally {
         if (healthModalOpen && generation === healthLogGeneration) healthLogTimer = setTimeout(() => pollHealthLog(generation, signal), 5000);
+    }
+}
+
+async function loadOlderHealthLogs(generation, signal) {
+    const element = document.getElementById('healthLogs');
+    const viewport = element.parentElement;
+    const state = healthLogState();
+    if (!healthModalOpen || generation !== healthLogGeneration || viewport.scrollTop > 80 || !state.hasMore || state.loadingOlder) return;
+    state.loadingOlder = true;
+    const status = document.getElementById('healthLogStatus');
+    status.textContent = 'Loading older logs…';
+    try {
+        const data = await healthLogRequest({source: 'flask', before: state.before}, signal);
+        if (!healthModalOpen || generation !== healthLogGeneration) return;
+        if (data.reset) {
+            state.hasMore = false;
+            state.after = null;
+            status.textContent = 'Log was replaced or truncated. Scroll to the bottom to load the current log.';
+            return;
+        }
+        const height = viewport.scrollHeight;
+        const top = viewport.scrollTop;
+        state.records = data.records.concat(state.records);
+        state.text = JSON.stringify(state.records);
+        state.before = data.before;
+        state.hasMore = data.has_more;
+        renderHealthLogs(element, state.records);
+        viewport.scrollTop = top + viewport.scrollHeight - height;
+        saveHealthLogPosition();
+        status.textContent = state.hasMore ? 'Scroll up to load older logs' : 'Beginning of log';
+    } catch (error) {
+        if (error.name !== 'AbortError' && generation === healthLogGeneration) status.textContent = error.message;
+    } finally {
+        state.loadingOlder = false;
     }
 }
 
