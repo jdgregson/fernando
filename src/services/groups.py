@@ -83,6 +83,19 @@ def rename_group(group_id, new_name):
         return None
 
 
+def set_auto_archive(group_id, enabled):
+    if not isinstance(group_id, str) or type(enabled) is not bool:
+        raise ValueError('Invalid automatic archive setting')
+    with _lock:
+        data = _load()
+        for group in data['groups']:
+            if group['id'] == group_id and not group.get('archived'):
+                group['auto_archive_sleeping_chats'] = enabled
+                _save(data)
+                return group
+    raise ValueError('Active group does not exist')
+
+
 def set_group_color(group_id, color):
     with _lock:
         data = _load()

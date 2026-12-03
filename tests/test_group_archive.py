@@ -41,9 +41,30 @@ class GroupArchiveTests(unittest.TestCase):
         }
         tree = ast.parse(Path('src/routes/websocket.py').read_text())
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name in ('handle_group_archive', 'handle_group_restore'):
+            if isinstance(node, ast.FunctionDef) and node.name in ('handle_group_archive', 'handle_group_restore', 'group_set_auto_archive'):
                 node.decorator_list = []
                 exec(compile(ast.Module(body=[node], type_ignores=[]), '<handler>', 'exec'), self.scope)
+
+    def test_auto_archive_setting_persists_and_broadcasts(self):
+        group = groups.create_group('Opt in')
+        self.assertNotIn('auto_archive_sleeping_chats', group)
+        for enabled in (True, False):
+            result = self.scope['group_set_auto_archive']({'group_id': group['id'], 'enabled': enabled})
+            self.assertIs(result['group']['auto_archive_sleeping_chats'], enabled)
+            self.assertIs(groups.get_all()['groups'][0]['auto_archive_sleeping_chats'], enabled)
+            self.emit.assert_called_with('group_updated', result, broadcast=True)
+
+    def test_auto_archive_rejects_invalid_csrf_and_values(self):
+        group = groups.create_group('Protected')
+        handler = self.scope['group_set_auto_archive']
+        self.csrf.return_value = False
+        self.assertIn('error', handler({'group_id': group['id'], 'enabled': True}))
+        self.csrf.return_value = True
+        for enabled in ('true', 1, None):
+            self.assertIn('error', handler({'group_id': group['id'], 'enabled': enabled}))
+        self.assertIn('error', handler({'group_id': 'missing', 'enabled': True}))
+        self.assertNotIn('auto_archive_sleeping_chats', groups.list_groups()[0])
+        self.emit.assert_not_called()
 
     def add_session(self, sid, group_id, backend='opencode', native_id=None):
         session = acp.ACPSession(sid, backend=backend)

@@ -640,6 +640,8 @@ def api_settings_set():
         return {'error': 'Hidden files setting must be a boolean'}, 400
     if key == 'health_defender_enabled' and not isinstance(value, bool):
         return {'error': 'Defender integration setting must be a boolean'}, 400
+    if key == 'auto_archive_sleeping_chats' and type(value) is not bool:
+        return {'error': 'Automatic chat archival setting must be a boolean'}, 400
     if key.startswith('health_defender_target_'):
         from src.services.defender import valid_target
         if not valid_target(key.removeprefix('health_defender_target_'), value):

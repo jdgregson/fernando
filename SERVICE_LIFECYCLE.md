@@ -70,6 +70,14 @@ Each chat launch tracks the MCP servers selected by its resolved global and temp
 
 The current failure snapshot accompanies every chat subscription, including incremental history reconnects. The close button dismisses the displayed failure for the current page; a changed failure or a freshly opened page shows it again. Startup status is independent of conversation-history replay suppression. A new launch checks the new resolved configuration, late results from older startup timers are ignored, and confirmed recovery clears the alert. Reload completion alone does not claim that MCP tools were restored.
 
+## Automatic chat archival
+
+Settings > General > Agent sessions includes an opt-in automatic archive checkbox for ungrouped chats, disabled by default. Each active group's context menu has an independent automatic archive checkbox, also disabled by default. The runtime's existing 60-second idle maintenance loop checks sleeping chats after its sleep pass, independently of whether automatic sleep is enabled. A chat must have no interaction for at least 14 days and automatic archival must be enabled for its group, or for ungrouped chats if it has no group. Open panes, waking chats, active turns, and queued work are excluded. Group opt-in archives eligible chats, not the group itself; membership is retained.
+
+Parent, subagent, and fork families are evaluated together across all descendant levels. Every active member must qualify before any member is selected for archival. A recent, awake, grouped, or otherwise ineligible member protects the entire family, including its ancestors, forks, siblings, and descendants. Already archived ancestors can connect remaining active siblings without being restored. Eligible members are removed from the active registry together and their archive records are written as one batch.
+
+Interaction time survives restarts in the active-session metadata. Viewing, renaming, waking, manually sleeping, changing group or MCP selection, pinning messages, and recorded conversation activity refresh it. Existing sessions derive their initial timestamp from recorded history; an empty history starts its clock when first restored. The normal archive lifecycle preserves history and native conversation identity and cancels scheduled resumes. Enabling the setting does not run a synchronous sweep; the next maintenance tick handles eligible chats.
+
 ## Scheduled chat resumes
 
 The Chat MCP server exposes `schedule_resume(delay_seconds, reason, continuation)` and `cancel_resume(schedule_id)` for the calling conversation. One pending resume is allowed per chat. A confirmed schedule is durable in `data/chat_resumes.json`; the agent can end its turn immediately. The runtime wakes the original conversation when due and waits for active turns and queued messages to finish before delivering the continuation. A user message does not cancel the schedule. Archiving or terminating the chat cancels it.

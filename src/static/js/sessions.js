@@ -1354,6 +1354,30 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
         emitWithCsrf('acp_sleep_group', { group_id: groupId });
     };
     menu.appendChild(sleepAllBtn);
+
+    const autoArchiveLabel = document.createElement('label');
+    autoArchiveLabel.className = 'context-menu-item auto-archive-option';
+    autoArchiveLabel.onclick = event => event.stopPropagation();
+    const autoArchiveCheckbox = document.createElement('input');
+    autoArchiveCheckbox.type = 'checkbox';
+    autoArchiveCheckbox.checked = _cachedGroups.find(group => group.id === groupId)?.auto_archive_sleeping_chats === true;
+    autoArchiveLabel.append(autoArchiveCheckbox, document.createTextNode(' Auto-Archive Chats'));
+    autoArchiveCheckbox.onchange = async () => {
+        const enabled = autoArchiveCheckbox.checked;
+        autoArchiveCheckbox.disabled = true;
+        try {
+            const result = await contextAction('group_set_auto_archive', {group_id: groupId, enabled});
+            const group = _cachedGroups.find(item => item.id === groupId);
+            if (group) Object.assign(group, result.group);
+            autoArchiveCheckbox.checked = result.group.auto_archive_sleeping_chats === true;
+        } catch (error) {
+            autoArchiveCheckbox.checked = !enabled;
+            showAlert(error.message);
+        } finally {
+            autoArchiveCheckbox.disabled = false;
+        }
+    };
+    menu.appendChild(autoArchiveLabel);
     
     const archiveBtn = document.createElement('div');
     archiveBtn.className = 'context-menu-item danger';

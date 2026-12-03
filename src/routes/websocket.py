@@ -472,6 +472,18 @@ def register_handlers(socketio):
         emit('group_updated', {'group': group}, broadcast=True)
         return {'group': group}
 
+    @socketio.on('group_set_auto_archive')
+    def group_set_auto_archive(data):
+        if not validate_csrf(data):
+            return {'error': 'Invalid CSRF token'}
+        from src.services import groups
+        try:
+            group = groups.set_auto_archive(data.get('group_id'), data.get('enabled'))
+        except (ValueError, OSError) as error:
+            return {'error': str(error)}
+        emit('group_updated', {'group': group}, broadcast=True)
+        return {'group': group}
+
     @socketio.on('acp_apply_context')
     def acp_apply_context(data):
         if not validate_csrf(data):
@@ -1326,6 +1338,7 @@ def register_handlers(socketio):
         if acp_sid:
             session = acp_manager.get_session(acp_sid)
             if session:
+                session.touch_interaction()
                 session.unload()
                 emit("acp_session_slept", {"session_id": acp_sid}, broadcast=True)
 
@@ -1354,6 +1367,7 @@ def register_handlers(socketio):
                 sid = key[5:]
                 session = acp_manager.get_session(sid)
                 if session and session.is_loaded:
+                    session.touch_interaction()
                     session.unload()
                     slept.append(sid)
         for sid in slept:

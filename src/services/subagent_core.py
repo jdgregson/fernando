@@ -65,13 +65,14 @@ def save_task(task_id, record):
             os.unlink(temporary)
 
 
-def task_for_session(manager, session_id):
+def task_for_session(manager, session_id, session=None):
     if os.path.isdir(SUBAGENT_DIR):
         for task_id in os.listdir(SUBAGENT_DIR):
             record = read_task(task_id)
             if record and (record.get('session_id') == session_id or session_id in record.get('session_ids', [])):
                 return task_id, record
-    session = manager.get_session(session_id)
+    if session is None:
+        session = manager.get_session(session_id)
     if session and session.display_name.startswith('subagent-'):
         task_id = session.display_name.removeprefix('subagent-')
         record = read_task(task_id)
@@ -191,11 +192,11 @@ def manage_schedule(manager, actor, action, session_id=None, task_id=None, **cha
                 'enabled': bool(lines), 'session_id': session_id}
 
 
-def cancel_origin_schedule(manager, session_id):
+def cancel_origin_schedule(manager, session_id, session=None):
     from src.services.subagent_schedules import resume_scheduler
     with schedule_guard():
         resume_scheduler.cancel(session_id, 'terminated')
-        task_id, record = task_for_session(manager, session_id)
+        task_id, record = task_for_session(manager, session_id, session)
         if record and record.get('schedule') and record.get('schedule_mode', 'spawn') == 'spawn':
             record['schedule_enabled'] = False
             save_task(task_id, record)

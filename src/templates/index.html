@@ -319,6 +319,10 @@
                         <input type="checkbox" id="settingsSubagentsCanSpawn" onchange="saveBoolSetting('subagents_can_spawn', this.checked)">
                         <label class="settings-label" for="settingsSubagentsCanSpawn">Allow subagents to spawn subagents</label>
                     </div>
+                    <div class="settings-row settings-checkbox-row">
+                        <input type="checkbox" id="settingsAutoArchiveChats" onchange="saveBoolSetting('auto_archive_sleeping_chats', this.checked)">
+                        <label class="settings-label" for="settingsAutoArchiveChats">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
+                    </div>
                     </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">

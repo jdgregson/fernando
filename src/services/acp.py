@@ -297,6 +297,8 @@ class ACPSession:
         self._recording = True  # gate for _record_event
         self._broadcasting = True  # gate for on_event dispatch
         self._last_activity = time.time()  # track last stdout data for stall detection
+        self.last_interaction = time.time()
+        self._on_interaction = None
         self._is_prompting = False  # True while waiting for agent response
         self._has_unread = False  # True when agent turn completed but user hasn't viewed
         self._on_status_change = None  # callback for status changes
@@ -720,9 +722,15 @@ class ACPSession:
 
     def mark_read(self):
         """Clear the unread flag when user views the chat."""
+        self.touch_interaction()
         if self._has_unread:
             self._has_unread = False
             self._notify_status_change()
+
+    def touch_interaction(self):
+        self.last_interaction = time.time()
+        if self._on_interaction:
+            self._on_interaction()
 
     def _get_id(self):
         with self._lock:
@@ -778,6 +786,7 @@ class ACPSession:
             path = self._history_path()
             new_entries = self.history[self._flushed:]
             if new_entries:
+                self.last_interaction = max(self.last_interaction, *(entry.get('ts', 0) for entry in new_entries))
                 with open(path, "a") as f:
                     for entry in new_entries:
                         f.write(json.dumps(entry) + "\n")
@@ -798,6 +807,7 @@ class ACPSession:
     def _load_history(self):
         with self._lock:
             self.history = load_history_file(self.id)
+            self.last_interaction = max(self.last_interaction, *(event.get('ts', 0) for event in self.history), 0) or time.time()
             self._flushed = len(self.history)
             queued = {}
             for evt in self.history:
@@ -1147,6 +1157,64 @@ class ACPManager:
         while True:
             time.sleep(self.REAPER_INTERVAL)
             self._reap_idle_sessions()
+            self._archive_old_sleeping_chats()
+
+    def _archive_old_sleeping_chats(self):
+        from src.services.settings import get as get_setting
+        from src.services import groups
+        ungrouped_enabled = get_setting('auto_archive_sleeping_chats') is True
+        enabled_groups = {
+            group['id'] for group in groups.list_groups()
+            if group.get('auto_archive_sleeping_chats') is True
+        }
+        if not ungrouped_enabled and not enabled_groups:
+            return
+        cutoff = time.time() - 14 * 24 * 60 * 60
+        selected = []
+        with self._lock, _lineage_lock:
+            lineage = _load_lineage()
+            membership = groups.get_session_groups()
+            neighbors = {sid: set() for sid in self.sessions}
+            for sid, relation in lineage.items():
+                parent = relation.get('parent')
+                if parent:
+                    neighbors.setdefault(sid, set()).add(parent)
+                    neighbors.setdefault(parent, set()).add(sid)
+            visited = set()
+            for sid in self.sessions:
+                if sid in visited:
+                    continue
+                pending = [sid]
+                family = []
+                while pending:
+                    member = pending.pop()
+                    if member in visited:
+                        continue
+                    visited.add(member)
+                    pending.extend(neighbors.get(member, ()))
+                    if member in self.sessions:
+                        family.append(self.sessions[member])
+                if all(self._eligible_for_auto_archive(
+                        session, cutoff, membership, ungrouped_enabled, enabled_groups
+                ) for session in family):
+                    selected.extend(family)
+            for session in selected:
+                self.sessions.pop(session.id)
+        if selected:
+            self._finish_archiving(selected)
+            self._save_pid_map()
+            self._broadcast_sessions_list()
+
+    def _eligible_for_auto_archive(self, session, cutoff, membership, ungrouped_enabled, enabled_groups):
+        group_id = membership.get('chat:' + session.id)
+        allowed = group_id in enabled_groups if group_id else ungrouped_enabled
+        return not (
+            session.is_loaded or session._reloading or session._is_prompting
+            or session._turn_finishing or session._retry_pending
+            or session._agent_message_queue or session.id in self._active_pane_sessions
+            or not session.last_interaction or session.last_interaction > cutoff
+            or not allowed
+        )
 
     def _reap_idle_sessions(self):
         """Unload sessions that have been idle longer than IDLE_TIMEOUT."""
@@ -1290,6 +1358,7 @@ class ACPManager:
                 was_loaded = info.get("loaded", True)  # Default to loaded for backwards compat
             can_load = get_provider(backend).can_resume(acp_id)
             session = ACPSession(fernando_id, on_event=on_event_factory(fernando_id), backend=backend)
+            session.last_interaction = info.get('last_interaction', 0) if isinstance(info, dict) else 0
             session.display_name = name
             session.context_snapshot = info.get('context_snapshot') if isinstance(info, dict) else None
             session.pinned_messages = list(info.get('pinned_messages', [])) if isinstance(info, dict) else []
@@ -1446,18 +1515,16 @@ class ACPManager:
 
     def reload_session(self, session_id):
         """Reload an unloaded session. Returns True if reload started, False if already loaded or not found."""
-        session = self.get_session(session_id)
-        if not session:
-            return False
-        if session.is_loaded:
-            return False
-        if session._reloading:
-            return False  # Already reloading, don't start another
-        if not session.acp_session_id and not session._start_on_open:
-            return False
-        session._start_on_open = False
-        session._reloading = True  # Set BEFORE spawning thread to prevent race
-        session.ready = False
+        with self._lock:
+            session = self.sessions.get(session_id)
+            if not session or session.is_loaded or session._reloading:
+                return False
+            if not session.acp_session_id and not session._start_on_open:
+                return False
+            session._start_on_open = False
+            session._reloading = True
+            session.last_interaction = time.time()
+            session.ready = False
         if session.on_event:
             session.on_event(session_id, {"type": "session_loading", "waking": True})
         logger.info(f"[reload] Reloading unloaded session {session_id}")
@@ -1562,6 +1629,7 @@ class ACPManager:
                 session.on_event(session_id, {'type': 'session_loading'})
             session.unload()
             groups.move_session_to_group(key, group_id)
+            session.last_interaction = time.time()
             session.context_snapshot = snapshot
             self._save()
             self._save_pid_map()
@@ -1651,44 +1719,47 @@ class ACPManager:
 
     def archive_session(self, session_id, *, job_owner=None):
         """Stop the process and move session from active to archived. History is preserved."""
-        from src.services.subagent_core import cancel_origin_schedule
-        cancel_origin_schedule(self, session_id)
-        from src.services.chat_resumes import chat_resume_scheduler
-        chat_resume_scheduler.cancel_session(session_id)
-        from src.services.subagent_schedules import resume_scheduler
-        resume_scheduler.cancel(session_id, 'archived')
         with self._lock:
             session = self.sessions.pop(session_id, None)
-        if not session:
-            return
-        if job_owner is None:
-            from src.services.jobs import store as job_store
-            job_owner = job_store.agent_owner(session_id)
-        acp_id = session.acp_session_id
-        name = session.display_name
-        backend = session.backend
-        model = session.model
+            if not session:
+                return False
+        self._finish_archiving([session], job_owner=job_owner)
+        return True
+
+    def _finish_archiving(self, sessions, *, job_owner=None):
+        from src.services.subagent_core import cancel_origin_schedule
+        from src.services.chat_resumes import chat_resume_scheduler
+        from src.services.subagent_schedules import resume_scheduler
+        from src.services.jobs import store as job_store
         with _lineage_lock:
-            relation = _load_lineage().get(session_id, {})
-        parent_id = relation.get('parent')
-        session_kind = _session_origin(session, relation)[0]
-        session.stop()
-        self._save()
-        with _archived_lock:
-            archived = _load_archived_map()
-            archived[session_id] = {
-                "acp_id": acp_id,
-                "name": name,
-                "backend": backend,
-                "model": model,
-                "parent_id": parent_id,
+            lineage = _load_lineage()
+        records = {}
+        for session in sessions:
+            session_id = session.id
+            cancel_origin_schedule(self, session_id, session)
+            chat_resume_scheduler.cancel_session(session_id)
+            resume_scheduler.cancel(session_id, 'archived')
+            owner = job_store.agent_owner(session_id) if job_owner is None else job_owner
+            relation = lineage.get(session_id, {})
+            session_kind = _session_origin(session, relation)[0]
+            session.stop()
+            records[session_id] = {
+                "acp_id": session.acp_session_id,
+                "name": session.display_name,
+                "backend": session.backend,
+                "model": session.model,
+                "parent_id": relation.get('parent'),
                 "session_kind": session_kind,
-                **(job_owner or {}),
+                **(owner or {}),
                 "context_snapshot": session.context_snapshot,
                 **({'pinned_messages': session.pinned_messages} if session.pinned_messages else {}),
                 "archived_at": time.time()
             }
+        with _archived_lock:
+            archived = _load_archived_map()
+            archived.update(records)
             _save_archived_map(archived)
+        self._save()
 
     def list_archived(self):
         self._recover_orphans()
@@ -1807,6 +1878,7 @@ class ACPManager:
         """Wire up the session's status change callback to the manager's callback."""
         session._on_status_change = self._on_status_change
         session._on_process_change = self._save_pid_map
+        session._on_interaction = self._save
 
     def rename_session(self, session_id, new_name):
         with self._lock:
@@ -1822,6 +1894,7 @@ class ACPManager:
                     lineage[session_id] = relation
                     _save_lineage(lineage)
             session.display_name = new_name
+            session.last_interaction = time.time()
             self._save()
 
     def clone_session(self, source_session_id, on_event=None):
@@ -1920,6 +1993,7 @@ class ACPManager:
                     else:
                         pins.discard(message_key)
                     session.pinned_messages = sorted(pins)
+                    session.last_interaction = time.time()
                 result = {'pins': sorted(pins)}
             else:
                 with _archived_lock:
@@ -1952,6 +2026,7 @@ class ACPManager:
                     "model": s.model,
                     "backend": s.backend,
                     "loaded": s.is_loaded,
+                    "last_interaction": s.last_interaction,
                     "context_snapshot": s.context_snapshot,
                     **({'pinned_messages': s.pinned_messages} if s.pinned_messages else {}),
                 }

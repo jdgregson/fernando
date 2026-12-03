@@ -391,6 +391,8 @@ function loadSettings() {
             // Load subagent settings
             const subagentsCanSpawn = document.getElementById('settingsSubagentsCanSpawn');
             if (subagentsCanSpawn) subagentsCanSpawn.checked = data.subagents_can_spawn === true;
+            const autoArchiveChats = document.getElementById('settingsAutoArchiveChats');
+            if (autoArchiveChats) autoArchiveChats.checked = data.auto_archive_sleeping_chats === true;
             // Load health thresholds
             document.getElementById('healthMemWarning').value = data.health_memory_warning ?? 65;
             document.getElementById('healthMemCritical').value = data.health_memory_critical ?? 80;
