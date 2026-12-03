@@ -1337,7 +1337,7 @@ def register_handlers(socketio):
         acp_sid = data.get("session_id")
         if acp_sid:
             acp_subscribers.pop(acp_sid, None)
-            acp_manager.archive_session(acp_sid)
+            acp_manager.archive_session(acp_sid, archive_all=data.get('archive_all') is True)
 
     @socketio.on("acp_sleep")
     def acp_sleep(data):

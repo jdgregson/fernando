@@ -93,7 +93,7 @@ paneController.register('notebook', {
 });
 
 paneController.register('chat', {
-    sidebarKey: session => [session.key, session.name, !!session.loaded, session.status || 'idle', session.job_id, session.job_role, session.scheduled_resume?.id, session.scheduled_resume?.resume_at, session.scheduled_resume?.status],
+    sidebarKey: session => [session.key, session.name, !!session.loaded, session.status || 'idle', session.parent_id, session._hasChildren, session._isCollapsed, session._isChild, session.job_id, session.job_role, session.scheduled_resume?.id, session.scheduled_resume?.resume_at, session.scheduled_resume?.status],
     syncOnClose: false,
     closeLabel: 'Archive',
     describeSession: session => session.key + (session.loaded === false ? ' (sleeping)' : ''),
@@ -111,6 +111,7 @@ paneController.register('chat', {
     mount: context => mountChat(context),
     selectInactiveOnly: true,
     closeBeforeDismiss: true,
+    requestClose: key => requestChatArchive(key),
     close: key => emitWithCsrf('acp_close', { session_id: key.slice(5) }),
     dismiss: key => ({
         matches: pane => paneController.elements(pane).browser.querySelector('iframe')?.src.includes('/chat/' + key.slice(5)),
@@ -163,8 +164,10 @@ function sortChatSessions(chats) {
     const result = [];
     const children = new Map();
     const roots = [];
+    const activeIds = new Set(chats.map(chat => chat.id));
     for (const chat of chats) {
-        if (chat.parent_id) {
+        chat._isChild = false;
+        if (chat.parent_id && activeIds.has(chat.parent_id)) {
             if (!children.has(chat.parent_id)) children.set(chat.parent_id, []);
             children.get(chat.parent_id).push(chat);
         } else roots.push(chat);
@@ -172,6 +175,7 @@ function sortChatSessions(chats) {
     const collapsed = getCollapsedParents();
     const visited = new Set();
     const add = (chat, parentCollapsed = false) => {
+        if (visited.has(chat.id)) return;
         visited.add(chat.id);
         const descendants = children.get(chat.id) || [];
         chat._hasChildren = descendants.length > 0;
@@ -186,11 +190,38 @@ function sortChatSessions(chats) {
     roots.forEach(chat => add(chat));
     for (const chat of chats) {
         if (!visited.has(chat.id)) {
-            chat._isChild = !!chat.parent_id;
-            result.push(chat);
+            add(chat);
         }
     }
     return result;
+}
+
+function chatHasDescendants(key) {
+    return _cachedChatSessions.some(chat => chat.parent_id === key.slice(5));
+}
+
+function archiveChatSelection(key, all) {
+    if (!all) return paneController.close(key, { confirmed: true });
+    emitWithCsrf('acp_close', { session_id: key.slice(5), archive_all: true });
+}
+
+async function requestChatArchive(key) {
+    if (!chatHasDescendants(key)) return archiveChatSelection(key, false);
+    const choice = await new Promise(resolve => {
+        document.getElementById('alertMessage').textContent = 'Archive only this chat and keep its descendants, or archive this chat and all its forks and subagents?';
+        const buttons = document.getElementById('alertButtons');
+        buttons.replaceChildren();
+        for (const [label, value] of [['Cancel', null], ['Archive this chat', 'parent'], ['Archive all', 'all']]) {
+            const button = document.createElement('button');
+            button.textContent = label;
+            if (value === null) button.className = 'cancel';
+            button.onclick = () => closeAlert(value);
+            buttons.appendChild(button);
+        }
+        window.alertResolve = resolve;
+        document.getElementById('alertModal').classList.add('open');
+    });
+    if (choice) archiveChatSelection(key, choice === 'all');
 }
 
 function chatSidebarDescriptor(chat) {

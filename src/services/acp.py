@@ -1763,13 +1763,24 @@ class ACPManager:
                     rag.delete_session(removed_id)
         self._save()
 
-    def archive_session(self, session_id, *, job_owner=None):
+    def archive_session(self, session_id, *, job_owner=None, archive_all=False):
         """Stop the process and move session from active to archived. History is preserved."""
         with self._lock:
-            session = self.sessions.pop(session_id, None)
-            if not session:
+            ids = {session_id}
+            if archive_all:
+                with _lineage_lock:
+                    lineage = _load_lineage()
+                pending = [session_id]
+                while pending:
+                    parent = pending.pop()
+                    for child, relation in lineage.items():
+                        if relation.get('parent') == parent and child not in ids:
+                            ids.add(child)
+                            pending.append(child)
+            sessions = [self.sessions.pop(sid) for sid in ids if sid in self.sessions]
+            if not sessions:
                 return False
-        self._finish_archiving([session], job_owner=job_owner)
+        self._finish_archiving(sessions, job_owner=job_owner)
         return True
 
     def _finish_archiving(self, sessions, *, job_owner=None):

@@ -28,6 +28,84 @@ function workspace(search = '') {
     return {dom, win, context, controller, events, emitted, close: () => win.close()};
 }
 
+test('archived ancestors promote intact nested fork and subagent trees and restoration reconnects them', t => {
+    const w = workspace();
+    t.after(() => w.close());
+    const chats = [
+        {id: 'd', parent_id: 'c', name: 'fourth', session_kind: 'fork'},
+        {id: 'b', parent_id: 'a', name: 'second', session_kind: 'fork'},
+        {id: 'e', parent_id: 'a', name: 'helper', session_kind: 'subagent'},
+        {id: 'c', parent_id: 'b', name: 'third', session_kind: 'fork'},
+    ];
+    const result = w.win.sortChatSessions(chats);
+    assert.deepEqual(Array.from(result, chat => chat.id), ['b', 'c', 'd', 'e']);
+    assert.equal(result[0]._hasChildren, true);
+    assert.equal(result[0]._isChild, false);
+    assert.equal(result[1]._isChild, true);
+    assert.equal(result[0].parent_id, 'a');
+    assert.equal(w.win.chatSidebarLabel(result[0]).prefix, 'FORK@?:');
+    assert.equal(w.win.chatSidebarLabel(result[3]).prefix, 'SUBAGENT:');
+    w.win.toggleParentExpanded('b');
+    const collapsed = w.win.sortChatSessions(chats);
+    assert.equal(collapsed[1].hidden, true);
+    assert.equal(collapsed[2].hidden, true);
+    const restored = w.win.sortChatSessions([...chats, {id: 'a', name: 'first'}]);
+    assert.deepEqual(Array.from(restored, chat => chat.id), ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('archive view builds only archived relationships and rebuilds after parent archival or restore', t => {
+    const w = workspace();
+    t.after(() => w.close());
+    vm.runInContext('showArchived = true', w.context);
+    w.win.document.getElementById('includeArchivedSubagents').checked = true;
+    const render = sessions => w.events.get('acp_archived_list')({sessions});
+    const depth = id => w.win.document.querySelector('.archived-item[data-tree-id="' + id + '"]').style.getPropertyValue('--tree-depth');
+    const b = {id: 'b', name: 'fork', parent_id: 'a', session_kind: 'fork'};
+    const c = {id: 'c', name: 'helper', parent_id: 'b', session_kind: 'subagent', is_subagent: true};
+    const d = {id: 'd', name: 'nested fork', parent_id: 'c', session_kind: 'fork'};
+    render([d, c, b]);
+    assert.equal(depth('b'), '0');
+    assert.equal(depth('c'), '1');
+    assert.equal(depth('d'), '2');
+    render([d, c, b, {id: 'a', name: 'root'}]);
+    assert.equal(depth('a'), '0');
+    assert.equal(depth('b'), '1');
+    assert.equal(depth('d'), '3');
+    render([d, c, b]);
+    assert.equal(depth('b'), '0');
+    assert.equal(depth('d'), '2');
+    w.win.document.getElementById('includeArchivedSubagents').checked = false;
+    w.win.filterArchivedEntries('');
+    assert.equal(depth('d'), '0');
+    assert.equal(w.win.document.querySelector('[data-tree-id="d"] .session-tree .branch'), null);
+});
+
+test('parent close offers explicit parent and recursive archive choices without archiving on cancel', async t => {
+    const w = workspace();
+    t.after(() => w.close());
+    vm.runInContext('window._urlParamsProcessed = true', w.context);
+    w.win.updateSessionList([], [{id: 'a', name: 'parent'}, {id: 'b', name: 'child', parent_id: 'a'}], {});
+    w.win.closeAlert = result => {
+        w.win.document.getElementById('alertModal').classList.remove('open');
+        w.win.alertResolve(result);
+    };
+    for (const label of ['Cancel', 'Archive this chat', 'Archive all']) {
+        const before = w.emitted.length;
+        const pending = w.controller.close('chat:a');
+        assert.equal(w.emitted.length, before);
+        const buttons = [...w.win.document.querySelectorAll('#alertButtons button')];
+        assert.deepEqual(buttons.map(button => button.textContent), ['Cancel', 'Archive this chat', 'Archive all']);
+        buttons.find(button => button.textContent === label).click();
+        await pending;
+        const archive = w.emitted.slice(before).find(event => event.name === 'acp_close');
+        if (label === 'Cancel') assert.equal(archive, undefined);
+        else {
+            assert.equal(archive.data.session_id, 'a');
+            assert.equal(archive.data.archive_all === true, label === 'Archive all');
+        }
+    }
+});
+
 test('sleeping chats show a scheduled-resume clock and clear it after completion', t => {
     const w = workspace();
     t.after(() => w.close());

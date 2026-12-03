@@ -90,9 +90,10 @@ const paneController = {
         }
     },
 
-    close(key) {
+    close(key, options = {}) {
         const adapter = this.adapter(key);
         if (!adapter?.close) return;
+        if (adapter.requestClose && !options.confirmed) return adapter.requestClose(key);
         if (adapter.closeBeforeDismiss) adapter.close(key);
         if (adapter.dismiss) this.dismiss(key, typeof adapter.dismiss === 'function' ? adapter.dismiss(key) : adapter.dismiss);
         if (!adapter.closeBeforeDismiss) adapter.close(key);

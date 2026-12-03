@@ -1261,11 +1261,19 @@ function showSessionContextMenu(sessionKey, x, y, onRename, onClose, onSleep, on
     }
     
     if (onClose) {
+        const chatParent = sessionKey.startsWith('chat:') && chatHasDescendants(sessionKey);
         const closeBtn = document.createElement('div');
         closeBtn.className = 'context-menu-item danger';
-        closeBtn.textContent = paneController.adapter(sessionKey)?.closeLabel || 'Close';
-        closeBtn.onclick = () => { menu.remove(); onClose(); };
+        closeBtn.textContent = chatParent ? 'Archive parent' : paneController.adapter(sessionKey)?.closeLabel || 'Close';
+        closeBtn.onclick = () => { menu.remove(); if (chatParent) archiveChatSelection(sessionKey, false); else onClose(); };
         menu.appendChild(closeBtn);
+        if (chatParent) {
+            const archiveAll = document.createElement('div');
+            archiveAll.className = 'context-menu-item danger';
+            archiveAll.textContent = 'Archive all';
+            archiveAll.onclick = () => { menu.remove(); archiveChatSelection(sessionKey, true); };
+            menu.appendChild(archiveAll);
+        }
     }
     
     document.body.appendChild(menu);

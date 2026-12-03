@@ -261,6 +261,18 @@ function filterArchivedEntries(query) {
         }
     });
     conversationSearchCount = count;
+    if (showArchived) {
+        const list = document.getElementById('sessionList');
+        for (const container of [list, ...list.querySelectorAll('.archived-group .group-body')]) {
+            const rows = [...container.children].filter(item => item.classList.contains('archived-item'));
+            for (const row of rows) {
+                row.querySelectorAll('.session-tree').forEach(tree => tree.remove());
+                row.classList.remove('tree-joined');
+                row.style.removeProperty('--tree-depth');
+            }
+            connectSessionTree(rows.filter(row => row.style.display !== 'none'));
+        }
+    }
     updateConversationSearchStatus();
     if (window.CSS?.highlights) CSS.highlights.set('conversation-search', new Highlight(...ranges));
 }
@@ -343,15 +355,18 @@ socket.on('acp_archived_list', (data) => {
             body.appendChild(item);
         });
     });
-    (data.sessions || []).forEach(s => {
+    sortChatSessions(data.sessions || []).forEach(s => {
         const item = document.createElement('div');
         item.className = 'session-item archived-item';
         item.dataset.session = 'chat:' + s.id;
+        item.dataset.treeId = s.id;
+        if (s.parent_id) item.dataset.treeParent = s.parent_id;
         item.dataset.subagent = String(!!s.is_subagent);
         if (s.job_id) item.classList.add('job-agent-row');
         const name = document.createElement('span');
         name.className = 'session-name';
-        name.textContent = s.name;
+        const label = chatSidebarLabel(s);
+        name.textContent = label.prefix ? label.prefix + ' ' + label.name : label.name;
         const btns = document.createElement('span');
         btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0';
         const restoreBtn = document.createElement('button');
