@@ -19,7 +19,8 @@ def manager(tmp_path, monkeypatch):
     result._lock = threading.Lock()
     result.sessions = {}
     result._recover_orphans = Mock()
-    result._wire_session_status_callback = Mock()
+    result._wire_session_callbacks = Mock()
+    result.default_on_event = None
     for session_id in ['0123abcd', 'abcd0123']:
         session = acp.ACPSession(session_id)
         session.acp_session_id = 'backend-session'
@@ -80,7 +81,7 @@ def test_rejects_invalid_pins(manager, key, value):
 
 def test_websocket_csrf_and_subscriber_isolation(manager):
     source = Path(__file__).resolve().parents[1] / 'src/routes/websocket.py'
-    functions = [node for node in ast.walk(ast.parse(source.read_text())) if isinstance(node, ast.FunctionDef) and node.name in ('acp_get_message_pins', 'acp_set_message_pin')]
+    functions = [node for node in ast.walk(ast.parse(source.read_text())) if isinstance(node, ast.FunctionDef) and node.name in ('acp_on_event', 'acp_set_message_pin')]
     for function in functions:
         function.decorator_list = []
     emitted = []
@@ -89,13 +90,19 @@ def test_websocket_csrf_and_subscriber_isolation(manager):
         'validate_csrf': lambda data: data.get('csrf_token') == 'valid',
         'socketio': types.SimpleNamespace(emit=lambda event, data, room: emitted.append((event, data, room))),
         'acp_subscribers': {'0123abcd': {'viewer'}, 'abcd0123': {'other-viewer'}},
+        'project_images': lambda sid, event: event,
+        'logger': Mock(),
     }
     exec(compile(ast.Module(body=functions, type_ignores=[]), str(source), 'exec'), namespace)
+    manager.sessions['0123abcd'].on_event = namespace['acp_on_event']
     data = {'session_id': '0123abcd', 'message_key': 'user:1:0', 'pinned': True}
     assert namespace['acp_set_message_pin'](data) == {'error': 'Invalid CSRF token'}
-    assert namespace['acp_get_message_pins'](data) == {'error': 'Invalid CSRF token'}
     assert not Path(acp.SESSIONS_FILE).exists()
     data['csrf_token'] = 'valid'
     assert namespace['acp_set_message_pin'](data) == {'pins': ['user:1:0']}
-    assert namespace['acp_get_message_pins'](data) == {'pins': ['user:1:0']}
-    assert emitted == [('acp_message_pins', {'session_id': '0123abcd', 'pins': ['user:1:0']}, 'viewer')]
+    assert manager.message_pins('0123abcd') == {'pins': ['user:1:0']}
+    assert len(emitted) == 1
+    event, payload, room = emitted[0]
+    assert event == 'acp_event' and room == 'viewer'
+    assert payload['event']['type'] == 'message_pins'
+    assert payload['event']['pins'] == ['user:1:0']

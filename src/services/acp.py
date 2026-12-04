@@ -288,20 +288,23 @@ class ACPSession:
         self._stderr_thread = None
         self._next_id = 0
         self._pending = {}
-        self._lock = threading.RLock()
+        from src.services.chat_updates import ChatStream
+        self._stream = ChatStream.get(session_id)
+        self._lock = self._stream.lock
+        from src.services.chat_authorization import ChatAuthorization
+        self.authorization = ChatAuthorization(self)
         self._agent_message_queue = []
         self._turn_finishing = False
         self._alive = False
         self.history = []
         self.ready = False
-        self._recording = True  # gate for _record_event
+        self._recording = True
         self._broadcasting = True  # gate for on_event dispatch
         self._last_activity = time.time()  # track last stdout data for stall detection
         self.last_interaction = time.time()
         self._on_interaction = None
         self._is_prompting = False  # True while waiting for agent response
         self._has_unread = False  # True when agent turn completed but user hasn't viewed
-        self._on_status_change = None  # callback for status changes
         self._flushed = 0  # number of history entries already written to disk
         self._retry_count = 0  # current consecutive retry attempts for model unavailability
         self._max_retries = 5  # give up after this many consecutive failures
@@ -310,13 +313,58 @@ class ACPSession:
         self._policy_retry_pending = False
         self._reloading = False  # True while reload is in progress (prevents race)
         self._start_on_open = False
-        self.mcp_startup = MCPStartup(self._publish_mcp_status)
+        self.mcp_startup = MCPStartup(self.publish_update, lock=self._lock)
         self.mcp_overrides = {}
         self.mcp_reload_pending = False
 
-    def _publish_mcp_status(self, event):
-        if self.on_event:
-            self.on_event(self.id, event)
+    def publish_update(self, event):
+        with self._lock:
+            event = dict(event)
+            transient = event.get('type') in {
+                'mcp_status', 'session_loading', 'session_ready', 'session_working',
+                'session_ended', 'session_error', 'session_slept', 'session_restored', 'session_deleted', 'archived_preview',
+                'message_pins', 'authorization_request', 'authorization_state', 'session_status', 'session_renamed', 'mcp_selection',
+            }
+            record = bool(event.get('type')) and not transient
+            record = record or event.get('method') == 'session/update' or bool((event.get('result') or {}).get('stopReason'))
+            provider_event = not event.get('type')
+            if record and (not provider_event or self._recording):
+                event.setdefault('ts', time.time())
+                event.setdefault('event_id', uuid.uuid4().hex)
+                event.setdefault('model', self.model)
+                event['backend'] = self.backend
+                index = len(self.history)
+                self.history.append(event)
+                self._save_history(index_rag=bool((event.get('result') or {}).get('stopReason')))
+                event = {**event, 'history_start': index, 'history_end': index}
+            if not provider_event or self._broadcasting:
+                event = {**event, 'sequence': self._stream.sequence}
+                self._stream.sequence += 1
+                if self.on_event:
+                    self.on_event(self.id, event)
+                if event.get('type') in {'session_slept', 'session_ready', 'session_ended'} and self._on_interaction:
+                    self._on_interaction()
+
+    def subscribe(self, register, offset=0):
+        with self._lock:
+            register()
+            if self._reloading:
+                state = {'type': 'session_loading', 'waking': True}
+            elif self.is_loaded and (self._is_prompting or self._retry_pending):
+                state = {'type': 'session_working', 'retrying': self._retry_pending}
+            elif self.ready and self.is_loaded:
+                state = {'type': 'session_ready'}
+            elif not self.is_loaded:
+                state = {'type': 'session_slept' if self.acp_session_id or self._start_on_open else 'session_ended' if self.history else 'session_loading'}
+            else:
+                state = {'type': 'session_loading'}
+            return {
+                'history': list(self.history[offset:]), 'history_length': len(self.history),
+                'sync_seq': self._stream.sequence, 'model': self.model, 'backend': self.backend,
+                'provider': self.provider.metadata(), 'mcp_status': self.mcp_startup.snapshot(),
+                'state': state, 'pending_authorizations': list(self.authorization.pending.values()),
+                'pins': list(self.pinned_messages),
+            }
 
     @property
     def provider(self):
@@ -436,17 +484,14 @@ class ACPSession:
             time.sleep(0.5)
         self._is_prompting = True
         self._has_unread = False  # User is actively engaged, clear unread
-        self._notify_status_change()
+        self.publish_update({'type': 'session_status', 'status': self.get_status()})
         self._last_activity = time.time()
         evt = {"type": "user_prompt", "text": text, "ts": time.time()}
         if queue_id:
             evt['queue_id'] = queue_id
         if error_retry:
             evt['error_retry'] = True
-        self.history.append(evt)
-        self._save_history()
-        if self.on_event:
-            self.on_event(self.id, evt)
+        self.publish_update(evt)
         self._send({
             "jsonrpc": "2.0",
             "id": self._get_id(),
@@ -466,16 +511,13 @@ class ACPSession:
         logger.info(f"[{self.id}] send_continuation: {len(text)} chars, was_idle={was_idle}")
         self._is_prompting = True
         self._has_unread = False
-        self._notify_status_change()
+        self.publish_update({'type': 'session_status', 'status': self.get_status()})
         self._last_activity = time.time()
         prefixed = "[CONTINUATION] " + text
         evt = {"type": "continuation", "text": prefixed, "ts": time.time()}
         if schedule_id:
             evt['schedule_id'] = schedule_id
-        self.history.append(evt)
-        self._save_history()
-        if self.on_event:
-            self.on_event(self.id, evt)
+        self.publish_update(evt)
         self._send({
             "jsonrpc": "2.0",
             "id": self._get_id(),
@@ -486,8 +528,7 @@ class ACPSession:
             },
         }, strict=bool(schedule_id))
         if schedule_id:
-            self.history.append({'type': 'resume_dispatched', 'schedule_id': schedule_id, 'ts': time.time()})
-            self._save_history()
+            self.publish_update({'type': 'resume_dispatched', 'schedule_id': schedule_id, 'ts': time.time()})
         return was_idle
 
     def queue_user_message(self, text):
@@ -502,12 +543,12 @@ class ACPSession:
                 if pending['type'] == 'user_message_queued':
                     evt = {**pending, 'text': pending['text'] + '\n\n' + text}
                     self._agent_message_queue[index] = evt
-                    self._publish_agent_queue_event(evt)
+                    self.publish_update(evt)
                     return self._drain_agent_messages() == evt['id']
             evt = {'type': 'user_message_queued', 'id': uuid.uuid4().hex,
                    'session_id': self.id, 'text': text, 'ts': time.time()}
             self._agent_message_queue.append(evt)
-            self._publish_agent_queue_event(evt)
+            self.publish_update(evt)
             return self._drain_agent_messages() == evt['id']
 
     def receive_child_message(self, child_id, text):
@@ -551,14 +592,8 @@ class ACPSession:
             if inbound_message_id is not None:
                 evt['inbound_message_id'] = inbound_message_id
             self._agent_message_queue.append(evt)
-            self._publish_agent_queue_event(evt)
+            self.publish_update(evt)
             return self._drain_agent_messages() == evt['id']
-
-    def _publish_agent_queue_event(self, evt):
-        self.history.append(evt)
-        self._save_history()
-        if self.on_event:
-            self.on_event(self.id, evt)
 
     def delete_queued_agent_message(self, message_id):
         return self.take_queued_message(message_id) is not None
@@ -570,7 +605,7 @@ class ACPSession:
                     if user_only and evt['type'] != 'user_message_queued':
                         return None
                     self._agent_message_queue.pop(index)
-                    self._publish_agent_queue_event({
+                    self.publish_update({
                         'type': 'agent_message_removed', 'id': message_id, 'ts': time.time()})
                     return evt
             return None
@@ -606,13 +641,13 @@ class ACPSession:
     def _deliver_agent_message(self, queued):
         self._is_prompting = True
         self._has_unread = False
-        self._notify_status_change()
+        self.publish_update({'type': 'session_status', 'status': self.get_status()})
         self._last_activity = time.time()
         prefixed = f"[AGENT MESSAGE from {queued['from']}] {queued['text']}"
         if queued['from'] == get_parent(self.id):
             prefixed += '\n\nUse read_parent_messages() to consume any additional queued parent instructions before acting.'
         evt = {**queued, 'type': 'agent_message', 'ts': time.time()}
-        self._publish_agent_queue_event(evt)
+        self.publish_update(evt)
         self._send({
             "jsonrpc": "2.0",
             "id": self._get_id(),
@@ -628,8 +663,7 @@ class ACPSession:
         if not self.acp_session_id:
             return
         if self._is_prompting or self._retry_pending:
-            self.history.append({'type': 'prompt_cancelled', 'ts': time.time()})
-            self._save_history()
+            self.publish_update({'type': 'prompt_cancelled', 'ts': time.time()})
         stall_secs = time.time() - self._last_activity
         logger.info(f"[{self.id}] cancel requested, stall={stall_secs:.0f}s, proc_poll={self.proc.poll() if self.proc else 'N/A'}")
         self._send({
@@ -656,6 +690,7 @@ class ACPSession:
         self._stop_process()
 
     def _stop_process(self):
+        self.authorization.cancel_pending()
         # Detach first: stale readers must never operate on a replacement process.
         process, self.proc = self.proc, None
         self._alive = False
@@ -691,6 +726,7 @@ class ACPSession:
         self._save_history(index_rag=False)
         self.ready = False
         self._stop_process()
+        self.publish_update({'type': 'session_slept'})
 
     def get_stall_info(self):
         """Return diagnostic info about current session state."""
@@ -721,17 +757,12 @@ class ACPSession:
                 return True
         return False
 
-    def _notify_status_change(self):
-        """Notify listeners that status changed."""
-        if self._on_status_change:
-            self._on_status_change(self.id, self.get_status())
-
     def mark_read(self):
         """Clear the unread flag when user views the chat."""
         self.touch_interaction()
         if self._has_unread:
             self._has_unread = False
-            self._notify_status_change()
+            self.publish_update({'type': 'session_status', 'status': self.get_status()})
 
     def touch_interaction(self):
         self.last_interaction = time.time()
@@ -769,19 +800,6 @@ class ACPSession:
         if return_error and entry.get('error'):
             return {'error': entry['error']}
         return entry.get("result")
-
-    def _record_event(self, msg):
-        if not self._recording:
-            return
-        method = msg.get("method", "")
-        if method == "session/update" or msg.get("result", {}).get("stopReason"):
-            msg.setdefault("ts", time.time())
-            msg.setdefault("event_id", uuid.uuid4().hex)
-            msg.setdefault("model", self.model)
-            msg['backend'] = self.backend
-            self.history.append(msg)
-            is_turn_end = bool(msg.get("result", {}).get("stopReason"))
-            self._save_history(index_rag=is_turn_end)
 
     def _history_path(self):
         return os.path.join(HISTORY_DIR, f"{self.id}.jsonl")
@@ -862,8 +880,7 @@ class ACPSession:
                 },
                 "ts": time.time(),
             }
-            self.history.append(synthetic_event)
-            self._save_history()
+            self.publish_update(synthetic_event)
             logger.info(f"[{self.id}] Patched incomplete mutate tool call {pending_tool_call_id}")
 
     def _read_loop(self, process):
@@ -911,11 +928,7 @@ class ACPSession:
         self._alive = False
         self._is_prompting = False
         logger.info(f"[{self.id}] _read_loop exited, proc_poll={self.proc.poll() if self.proc else 'dead'}")
-        if self.on_event:
-            try:
-                self.on_event(self.id, {"type": "session_ended"})
-            except Exception:
-                pass
+        self.publish_update({"type": "session_ended"})
 
     def report_provider_error(self, text, terminal=False):
         event = {'type': 'system_message', 'text': 'Provider error: ' + text,
@@ -924,10 +937,7 @@ class ACPSession:
         if terminal or cyber_rejection:
             event['text'] += ' Stopping this attempt.'
             self.cancel(policy_rejection=not cyber_rejection)
-        self.history.append(event)
-        self._save_history()
-        if self.on_event and self._broadcasting:
-            self.on_event(self.id, event)
+        self.publish_update(event)
 
     def _retry_policy_once(self):
         self._policy_retry_pending = False
@@ -975,8 +985,7 @@ class ACPSession:
             return
         logger.info(f"[{self.id}] Auto-reloading session after MCP crash")
         # Notify user
-        if self.on_event:
-            self.on_event(self.id, {"type": "system_message", "text": "MCP server connection lost. Reloading session..."})
+        self.publish_update({"type": "system_message", "text": "MCP server connection lost. Reloading session..."})
         self.stop()
         try:
             self._recording = True
@@ -984,9 +993,8 @@ class ACPSession:
             self._alive = True
             self.load(acp_id)
             self.ready = True
-            if self.on_event:
-                self.on_event(self.id, {"type": "session_ready"})
-                self.on_event(self.id, {"type": "system_message", "text": "Session reloaded."})
+            self.publish_update({"type": "session_ready"})
+            self.publish_update({"type": "system_message", "text": "Session reloaded."})
             # Auto-continue the agent so it resumes work
             if error_retry:
                 self.send_prompt("Continue", error_retry=True)
@@ -994,8 +1002,7 @@ class ACPSession:
                 self.send_continuation("The session was automatically reloaded after an MCP connection failure. Check available tools before continuing where you left off.")
         except Exception as e:
             logger.error(f"[{self.id}] Auto-reload failed: {e}")
-            if self.on_event:
-                self.on_event(self.id, {"type": "system_message", "text": f"Auto-reload failed: {e}"})
+            self.publish_update({"type": "system_message", "text": f"Auto-reload failed: {e}"})
 
     def _retry_after_unavailable(self):
         """Auto-retry the last prompt after model unavailability with exponential backoff."""
@@ -1003,11 +1010,10 @@ class ACPSession:
         self._retry_pending = True
         delay = self._retry_backoff_base * (2 ** (self._retry_count - 1))
         logger.info(f"[{self.id}] Model unavailable, retry {self._retry_count}/{self._max_retries} in {delay}s")
-        if self.on_event and self._broadcasting:
-            self.on_event(self.id, {
-                "type": "system_message",
-                "text": f"Model unavailable. Retrying ({self._retry_count}/{self._max_retries}) in {delay}s...",
-            })
+        self.publish_update({
+            "type": "system_message",
+            "text": f"Model unavailable. Retrying ({self._retry_count}/{self._max_retries}) in {delay}s...",
+        })
         time.sleep(delay)
         if not self._alive or not self.acp_session_id or not self._retry_pending:
             self._retry_pending = False
@@ -1050,13 +1056,8 @@ class ACPSession:
                     self._is_prompting = False
                 self._has_unread = True  # Agent finished, mark as unread
                 self._retry_count = 0
-                self._notify_status_change()
-            self._record_event(msg)
-            if self.on_event and self._broadcasting:
-                try:
-                    self.on_event(self.id, msg)
-                except Exception:
-                    pass
+                self.publish_update({'type': 'session_status', 'status': self.get_status()})
+            self.publish_update(msg)
             if stop_reason:
                 with self._lock:
                     self._turn_finishing = False
@@ -1076,7 +1077,7 @@ class ACPSession:
             logger.warning(f"[{self.id}] ACP error: {err}")
             self._is_prompting = False
             self._has_unread = True  # Error is also a turn end
-            self._notify_status_change()
+            self.publish_update({'type': 'session_status', 'status': self.get_status()})
             # Prefer message; only use data if it's a string (not a dict)
             err_data = err.get("data")
             err_text = err.get("message", "") if not isinstance(err_data, str) else err_data
@@ -1087,21 +1088,14 @@ class ACPSession:
                 else:
                     logger.warning(f"[{self.id}] Model unavailable: max retries ({self._max_retries}) exhausted")
                     self._retry_count = 0
-                    if self.on_event and self._broadcasting:
-                        self.on_event(self.id, {"type": "system_message", "text": f"Model unavailable after {self._max_retries} retries. Send any message to try again."})
+                    self.publish_update({"type": "system_message", "text": f"Model unavailable after {self._max_retries} retries. Send any message to try again."})
                     error_evt = {"type": "acp_error", "error": err_text, "ts": time.time()}
-                    self.history.append(error_evt)
-                    self._save_history()
-                    if self.on_event and self._broadcasting:
-                        self.on_event(self.id, error_evt)
+                    self.publish_update(error_evt)
                     self.send_prompt("Continue", error_retry=True)
                 return
             self._retry_count = 0
             error_evt = {"type": "acp_error", "error": err_text or "Unknown error", "ts": time.time()}
-            self.history.append(error_evt)
-            self._save_history()
-            if self.on_event and self._broadcasting:
-                self.on_event(self.id, error_evt)
+            self.publish_update(error_evt)
             if cyber_rejection:
                 self._policy_retry_pending = False
                 self._retry_pending = False
@@ -1122,12 +1116,7 @@ class ACPSession:
         if su and su != "agent_message_chunk":
             logger.debug(f"[{self.id}] session/update: {su}")
 
-        self._record_event(msg)
-        if self.on_event and self._broadcasting:
-            try:
-                self.on_event(self.id, msg)
-            except Exception as e:
-                logger.error(f"[{self.id}] ACP event callback error: {e}")
+        self.publish_update(msg)
 
 
 class ACPManager:
@@ -1138,7 +1127,6 @@ class ACPManager:
         self.sessions = {}
         self._lock = threading.Lock()
         self.default_on_event = None  # Set by websocket.py after register_handlers
-        self._on_status_change = None  # Callback for session status changes (working/unread/idle)
         self._reaper_thread = threading.Thread(target=self._idle_reaper_loop, daemon=True)
         self._reaper_thread.start()
         self._active_pane_sessions = set()  # sessions currently open in a UI pane
@@ -1262,7 +1250,7 @@ class ACPManager:
             groups.move_session_to_group('chat:' + session_id, group_id)
         if model:
             session.model = model
-        self._wire_session_status_callback(session)
+        self._wire_session_callbacks(session)
         with self._lock:
             self.sessions[session_id] = session
         initial_prompt = snapshot['initial_prompt'] if use_template_prompt else None
@@ -1282,15 +1270,13 @@ class ACPManager:
             session._reloading = False
             self._save()
             self._save_pid_map()
-            if session.on_event:
-                session.on_event(session_id, {"type": "session_ready"})
+            session.publish_update({"type": "session_ready"})
             if initial_prompt:
                 session.send_prompt(self._initial_prompt_context(session_id) + '\n' + initial_prompt, initial_only=True)
             session._drain_agent_messages()
         except Exception as e:
             logger.error(f"ACP session start failed: {e}")
-            if session.on_event:
-                session.on_event(session_id, {"type": "session_error", "error": str(e)})
+            session.publish_update({"type": "session_error", "error": str(e)})
             self.destroy_session(session_id)
 
     def _initial_prompt_context(self, session_id):
@@ -1371,7 +1357,7 @@ class ACPManager:
             session.mcp_reload_pending = info.get('mcp_reload_pending', False) if isinstance(info, dict) else False
             session.pinned_messages = list(info.get('pinned_messages', [])) if isinstance(info, dict) else []
             session.model = info.get('model', session.model) if isinstance(info, dict) else session.model
-            self._wire_session_status_callback(session)
+            self._wire_session_callbacks(session)
             with self._lock:
                 self.sessions[fernando_id] = session
             # Only load sessions that were loaded before restart
@@ -1501,8 +1487,7 @@ class ACPManager:
             session.ready = True
             session._reloading = False
             self._broadcast_sessions_list()
-            if session.on_event:
-                session.on_event(session_id, {'type': 'session_working' if session._is_prompting else 'session_ready'})
+            session.publish_update({'type': 'session_working' if session._is_prompting else 'session_ready'})
             session._drain_agent_messages()
         except Exception as e:
             session._reloading = False
@@ -1514,8 +1499,7 @@ class ACPManager:
             self._save()
             self._save_pid_map()
             self._broadcast_sessions_list()
-            if session.on_event:
-                session.on_event(session_id, {"type": "session_error", "error": str(e)})
+            session.publish_update({"type": "session_error", "error": str(e)})
 
     def get_session(self, session_id):
         with self._lock:
@@ -1533,8 +1517,7 @@ class ACPManager:
             session._reloading = True
             session.last_interaction = time.time()
             session.ready = False
-        if session.on_event:
-            session.on_event(session_id, {"type": "session_loading", "waking": True})
+        session.publish_update({"type": "session_loading", "waking": True})
         logger.info(f"[reload] Reloading unloaded session {session_id}")
         threading.Thread(
             target=self._load_existing if session.acp_session_id else self._start_new,
@@ -1591,7 +1574,7 @@ class ACPManager:
                 session.send_continuation(row['continuation'], schedule_id=row['id'])
             except (OSError, RuntimeError, ValueError):
                 session._is_prompting = False
-                session._notify_status_change()
+                session.publish_update({'type': 'session_status', 'status': session.get_status()})
                 raise
             return 'resumed'
 
@@ -1633,8 +1616,7 @@ class ACPManager:
         try:
             # Validate before stopping or changing membership; launch resolves again.
             snapshot = context_templates.resolve(group_id, session.backend)
-            if session.on_event:
-                session.on_event(session_id, {'type': 'session_loading'})
+            session.publish_update({'type': 'session_loading'})
             session.unload()
             groups.move_session_to_group(key, group_id)
             session.last_interaction = time.time()
@@ -1669,6 +1651,7 @@ class ACPManager:
             session.last_interaction = time.time()
             session.mcp_reload_pending = True
             self._save()
+            session.publish_update({'type': 'mcp_selection', 'overrides': dict(session.mcp_overrides), 'reload_pending': True})
             started = self.reload_mcp_context(session_id)
         return {'ok': True, 'queued': not started}
 
@@ -1686,8 +1669,7 @@ class ACPManager:
         return True
 
     def _reload_mcp_context(self, session):
-        if session.on_event:
-            session.on_event(session.id, {'type': 'session_loading'})
+        session.publish_update({'type': 'session_loading'})
         session.unload()
         self._load_existing(session.id, session, session.acp_session_id)
 
@@ -1712,16 +1694,38 @@ class ACPManager:
             return False
         if not session.provider.capabilities.model_switch:
             raise ValueError('This provider does not support model switching')
-        acp_id = session.acp_session_id
-        session.model = new_model
-        session.ready = False
+        with session._lock:
+            if session._reloading:
+                raise ValueError('Chat is already reloading')
+            acp_id = session.acp_session_id
+            session._reloading = True
+            session.ready = False
         session.stop()
+        session.model = new_model
         self._save()
+        session.publish_update({'type': 'model_changed', 'model': new_model})
+        session.publish_update({'type': 'session_loading'})
         threading.Thread(
             target=self._change_model_reload,
             args=(session_id, session, acp_id),
             daemon=True,
         ).start()
+        return True
+
+    def restart_session(self, session_id):
+        session = self.get_session(session_id)
+        if not session or not session.acp_session_id:
+            return False
+        with session._lock:
+            if session._reloading:
+                return False
+            native_id = session.acp_session_id
+            session._reloading = True
+            session.ready = False
+        session.stop()
+        session.publish_update({'type': 'system_message', 'text': 'Restarting agent session...'})
+        session.publish_update({'type': 'session_loading'})
+        threading.Thread(target=self._load_existing, args=(session_id, session, native_id), daemon=True).start()
         return True
 
     def _change_model_reload(self, session_id, session, acp_id):
@@ -1737,15 +1741,14 @@ class ACPManager:
                 session.start()
             except Exception as e:
                 logger.error(f"change_model: session/new also failed for {session_id}: {e}")
-                if session.on_event:
-                    session.on_event(session_id, {"type": "session_error", "error": str(e)})
+                session.publish_update({"type": "session_error", "error": str(e)})
                 self.destroy_session(session_id, delete_history=False)
                 return
         session.ready = True
+        session._reloading = False
         self._save()
         self._save_pid_map()
-        if session.on_event:
-            session.on_event(session_id, {"type": "session_ready"})
+        session.publish_update({"type": "session_ready"})
 
     def destroy_session(self, session_id, delete_history=True):
         from src.services.subagent_core import cancel_origin_schedule
@@ -1762,6 +1765,8 @@ class ACPManager:
                 for removed_id in chat_history.delete(session_id):
                     rag.delete_session(removed_id)
         self._save()
+        if session:
+            session.publish_update({'type': 'session_deleted' if delete_history else 'session_ended'})
 
     def archive_session(self, session_id, *, job_owner=None, archive_all=False):
         """Stop the process and move session from active to archived. History is preserved."""
@@ -1820,6 +1825,9 @@ class ACPManager:
             _save_archived_map(archived)
         self._save()
 
+        for session in sessions:
+            session.publish_update({'type': 'archived_preview'})
+
     def list_archived(self):
         self._recover_orphans()
         items = sorted(
@@ -1860,9 +1868,10 @@ class ACPManager:
         session.mcp_reload_pending = info.get('mcp_reload_pending', False)
         session.pinned_messages = list(info.get('pinned_messages', []))
         session.model = info.get('model', session.model)
-        self._wire_session_status_callback(session)
+        self._wire_session_callbacks(session)
         with self._lock:
             self.sessions[session_id] = session
+        session.publish_update({'type': 'session_restored'})
         if sleeping:
             session.acp_session_id = acp_id
             session._start_on_open = not acp_id
@@ -1894,6 +1903,7 @@ class ACPManager:
             _save_archived_map(archived)
         for removed_id in chat_history.delete(session_id):
             rag.delete_session(removed_id)
+        ACPSession(session_id, on_event=self.default_on_event).publish_update({'type': 'session_deleted'})
 
     def working_agent_count(self):
         with self._lock:
@@ -1931,13 +1941,7 @@ class ACPManager:
         """Set callback to be invoked when session list changes (for live UI updates)."""
         self._on_sessions_change = callback
 
-    def set_on_status_change(self, callback):
-        """Set callback for session status changes (working/unread/idle)."""
-        self._on_status_change = callback
-
-    def _wire_session_status_callback(self, session):
-        """Wire up the session's status change callback to the manager's callback."""
-        session._on_status_change = self._on_status_change
+    def _wire_session_callbacks(self, session):
         session._on_process_change = self._save_pid_map
         session._on_interaction = self._save
 
@@ -1957,6 +1961,7 @@ class ACPManager:
             session.display_name = new_name
             session.last_interaction = time.time()
             self._save()
+            session.publish_update({'type': 'session_renamed', 'name': new_name})
 
     def clone_session(self, source_session_id, on_event=None):
         """Fork native conversation state and reference its rich history."""
@@ -2025,7 +2030,7 @@ class ACPManager:
         session.display_name = source.display_name + (f" (fork@{turn_index})" if turn_index else ' (fork)')
         session.acp_session_id = new_acp_id
         session._load_history()
-        self._wire_session_status_callback(session)
+        self._wire_session_callbacks(session)
         
         with self._lock:
             self.sessions[new_id] = session
@@ -2045,8 +2050,9 @@ class ACPManager:
             or type(pinned) is not bool
         ):
             return {'error': 'Invalid message pin'}
-        with self._lock:
-            session = self.sessions.get(session_id)
+        from src.services.chat_updates import ChatStream
+        with ChatStream.get(session_id).lock:
+            session = self.get_session(session_id)
             if session:
                 pins = set(session.pinned_messages)
                 if message_key is not None:
@@ -2056,6 +2062,7 @@ class ACPManager:
                         pins.discard(message_key)
                     session.pinned_messages = sorted(pins)
                     session.last_interaction = time.time()
+                    self._save()
                 result = {'pins': sorted(pins)}
             else:
                 with _archived_lock:
@@ -2074,9 +2081,10 @@ class ACPManager:
                         else:
                             record.pop('pinned_messages', None)
                         _save_archived_map(archived)
-                    return {'pins': sorted(pins)}
-        if message_key is not None:
-            self._save()
+                    result = {'pins': sorted(pins)}
+                    session = ACPSession(session_id, on_event=self.default_on_event, backend=record.get('backend', 'kiro'))
+            if message_key is not None:
+                session.publish_update({'type': 'message_pins', **result})
         return result
 
     def _save(self):

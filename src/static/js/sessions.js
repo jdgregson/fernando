@@ -509,14 +509,6 @@ let _cachedChatSessions = [];
 let _cachedSessions = [];
 let _cachedData = {};
 
-socket.on('acp_status_change', (data) => {
-    const session = _cachedChatSessions.find(c => c.id === data.session_id);
-    if (session) {
-        session.status = data.status;
-        updateSessionList(_cachedSessions, _cachedChatSessions, _cachedData);
-    }
-});
-
 // --- Project Groups ---
 // Per-browser expand state: localStorage key -> expanded group IDs set
 // Per-browser group order: localStorage key -> ordered group IDs array
@@ -1645,7 +1637,6 @@ socket.on('group_move_failed', data => {
     document.getElementById('groupMoveWarningModal').classList.add('open');
     document.getElementById('groupMoveWarningClose').focus();
 });
-socket.on('acp_session_slept', () => emitWithCsrf('get_sessions'));
 
 socket.on('sessions_list', data => { 
     applyProviderSettings(data.provider_settings);

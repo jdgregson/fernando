@@ -106,7 +106,6 @@ class AgentMessageQueueTests(unittest.TestCase):
         self.session.ready = True
         self.session._alive = True
         self.session._save_history = Mock()
-        self.session._notify_status_change = Mock()
         self.session._send = Mock()
         context_patch = patch.object(acp.acp_manager, '_initial_prompt_context', return_value='[Pane context: current]')
         self.context = context_patch.start()
@@ -425,7 +424,7 @@ class AgentMessageQueueTests(unittest.TestCase):
         self.session.send_agent_message('child', 'hello')
         self.session.on_event.reset_mock()
         self.finish_turn()
-        events = [call.args[1] for call in self.session.on_event.call_args_list]
+        events = [call.args[1] for call in self.session.on_event.call_args_list if call.args[1].get('type') != 'session_status']
         self.assertEqual(events[0]['result']['stopReason'], 'end_turn')
         self.assertEqual(events[1]['type'], 'agent_message')
 

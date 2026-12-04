@@ -18,6 +18,7 @@ import secrets
 import signal
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 
 from mcp.server import Server
@@ -66,6 +67,15 @@ def _load_auth_config():
         return {}
 
 
+def _authorization_state(session_id):
+    request = urllib.request.Request(
+        'http://localhost:5000/api/authorization/state?' + urllib.parse.urlencode({'session_id': session_id}),
+        headers={'X-API-Key': read_api_key()},
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.load(response)['authorizations']
+
+
 def _check_authorization(cmd, session_id):
     """Check if cmd requires authorization. Returns (allowed, auth_name) tuple."""
     config = _load_auth_config()
@@ -73,17 +83,7 @@ def _check_authorization(cmd, session_id):
         pattern = auth["match_command"]
         # Match as a command invocation: at start, after &&, after ;, or after |
         if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd):
-            auth_file = os.path.join(_AUTH_DIR, session_id, auth_name)
-            if not os.path.exists(auth_file):
-                return False, auth_name
-            # Check if expired
-            try:
-                with open(auth_file) as f:
-                    grant = json.load(f)
-                if grant.get("expires_at") and time.time() > grant["expires_at"]:
-                    os.remove(auth_file)
-                    return False, auth_name
-            except (OSError, json.JSONDecodeError):
+            if not _authorization_state(session_id).get(auth_name, {}).get('granted'):
                 return False, auth_name
     return True, None
 
@@ -94,35 +94,13 @@ def _consume_authorization(cmd, session_id):
     for auth_name, auth in config.items():
         pattern = auth["match_command"]
         if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd) and auth.get("expire_on_use"):
-            auth_file = os.path.join(_AUTH_DIR, session_id, auth_name)
-            try:
-                with open(auth_file) as f:
-                    grant = json.load(f)
-                if grant.get("auto_approve"):
-                    continue
-                os.remove(auth_file)
-            except (OSError, json.JSONDecodeError):
-                try:
-                    os.remove(auth_file)
-                except OSError:
-                    pass
-
-
-def _grant_authorization(session_id, auth_name):
-    """Write the grant file with expiry."""
-    config = _load_auth_config()
-    auth = config.get(auth_name)
-    if not auth:
-        return False
-    auth_dir = os.path.join(_AUTH_DIR, session_id)
-    os.makedirs(auth_dir, exist_ok=True)
-    grant = {
-        "granted_at": time.time(),
-        "expires_at": time.time() + auth.get("timeout_seconds", 300),
-    }
-    with open(os.path.join(auth_dir, auth_name), "w") as f:
-        json.dump(grant, f)
-    return True
+            request = urllib.request.Request(
+                'http://localhost:5000/api/authorization/consume',
+                data=json.dumps({'session_id': session_id, 'action': auth_name}).encode(),
+                headers={'Content-Type': 'application/json', 'X-API-Key': read_api_key()},
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                response.read()
 
 
 def _health_check():
@@ -432,17 +410,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = {"error": f"Unknown authorization: '{action}'"}
         else:
             auth_file = os.path.join(_AUTH_DIR, session_id, action)
-            already_granted = False
-            if os.path.exists(auth_file):
-                try:
-                    with open(auth_file) as f:
-                        grant = json.load(f)
-                    if not grant.get("expires_at") or time.time() <= grant["expires_at"]:
-                        already_granted = True
-                    else:
-                        os.remove(auth_file)
-                except (OSError, json.JSONDecodeError):
-                    pass
+            already_granted = _authorization_state(session_id).get(action, {}).get('granted', False)
             if already_granted:
                 result = {"status": "authorized", "action": action}
             else:

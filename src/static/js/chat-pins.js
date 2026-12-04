@@ -82,9 +82,8 @@ class ChatPins {
         const key = message.dataset.pinKey;
         if (this.pending.has(key)) return;
         this.pending.add(key);
-        this.save(key, !this.pins.has(key), result => {
+        this.save(key, !this.pins.has(key), () => {
             this.pending.delete(key);
-            if (result) this.receive(result);
         });
     }
 

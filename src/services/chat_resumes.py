@@ -40,11 +40,8 @@ class ChatResumeScheduler:
             return
         event = {'type': 'scheduled_resume', 'schedule': dict(row), 'ts': row['created_at']}
         with session._lock:
-            session.history.append(event)
             session.scheduled_resume = dict(row) if row['status'] in ACTIVE else None
-            session._save_history()
-            if session.on_event:
-                session.on_event(session.id, event)
+            session.publish_update(event)
         self.manager._broadcast_sessions_list()
 
     def create(self, session_id, delay_seconds, reason, continuation):

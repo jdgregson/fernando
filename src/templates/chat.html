@@ -312,7 +312,6 @@
     let csrfToken = null;
     let isWorking = false;
     let isReady = false;
-    let _lastSentTs = null;  // Track when we sent a message to dedupe broadcast
 
     // Stats tracking
     let sessionTotalCost = 0;
@@ -349,6 +348,11 @@
     });
 
     let isMutating = false;
+    function requestChatAction(action, data = {}) {
+        socket.timeout(15000).emit(action, {csrf_token: csrfToken, session_id: sessionId, ...data}, (error, result) => {
+            if (error || result?.error || result?.ok === false) showAlert(result?.error || 'Chat action failed or timed out.');
+        });
+    }
     let isActivePane = true; // Assume active unless told otherwise
 
     socket.on('mutating', () => { isMutating = true; });
@@ -369,14 +373,11 @@
     socket.on('connected', (data) => {
         csrfToken = data.csrf_token;
         if (historyOffset === 0) setStatus('connecting', 'Loading...');
+        expectedSeq = -1;
+        seqBuffer = {};
+        _historyReplayPending = true;
+        _historyReplayEvents = [];
         socket.emit('acp_subscribe', { csrf_token: csrfToken, session_id: sessionId, history_offset: historyOffset });
-        socket.timeout(15000).emit('acp_get_message_pins', {csrf_token: csrfToken, session_id: sessionId}, (error, result) => {
-            if (error || !result || result.error) {
-                showAlert(result?.error || 'Could not load pinned messages.');
-                return;
-            }
-            messagePins.receive(result.pins);
-        });
     });
 
     socket.on('disconnect', () => {
@@ -610,18 +611,17 @@
         refreshSessionMcp();
     }
 
-    let sessionMcpTimer;
-    let sessionMcpSaving = false;
+    let sessionMcpRevision = 0;
 
     async function refreshSessionMcp() {
-        clearTimeout(sessionMcpTimer);
         const section = document.getElementById('sessionMcpServers');
         if (!section || !document.getElementById('sessionMetaOverlay')?.classList.contains('open')) return;
-        if (sessionMcpSaving) return;
+        const revision = ++sessionMcpRevision;
         try {
             const response = await fetch(`/api/chats/${sessionId}/context`, {headers: {'X-API-Key': apiKey}, cache: 'no-store'});
             if (!response.ok) throw new Error('Unable to load MCP server status');
             const data = await response.json();
+            if (revision !== sessionMcpRevision) return;
             section.replaceChildren();
             const title = document.createElement('div');
             title.className = 'session-meta-section-title';
@@ -645,20 +645,20 @@
                 checkbox.disabled = data.reloading;
                 checkbox.setAttribute('aria-label', server.name);
                 checkbox.onchange = () => {
-                    sessionMcpSaving = true;
+                    const enabled = data.mcp_reload_pending ? !server.selected : checkbox.checked;
+                    checkbox.checked = server.loaded;
+                    checkbox.indeterminate = true;
                     section.querySelectorAll('input').forEach(input => input.disabled = true);
                     socket.timeout(15000).emit('acp_set_mcp_server', {
                         csrf_token: csrfToken, session_id: sessionId, server: server.name,
-                        enabled: data.mcp_reload_pending ? !server.selected : checkbox.checked
+                        enabled
                     }, (error, result) => {
-                        sessionMcpSaving = false;
                         if (error || result?.error) {
                             status.textContent = result?.error || 'MCP selection request timed out. Reopen to check its status.';
                             checkbox.checked = server.loaded;
                             section.querySelectorAll('input').forEach(input => input.disabled = false);
                             return;
                         }
-                        refreshSessionMcp();
                     });
                 };
                 row.append(name, checkbox);
@@ -667,7 +667,6 @@
         } catch (error) {
             section.textContent = error.message;
         }
-        sessionMcpTimer = setTimeout(refreshSessionMcp, 2000);
     }
     
     function renderSessionMetaContent() {
@@ -934,7 +933,7 @@
         if (_stopClicks.length >= 3) {
             _stopClicks = [];
             setStatus('working', 'Force stopping...');
-            socket.emit('acp_force_unstick', { csrf_token: csrfToken, session_id: sessionId });
+            requestChatAction('acp_force_unstick');
             return;
         }
     });
@@ -983,11 +982,6 @@
         }
     });
 
-    socket.on('acp_current_model', (data) => {
-        if (data.session_id !== sessionId) return;
-        addSystemMessage('Current model: ' + (data.model || 'unknown'));
-    });
-
     // --- Pipeline / run_steps progress ---
     const _pipelines = {};  // pipeline_id -> DOM element
     const _pwIcons = {
@@ -999,7 +993,6 @@
         cancelled: '<svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><line x1="5.5" y1="5.5" x2="10.5" y2="10.5"/></svg>',
     };
 
-    socket.on('step_progress', (data) => { handleStepProgress(data); });  // legacy fallback
 
     function handleStepProgress(data) {
         if (data.session_id !== sessionId) return;
@@ -1253,64 +1246,18 @@
 
     function cancelPipeline(pipelineId) {
         const widget = _pipelines[pipelineId];
-        if (widget) {
-            widget._frozen = true;
-            for (const stepEl of widget.querySelectorAll('.pw-step.running')) {
-                stepEl.className = 'pw-step cancelled';
-                stepEl.style = '';
-                stepEl.dataset.status = 'cancelled';
-                const bar = stepEl.querySelector('.pw-bar');
-                if (bar) { bar.className = 'pw-bar'; bar.style.width = '0%'; bar.style.transition = ''; }
-                const iconEl = stepEl.querySelector('.pw-icon');
-                if (iconEl) iconEl.innerHTML = _pwIcons.cancelled;
-            }
-            for (const stepEl of widget.querySelectorAll('.pw-step.pending')) {
-                stepEl.className = 'pw-step cancelled';
-                stepEl.dataset.status = 'cancelled';
-                const iconEl = stepEl.querySelector('.pw-icon');
-                if (iconEl) iconEl.innerHTML = _pwIcons.cancelled;
-            }
-            const cancelBtn = widget.querySelector('.pw-cancel');
-            if (cancelBtn) cancelBtn.remove();
-        }
+        const button = widget?.querySelector('.pw-cancel');
+        if (button) button.disabled = true;
         fetch('/api/cancel_pipeline', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
-            body: JSON.stringify({ pipeline_id: pipelineId }),
-        });
+            body: JSON.stringify({ pipeline_id: pipelineId, session_id: sessionId }),
+        }).then(response => {
+            if (!response.ok && button) button.disabled = false;
+        }).catch(() => { if (button) button.disabled = false; });
     }
 
-    socket.on('acp_model_changed', (data) => {
-        if (data.session_id !== sessionId) return;
-        if (data.ok) {
-            window._sessionModel = data.model;
-            addSystemMessage('Model changed to ' + data.model + '. Reloading session...');
-        } else {
-            addSystemMessage('Failed to change model.');
-            isWorking = false;
-            setStatus('ready', 'Ready');
-        }
-    });
-
-    socket.on('acp_restarted', (data) => {
-        if (data.session_id !== sessionId) return;
-        if (!data.ok) {
-            addSystemMessage('Failed to restart session.');
-            isWorking = false;
-            setStatus('ready', 'Ready');
-        }
-    });
-
-    socket.on('acp_restored', (data) => {
-        if (data.session_id !== sessionId) return;
-        if (data.ok) {
-            window.location.reload();
-        } else {
-            addSystemMessage('Failed to restore session.');
-        }
-    });
-
-    socket.on('authorization_request', (data) => {
+    function showAuthorizationRequest(data) {
         if (data.session_id !== sessionId) return;
         // Remove any existing prompt for THIS SAME action (prevent duplicates), but keep others
         document.querySelectorAll(`.auth-modal-card[data-action="${data.action}"]`).forEach(el => el.remove());
@@ -1329,6 +1276,7 @@
         const card = document.createElement('div');
         card.className = 'auth-modal-card';
         card.dataset.action = data.action;
+        card.dataset.authId = data.auth_id;
         card.style.cssText = 'position:absolute;background:#1a2236;border:1px solid #2a3a5c;border-radius:10px;padding:24px;width:calc(100% - 40px);max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,0.5);';
         const safeAction = escapeHtml(data.action);
         const safeDescription = escapeHtml(data.description || '');
@@ -1355,7 +1303,7 @@
             </div>
         `;
         backdrop.appendChild(card);
-    });
+    }
 
     window.respondAuth = async function(sid, action, approved, btn) {
         const card = btn.closest('.auth-modal-card');
@@ -1373,23 +1321,13 @@
                 const res = await fetch('/api/authorization/grant', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json', 'X-API-Key': apiKey},
-                    body: JSON.stringify({session_id: sid, action: action, approved: approved, deny_reason: reason, auto_approve: autoApprove}),
+                    body: JSON.stringify({session_id: sid, auth_id: card.dataset.authId, action: action, approved: approved, deny_reason: reason, auto_approve: autoApprove}),
                 });
                 if (res.ok) { success = true; break; }
             } catch(e) {}
             await new Promise(r => setTimeout(r, 1000));
         }
-        if (success) {
-            const backdrop = card.closest('.auth-modal-backdrop');
-            card.remove();
-            // Remove backdrop if no more cards
-            if (backdrop && !backdrop.querySelector('.auth-modal-card')) {
-                backdrop.remove();
-            }
-            const text = (approved ? '\u2713 Approved' : '\u2717 Denied') + ': ' + action + (reason ? ' \u2014 ' + reason : '');
-            addSystemMessage(text);
-            socket.emit('acp_system_message', {csrf_token: csrfToken, session_id: sid, text: text});
-        } else {
+        if (!success && card.isConnected) {
             buttons.forEach(b => { b.disabled = false; b.style.opacity = '1'; b.style.pointerEvents = ''; });
             btn.textContent = approved ? 'Approve' : 'Deny';
             const errMsg = card.querySelector('.auth-error');
@@ -1405,7 +1343,7 @@
     function forceUnstick() {
         if (!confirm("Kill the stuck agent process and reload the session? The agent's last partial response will be lost.")) return;
         setStatus('working', 'Restarting agent...');
-        socket.emit('acp_force_unstick', { csrf_token: csrfToken, session_id: sessionId });
+        requestChatAction('acp_force_unstick');
     }
 
     let currentAssistantMsg = null;
@@ -1516,7 +1454,6 @@
             showAlert('This provider does not support forking at a turn.');
             return;
         }
-        addSystemMessage('Forking from turn ' + turnIndex + '...');
         const payload = {
             csrf_token: csrfToken,
             session_id: sessionId,
@@ -2299,7 +2236,9 @@
             .then(r => r.json())
             .then(data => {
                 const auths = data.authorizations || {};
+                document.getElementById('auth-state-modal')?.remove();
                 const overlay = document.createElement('div');
+                overlay.id = 'auth-state-modal';
                 overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center';
                 bindModalBackdrop(overlay, () => overlay.remove());
                 const modal = document.createElement('div');
@@ -2338,16 +2277,23 @@
                 document.body.appendChild(overlay);
                 document.addEventListener('keydown', function _esc(e) { if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', _esc); } });
             })
-            .catch(() => addSystemMessage('Failed to load authorization state.'));
+            .catch(() => showAlert('Failed to load authorization state.'));
     }
 
     window.revokeAuth = function(action, btn) {
+        btn.disabled = true;
         fetch('/api/authorization/revoke', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-API-Key': apiKey},
             body: JSON.stringify({session_id: sessionId, action: action}),
-        }).then(() => {
-            btn.parentElement.innerHTML = '<span style="color:#ff7a70;font-size:12px">Revoked</span>';
+        }).then(response => {
+            if (!response.ok) {
+                btn.disabled = false;
+                showAlert('Could not revoke authorization.');
+            }
+        }).catch(() => {
+            btn.disabled = false;
+            showAlert('Could not revoke authorization.');
         });
     };
 
@@ -2370,10 +2316,7 @@
             btn.onclick = () => {
                 overlay.remove();
                 if (!isCurrent) {
-                    addSystemMessage('Switching to ' + m + '...');
-                    isWorking = true;
-                    setStatus('working', 'Switching model...');
-                    socket.emit('acp_change_model', { csrf_token: csrfToken, session_id: sessionId, model: m });
+                    requestChatAction('acp_change_model', {model: m});
                 }
             };
             modal.appendChild(btn);
@@ -2624,16 +2567,13 @@
                 csrf_token: csrfToken, session_id: sessionId, message_key: key, pinned,
             }, (error, result) => {
                 if (error || !result || result.error) {
-                    done(null);
+                    done();
                     showAlert(result?.error || 'Could not save the message pin.');
                     return;
                 }
-                done(result.pins);
+                done();
             });
         },
-    });
-    socket.on('acp_message_pins', data => {
-        if (data.session_id === sessionId) messagePins.receive(data.pins);
     });
     function scrollToBottom(force) {
         if (_suppressScroll) return;
@@ -3078,9 +3018,6 @@
                     for (const button of controls.querySelectorAll('button')) button.disabled = false;
                     return;
                 }
-                addScheduledResume(result.schedule);
-                overlay.remove();
-                showResumeModal(element);
             });
         }})) : [];
         const modal = showContinuationModal(resumeDetails(row), 'Scheduled Resume', actions);
@@ -3113,6 +3050,8 @@
             overlay.querySelector('.continuation-modal-body').textContent = resumeDetails(row);
             if (!['scheduled', 'queued', 'waking'].includes(row.status)) {
                 overlay.querySelector('.resume-modal-actions')?.remove();
+            } else {
+                overlay.querySelectorAll('.resume-modal-actions button').forEach(button => { button.disabled = false; });
             }
         }
     }
@@ -3153,10 +3092,9 @@
             }, result => {
                 edit.disabled = false;
                 if (result.error) {
-                    addSystemMessage(result.error);
+                    showAlert(result.error);
                     return;
                 }
-                removeQueuedAgentMessage(evt.id);
                 const input = document.getElementById('chat-message');
                 input.value = result.text + (input.value ? '\n\n' + input.value : '');
                 input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -3231,10 +3169,7 @@
             input.value = '';
             input.style.height = 'auto';
             localStorage.removeItem(draftKey);
-            addSystemMessage('Switching to ' + newModel + '...');
-            isWorking = true;
-            setStatus('working', 'Switching model...');
-            socket.emit('acp_change_model', { csrf_token: csrfToken, session_id: sessionId, model: newModel });
+            requestChatAction('acp_change_model', {model: newModel});
             return;
         }
 
@@ -3243,10 +3178,7 @@
             input.value = '';
             input.style.height = 'auto';
             localStorage.removeItem(draftKey);
-            addSystemMessage('Restarting agent session...');
-            isWorking = true;
-            setStatus('working', 'Restarting...');
-            socket.emit('acp_restart', { csrf_token: csrfToken, session_id: sessionId });
+            requestChatAction('acp_restart');
             return;
         }
 
@@ -3274,17 +3206,11 @@
             renderAttached();
         }
 
-        _lastSentTs = null;
         _userScrolledUp = false;
 
         input.value = '';
         input.style.height = 'auto';
         localStorage.removeItem(draftKey);
-        if (!queueing) {
-            isWorking = true;
-            setStatus('working', 'Thinking...');
-            resetStallTimer();
-        }
         updateQueueSendButton();
 
         socket.emit('acp_prompt', {
@@ -3294,12 +3220,6 @@
         });
         scrollToBottom(true);
     }
-
-    socket.on('acp_session_slept', (data) => {
-        if (data.session_id !== sessionId) return;
-        finishTurn();
-        setStatus('sleeping', 'Sleeping');
-    });
 
     socket.on('acp_history_size', (data) => {
         if (data.session_id !== sessionId) return;
@@ -3381,6 +3301,15 @@
         }
         updateHeaderStats();
 
+        document.querySelectorAll('.auth-modal-backdrop').forEach(element => element.remove());
+        for (const pending of data.pending_authorizations || []) showAuthorizationRequest(pending);
+        if (document.getElementById('auth-state-modal')) showAuthorizationModal();
+        if (data.pins) messagePins.receive(data.pins);
+        if (data.state) processEvent({session_id: sessionId, event: data.state});
+        for (const sequence of Object.keys(seqBuffer)) {
+            if (Number(sequence) < expectedSeq) delete seqBuffer[sequence];
+        }
+
         // Drain any buffered live events that arrived during load
         while (seqBuffer[expectedSeq]) {
             processEvent(seqBuffer[expectedSeq]);
@@ -3402,7 +3331,7 @@
             sendBtn.textContent = 'Restore';
             sendBtn.disabled = false;
             sendBtn.onclick = function() {
-                socket.emit('acp_restore', {csrf_token: csrfToken, session_id: sessionId});
+                requestChatAction('acp_restore');
             };
         } else {
             if (currentAssistantMsg) {
@@ -3420,7 +3349,6 @@
         deferredEvents.forEach(handleAcpEvent);
 
         // Ask server for any pending auth request now that we've finished rendering
-        socket.emit('acp_check_pending_auth', {csrf_token: csrfToken, session_id: sessionId});
         requestAnimationFrame(() => {
             scrollToBottom();
             searchNavigation.loaded();
@@ -3429,6 +3357,8 @@
 
         }); // end requestAnimationFrame
     });
+
+    let sequenceGapTimer = null;
 
     function handleAcpEvent(data) {
         if (data.session_id !== sessionId) return;
@@ -3440,6 +3370,7 @@
 
         // Sequence-based reordering for live events
         if (data.seq !== undefined) {
+            if (expectedSeq !== -1 && data.seq < expectedSeq) return;
             if (expectedSeq === -1) {
                 // Not synced yet, buffer it
                 console.warn('[acp] buffering seq', data.seq, '(not synced yet)');
@@ -3450,16 +3381,13 @@
                 // Out of order — buffer and wait
                 console.warn('[acp] out of order: got seq', data.seq, 'expected', expectedSeq, '- buffering');
                 seqBuffer[data.seq] = data;
-                // Safety: if buffer grows too large, we likely have a seq mismatch — reset
-                if (Object.keys(seqBuffer).length > 50) {
-                    console.error('[acp] seq buffer overflow — resetting. Expected:', expectedSeq, 'buffered:', Object.keys(seqBuffer).map(Number).sort((a,b)=>a-b).slice(0,5));
-                    const sorted = Object.keys(seqBuffer).map(Number).sort((a, b) => a - b);
-                    expectedSeq = sorted[0];
-                    while (seqBuffer[expectedSeq]) {
-                        processEvent(seqBuffer[expectedSeq]);
-                        delete seqBuffer[expectedSeq];
-                        expectedSeq++;
-                    }
+                if (!sequenceGapTimer) {
+                    sequenceGapTimer = setTimeout(() => {
+                        sequenceGapTimer = null;
+                        if (!Object.keys(seqBuffer).length || _historyReplayPending) return;
+                        _historyReplayPending = true;
+                        socket.emit('acp_subscribe', {csrf_token: csrfToken, session_id: sessionId, history_offset: historyOffset});
+                    }, 1000);
                 }
                 return;
             }
@@ -3477,21 +3405,6 @@
             return;
         }
 
-        // Unsequenced events (history replay, synthetic)
-        const evt = data.event;
-        if (evt.type === 'sync_seq') {
-            // Server tells us the next live seq to expect and actual history length
-            console.log('[acp] sync_seq: expectedSeq=', evt.seq, 'history_length=', evt.history_length, 'buffered=', Object.keys(seqBuffer).length);
-            expectedSeq = evt.seq;
-            if (evt.model) window._sessionModel = evt.model;
-            if (evt.history_length !== undefined) historyOffset = evt.history_length;
-            while (seqBuffer[expectedSeq]) {
-                processEvent(seqBuffer[expectedSeq]);
-                delete seqBuffer[expectedSeq];
-                expectedSeq++;
-            }
-            return;
-        }
         processEvent(data);
     }
     socket.on('acp_event', handleAcpEvent);
@@ -3686,6 +3599,7 @@
         const event = data.event;
         const start = event.history_start;
         const end = event.history_end ?? start;
+        if (data.seq !== undefined && Number.isSafeInteger(end)) historyOffset = Math.max(historyOffset, end + 1);
         renderEvent(data);
         const update = event.params?.update;
         const kind = update?.sessionUpdate;
@@ -3705,6 +3619,73 @@
     function renderEvent(data) {
         const evt = data.event;
 
+        if (evt.type === 'authorization_request') {
+            if (!_replayingHistory) showAuthorizationRequest(evt);
+            return;
+        }
+        if (evt.type === 'authorization_resolved') {
+            for (const card of document.querySelectorAll('.auth-modal-card')) {
+                if (card.dataset.authId !== evt.auth_id) continue;
+                const backdrop = card.closest('.auth-modal-backdrop');
+                card.remove();
+                if (backdrop && !backdrop.querySelector('.auth-modal-card')) backdrop.remove();
+            }
+            addSystemMessage(evt.text);
+            if (!_replayingHistory && document.getElementById('auth-state-modal')) showAuthorizationModal();
+            return;
+        }
+        if (evt.type === 'authorization_state') {
+            if (document.getElementById('auth-state-modal')) showAuthorizationModal();
+            return;
+        }
+        if (evt.type === 'message_pins') {
+            messagePins.receive(evt.pins);
+            return;
+        }
+        if (evt.type === 'model_changed') {
+            window._sessionModel = evt.model;
+            addSystemMessage('Model changed to ' + evt.model + '.');
+            return;
+        }
+        if (evt.type === 'session_slept') {
+            refreshSessionMcp();
+            finishTurn();
+            setStatus('sleeping', 'Sleeping');
+            return;
+        }
+        if (evt.type === 'session_restored') {
+            if (!_replayingHistory) window.location.reload();
+            return;
+        }
+        if (evt.type === 'session_deleted') {
+            finishTurn();
+            setStatus('error', 'Chat deleted');
+            document.getElementById('chat-message').disabled = true;
+            return;
+        }
+        if (evt.type === 'prompt_cancelled') {
+            if (!_replayingHistory) {
+                setStatus('working', 'Stopping...');
+            }
+            return;
+        }
+        if (evt.type === 'pipeline_cancelled') {
+            const widget = _pipelines[evt.pipeline_id];
+            if (!widget) return;
+            widget._frozen = true;
+            for (const step of widget.querySelectorAll('.pw-step.running, .pw-step.pending')) {
+                step.className = 'pw-step cancelled';
+                step.style = '';
+                step.dataset.status = 'cancelled';
+                const bar = step.querySelector('.pw-bar');
+                if (bar) { bar.className = 'pw-bar'; bar.style.width = '0%'; bar.style.transition = ''; }
+                const icon = step.querySelector('.pw-icon');
+                if (icon) icon.innerHTML = _pwIcons.cancelled;
+            }
+            widget.querySelector('.pw-cancel')?.remove();
+            return;
+        }
+
         if (evt.type === 'fork_boundary') {
             if (!document.querySelector('#messages .fork-boundary')) {
                 if (currentAssistantMsg) finishTurn();
@@ -3721,11 +3702,6 @@
         // Handle user prompt from our history
         if (evt.type === 'user_prompt' || evt.type === 'continuation') {
             if (evt.queue_id) removeQueuedAgentMessage(evt.queue_id);
-            // Skip if this is a broadcast of our own message (we already added it locally)
-            if (evt.type === 'user_prompt' && !evt.error_retry && _lastSentTs && evt.ts && Math.abs(evt.ts * 1000 - _lastSentTs) < 3000) {
-                _lastSentTs = null;  // Clear after matching once
-                return;
-            }
             if (currentAssistantMsg) finishTurn();
             if (evt.text && evt.text.startsWith('[CONTINUATION] ')) {
                 addSystemMessage(evt.text.slice(15), 'continuation');
@@ -3733,7 +3709,7 @@
                 addUserMessage(evt.text || '', false, evt.ts);
             }
             if (evt.error_retry && !_replayingHistory) setStatus('working', 'Retrying...');
-            else if (evt.queue_id && !_replayingHistory) {
+            else if (!_replayingHistory) {
                 isWorking = true;
                 setStatus('working', 'Thinking...');
                 resetStallTimer();
@@ -3766,6 +3742,11 @@
 
         if (evt.type === 'mcp_status') {
             renderMcpAlert(evt);
+            refreshSessionMcp();
+            return;
+        }
+        if (evt.type === 'mcp_selection') {
+            refreshSessionMcp();
             return;
         }
         if (evt.type === 'session_working') {
@@ -3774,6 +3755,7 @@
             return;
         }
         if (evt.type === 'session_ready') {
+            refreshSessionMcp();
             if (window._waitingForLoad) {
                 window._waitingForLoad = false;
                 socket.emit('acp_subscribe', {csrf_token: csrfToken, session_id: sessionId, history_offset: 0});
@@ -3783,6 +3765,7 @@
             return;
         }
         if (evt.type === 'session_loading') {
+            refreshSessionMcp();
             setStatus('connecting', evt.waking ? 'Waking...' : 'Loading session...');
             // Only set _waitingForLoad if we haven't already loaded history
             // (history batch clears this, but session_loading can come after)
@@ -3804,7 +3787,7 @@
         }
         if (evt.type === 'session_error') { finishTurn(); setStatus('error', 'Error: ' + (evt.error || 'unknown')); return; }
         if (evt.type === 'session_ended') { finishTurn(); setStatus('error', 'Session ended'); return; }
-        if (evt.type === 'archived_preview') { finishTurn(); setStatus('archived', 'Archived (read-only)'); document.getElementById('chat-message').disabled = true; document.getElementById('chat-message').placeholder = 'Restore to message Fernando...'; const sendBtn = document.getElementById('sendBtn'); sendBtn.textContent = 'Restore'; sendBtn.disabled = false; sendBtn.onclick = function() { socket.emit('acp_restore', {csrf_token: csrfToken, session_id: sessionId}); }; return; }
+        if (evt.type === 'archived_preview') { finishTurn(); setStatus('archived', 'Archived (read-only)'); document.getElementById('chat-message').disabled = true; document.getElementById('chat-message').placeholder = 'Restore to message Fernando...'; const sendBtn = document.getElementById('sendBtn'); sendBtn.textContent = 'Restore'; sendBtn.disabled = false; sendBtn.onclick = function() { requestChatAction('acp_restore'); }; return; }
         if (evt.type === 'acp_error') {
             finishTurn();
             addSystemMessage('Error: ' + (evt.error || 'unknown'), 'error');

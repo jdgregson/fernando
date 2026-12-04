@@ -188,8 +188,8 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-function emitWithCsrf(event, data = {}) {
-    socket.emit(event, { ...data, csrf_token: csrfToken });
+function emitWithCsrf(event, data = {}, ...callbacks) {
+    socket.emit(event, { ...data, csrf_token: csrfToken }, ...callbacks);
 }
 
 async function refreshWorkingAgentCount() {

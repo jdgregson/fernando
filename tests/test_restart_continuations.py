@@ -22,7 +22,7 @@ class RestartContinuationTests(unittest.TestCase):
         self.manager = acp.ACPManager.__new__(acp.ACPManager)
         self.manager._lock = threading.Lock()
         self.manager.sessions = {}
-        for method in ['_save', '_save_pid_map', '_broadcast_sessions_list', '_wire_session_status_callback', '_recover_orphans']:
+        for method in ['_save', '_save_pid_map', '_broadcast_sessions_list', '_wire_session_callbacks', '_recover_orphans']:
             setattr(self.manager, method, Mock())
 
     def test_checkpoint_only_working_agents_and_preserves_pending_recovery(self):
@@ -50,6 +50,7 @@ class RestartContinuationTests(unittest.TestCase):
         acp._write_restart_sessions(['busy'])
         session = Mock(history=[])
         session.load.side_effect = RuntimeError('fixture load failure')
+        self.manager.sessions['busy'] = session
         with self.assertLogs(acp.logger, level='ERROR'):
             self.manager._load_existing('busy', session, 'existing-id')
         session.send_continuation.assert_not_called()
@@ -64,6 +65,7 @@ class RestartContinuationTests(unittest.TestCase):
     def test_explicit_continuation_overrides_pending_generic(self):
         acp._write_restart_sessions(['busy'])
         session = Mock(history=[])
+        self.manager.sessions['busy'] = session
         self.manager._load_existing('busy', session, 'existing-id', {'session_id': 'busy', 'message': 'Specific task context'})
         session.send_continuation.assert_called_once_with('Specific task context')
         self.assertEqual(acp._restart_sessions(), [])
@@ -72,6 +74,7 @@ class RestartContinuationTests(unittest.TestCase):
         acp._write_restart_sessions(['caller', 'other'])
         caller = Mock(history=[])
         other = Mock(history=[])
+        self.manager.sessions.update(caller=caller, other=other)
         self.manager._load_existing('caller', caller, 'caller-id', {'session_id': 'caller', 'message': None})
         caller.send_continuation.assert_not_called()
         self.manager._load_existing('other', other, 'other-id')
@@ -80,6 +83,7 @@ class RestartContinuationTests(unittest.TestCase):
 
     def test_custom_message_is_not_delivered_to_other_sessions(self):
         other = Mock(history=[])
+        self.manager.sessions['other'] = other
         self.manager._load_existing('other', other, 'other-id', {'session_id': 'caller', 'message': 'Caller-only next steps'})
         other.send_continuation.assert_not_called()
 
@@ -116,6 +120,7 @@ os.kill(os.getpid(), signal.SIGKILL)
             session.acp_session_id = 'same-native-conversation'
             session.load = lambda native_id: session._load_history()
             session._send = Mock()
+            self.manager.sessions[session.id] = session
             self.manager._load_existing(session.id, session, session.acp_session_id, recover_interrupted=True)
             sent = session._send.call_args.args[0]
             self.assertEqual(sent['method'], 'session/prompt')

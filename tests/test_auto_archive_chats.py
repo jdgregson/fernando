@@ -115,7 +115,7 @@ class AutoArchiveTests(unittest.TestCase):
 
     def test_viewing_a_read_chat_refreshes_and_persists_interaction(self):
         session = self.session()
-        self.manager._wire_session_status_callback(session)
+        self.manager._wire_session_callbacks(session)
         session.mark_read()
         self.assertEqual(session.last_interaction, self.now)
         self.manager._save.assert_called_once()

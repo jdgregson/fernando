@@ -27,7 +27,6 @@ class ChatResumeTests(unittest.TestCase):
         self.session = acp.ACPSession('aaaaaaaa')
         self.session.acp_session_id = 'original-conversation'
         self.session._save_history = Mock()
-        self.session._notify_status_change = Mock()
         self.session._send = Mock()
         self.session.on_event = Mock()
         self.manager.sessions = {self.session.id: self.session}

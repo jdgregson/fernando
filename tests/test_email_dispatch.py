@@ -33,7 +33,6 @@ class EmailDispatchTests(unittest.TestCase):
         sid = f'{len(self.sessions) + 1:08x}'
         session = acp.ACPSession(sid)
         session._send = Mock()
-        session._notify_status_change = Mock()
         self.sessions[sid] = session
         return sid
 
@@ -140,7 +139,6 @@ class EmailDispatchTests(unittest.TestCase):
         sid = self.dispatch()
         restored = acp.ACPSession(sid)
         restored._send = Mock()
-        restored._notify_status_change = Mock()
         restored._load_history()
         self.sessions[sid] = restored
         self.assertEqual(self.dispatch(), sid)

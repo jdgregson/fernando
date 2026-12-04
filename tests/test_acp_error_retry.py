@@ -11,7 +11,6 @@ class ErrorRetryTests(unittest.TestCase):
         self.session.ready = True
         self.session._alive = True
         self.session._save_history = Mock()
-        self.session._notify_status_change = Mock()
         self.session._send = Mock()
 
     def fail_turn(self):
@@ -23,7 +22,7 @@ class ErrorRetryTests(unittest.TestCase):
         self.assertEqual([e['type'] for e in self.session.history], ['acp_error', 'user_prompt'])
         self.assertEqual(self.session.history[-1]['text'], 'Continue')
         events = [call.args[1]['type'] for call in self.session.on_event.call_args_list]
-        self.assertEqual(events, ['acp_error', 'user_prompt'])
+        self.assertEqual(events, ['session_status', 'acp_error', 'session_status', 'user_prompt'])
         self.assertEqual(self.session._send.call_args.args[0]['params']['prompt'], [{'type': 'text', 'text': 'Continue'}])
 
     def test_rolling_limit_survives_success_and_allows_expired_retry(self):

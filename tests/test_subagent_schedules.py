@@ -33,7 +33,6 @@ class ScheduleTests(unittest.TestCase):
         self.session.acp_session_id = 'original-native-conversation'
         self.session._save_history = Mock()
         self.session._send = Mock()
-        self.session._notify_status_change = Mock()
         self.manager.sessions = {self.session.id: self.session}
         self.ready()
         self.scheduler.create(self.session.id, 'bbbbbbbb', '* * * * *', 'UTC', 'check job', 'start monitoring', now=self.now)

@@ -3,10 +3,10 @@ import uuid
 
 
 class MCPStartup:
-    def __init__(self, publish):
+    def __init__(self, publish, lock=None):
         self.publish = publish
         self.epoch = uuid.uuid4().hex
-        self.lock = threading.RLock()
+        self.lock = lock if lock is not None else threading.RLock()
         self.generation = 0
         self.revision = 0
         self.servers = {}

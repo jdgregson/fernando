@@ -15,7 +15,7 @@ class RestartLifecycleTests(unittest.TestCase):
         manager._on_status_change = None
         session = acp.ACPSession('aaaaaaaa')
         manager.sessions = {session.id: session}
-        manager._wire_session_status_callback(session)
+        manager._wire_session_callbacks(session)
         process = Mock(pid=202)
         process.poll.return_value = None
         with tempfile.TemporaryDirectory() as directory:
@@ -57,7 +57,7 @@ class RestartLifecycleTests(unittest.TestCase):
             self.assertFalse(session.ready)
             self.assertTrue(session._reloading)
             session.on_event.assert_called_once_with(
-                session.id, {"type": "session_loading", "waking": True}
+                session.id, {"type": "session_loading", "waking": True, "sequence": session._stream.sequence - 1}
             )
 
         with patch.object(acp.threading, "Thread") as thread:

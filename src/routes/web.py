@@ -14,8 +14,6 @@ from src.services.acp import acp_manager
 
 bp = Blueprint("web", __name__)
 
-_pending_auth_requests = {}
-
 
 def _check_api_key():
     key = request.headers.get("X-API-Key") or request.form.get("api_key") or request.args.get("api_key")
@@ -348,7 +346,6 @@ def api_acp_sleep():
         return json.dumps({"error": "Session not found"}), 404, {"Content-Type": "application/json"}
     session.unload()
     from src.routes.websocket import socketio
-    socketio.emit("acp_session_slept", {"session_id": session_id})
     return json.dumps({"ok": True, "session_id": session_id}), 200, {"Content-Type": "application/json"}
 
 
@@ -1567,11 +1564,7 @@ def api_step_progress():
                 data["running_started_at"] = progress.get("running_started_at", data["running_started_at"])
             break
         evt = {"type": "step_progress", "data": data}
-        session.history.append(evt)
-        session._save_history()
-        # Broadcast via normal ACP event channel (gets sequenced, subscribers see it)
-        if hasattr(acp_manager, 'default_on_event') and acp_manager.default_on_event:
-            acp_manager.default_on_event(session_id, evt)
+        session.publish_update(evt)
     return json.dumps({"ok": True}), 200, {"Content-Type": "application/json"}
 
 
@@ -1582,6 +1575,10 @@ def api_cancel_pipeline():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
     data = request.get_json(force=True)
     pipeline_id = data.get("pipeline_id", "")
+    from src.services.acp import acp_manager
+    session = acp_manager.get_session(data.get('session_id'))
+    if not session or not any(event.get('type') == 'step_progress' and (event.get('data') or {}).get('pipeline_id') == pipeline_id for event in session.history):
+        return {'error': 'Pipeline not found in this chat'}, 404
     # Validate pipeline_id is a hex string to prevent path traversal
     if not pipeline_id or not all(c in "0123456789abcdef" for c in pipeline_id):
         return json.dumps({"error": "invalid pipeline_id"}), 400, {"Content-Type": "application/json"}
@@ -1593,8 +1590,9 @@ def api_cancel_pipeline():
         return json.dumps({"error": "no active step or invalid PID file"}), 404, {"Content-Type": "application/json"}
     try:
         os.killpg(pid, signal.SIGKILL)
-    except OSError:
-        pass
+    except ProcessLookupError:
+        return {'error': 'Pipeline process has already exited'}, 409
+    session.publish_update({'type': 'pipeline_cancelled', 'pipeline_id': pipeline_id})
     return json.dumps({"ok": True}), 200, {"Content-Type": "application/json"}
 
 
@@ -1623,22 +1621,14 @@ def api_authorization_request():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
     data = request.get_json(force=True)
     session_id = data.get("session_id")
-    auth_id = data.get("auth_id")
-    action = data.get("action")
-    reason = data.get("reason", "")
-    description = data.get("description", action)
-    if not session_id or not action:
-        return json.dumps({"error": "Missing session_id or action"}), 400, {"Content-Type": "application/json"}
-    auth_data = {
-        "session_id": session_id,
-        "auth_id": auth_id,
-        "action": action,
-        "reason": reason,
-        "description": description,
-    }
-    _pending_auth_requests[f"{session_id}:{action}"] = auth_data
-    from src import socketio
-    socketio.emit("authorization_request", auth_data, namespace="/")
+    from src.services.acp import acp_manager
+    session = acp_manager.get_session(session_id)
+    if not session:
+        return {"error": "Chat not found"}, 404
+    try:
+        session.authorization.request(data)
+    except ValueError as error:
+        return {"error": str(error)}, 400
     return json.dumps({"ok": True}), 200, {"Content-Type": "application/json"}
 
 
@@ -1649,38 +1639,14 @@ def api_authorization_grant():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
     data = request.get_json(force=True)
     session_id = data.get("session_id")
-    action = data.get("action")
-    approved = data.get("approved", False)
-    if not session_id or not action:
-        return json.dumps({"error": "Missing session_id or action"}), 400, {"Content-Type": "application/json"}
-    _pending_auth_requests.pop(f"{session_id}:{action}", None)
-    if approved:
-        import time as _time
-        auth_config_path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "authorization.json")
-        try:
-            with open(auth_config_path) as f:
-                config = json.load(f).get("authorizations", {})
-        except (OSError, json.JSONDecodeError):
-            config = {}
-        auth = config.get(action, {})
-        auto_approve = data.get("auto_approve", False)
-        auth_dir = os.path.join("/tmp/agent_authorization", session_id)
-        os.makedirs(auth_dir, exist_ok=True)
-        if auto_approve:
-            grant = {"granted_at": _time.time(), "expires_at": None, "auto_approve": True}
-        else:
-            grant = {"granted_at": _time.time(), "expires_at": _time.time() + auth.get("timeout_seconds", 300)}
-        with open(os.path.join(auth_dir, action), "w") as f:
-            json.dump(grant, f)
-    else:
-        # Write denial file so the polling authorize tool detects it instantly
-        import time as _time
-        auth_dir = os.path.join("/tmp/agent_authorization", session_id)
-        os.makedirs(auth_dir, exist_ok=True)
-        denial = {"denied": True, "reason": data.get("deny_reason", ""), "at": _time.time()}
-        with open(os.path.join(auth_dir, action + ".denied"), "w") as f:
-            json.dump(denial, f)
-    return json.dumps({"ok": True, "approved": approved}), 200, {"Content-Type": "application/json"}
+    from src.services.acp import acp_manager
+    session = acp_manager.get_session(session_id)
+    if not session:
+        return {"error": "Chat not found"}, 404
+    try:
+        return session.authorization.resolve(data)
+    except ValueError as error:
+        return {"error": str(error)}, 409
 
 
 @bp.route("/api/authorization/state")
@@ -1691,31 +1657,11 @@ def api_authorization_state():
     session_id = request.args.get("session_id", "")
     if not session_id:
         return json.dumps({"error": "Missing session_id"}), 400, {"Content-Type": "application/json"}
-    import time as _time
-    auth_config_path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "authorization.json")
-    try:
-        with open(auth_config_path) as f:
-            config = json.load(f).get("authorizations", {})
-    except (OSError, json.JSONDecodeError):
-        config = {}
-    auth_dir = os.path.join("/tmp/agent_authorization", session_id)
-    state = {}
-    for name, auth in config.items():
-        grant_file = os.path.join(auth_dir, name)
-        entry = {"description": auth.get("description", name), "expire_on_use": auth.get("expire_on_use", False), "timeout_seconds": auth.get("timeout_seconds", 300), "granted": False}
-        if os.path.exists(grant_file):
-            try:
-                with open(grant_file) as f:
-                    grant = json.load(f)
-                if grant.get("expires_at") and _time.time() > grant["expires_at"]:
-                    os.remove(grant_file)
-                else:
-                    entry["granted"] = True
-                    entry["expires_at"] = grant.get("expires_at")
-                    entry["granted_at"] = grant.get("granted_at")
-            except (OSError, json.JSONDecodeError):
-                pass
-        state[name] = entry
+    from src.services.acp import acp_manager
+    session = acp_manager.get_session(session_id)
+    if not session:
+        return {"error": "Chat not found"}, 404
+    state = session.authorization.state()
     return json.dumps({"session_id": session_id, "authorizations": state}), 200, {"Content-Type": "application/json"}
 
 
@@ -1739,6 +1685,7 @@ def api_authorization_config():
 
 
 @bp.route("/api/authorization/revoke", methods=["POST"])
+@bp.route("/api/authorization/consume", methods=["POST"])
 def api_authorization_revoke():
     """Revoke an active authorization grant."""
     if not _check_api_key():
@@ -1748,11 +1695,17 @@ def api_authorization_revoke():
     action = data.get("action")
     if not session_id or not action:
         return json.dumps({"error": "Missing session_id or action"}), 400, {"Content-Type": "application/json"}
-    grant_file = os.path.join("/tmp/agent_authorization", session_id, action)
+    from src.services.acp import acp_manager
+    session = acp_manager.get_session(session_id)
+    if not session:
+        return {"error": "Chat not found"}, 404
     try:
-        os.remove(grant_file)
-    except OSError:
-        pass
+        if request.path.endswith('/consume'):
+            session.authorization.consume(action)
+        else:
+            session.authorization.revoke(action)
+    except ValueError as error:
+        return {"error": str(error)}, 400
     return json.dumps({"ok": True, "revoked": action}), 200, {"Content-Type": "application/json"}
 
 

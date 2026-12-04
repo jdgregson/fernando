@@ -749,19 +749,10 @@ def register_handlers(socketio):
 
     acp_subscribers = _acp_subscribers_ref  # use module-level dict so web.py can access it
 
-    acp_event_seq = {}  # session_id -> sequence counter
-
     def acp_on_event(session_id, event):
         """Broadcast ACP events to subscribed websocket clients."""
-        session = acp_manager.get_session(session_id)
-        if session:
-            with session._lock:
-                index = next((index for index in range(len(session.history) - 1, -1, -1) if session.history[index] is event), None)
-            if index is not None:
-                event = {**event, 'history_start': index, 'history_end': index}
-        seq = acp_event_seq.get(session_id, 0)
-        acp_event_seq[session_id] = seq + 1
-        sids = acp_subscribers.get(session_id, set())
+        seq = event['sequence']
+        sids = tuple(acp_subscribers.get(session_id, set()))
         event = project_images(session_id, event)
         # Log first event and periodically to help debug delivery issues
         evt_type = event.get("type") or ((event.get("params") or {}).get("update") or {}).get("sessionUpdate", "")
@@ -769,8 +760,10 @@ def register_handlers(socketio):
             logger.info(f"acp_on_event: session={session_id} seq={seq} type={evt_type} subscribers={len(sids)}")
         for sid in sids:
             socketio.emit("acp_event", {"session_id": session_id, "seq": seq, "event": event}, room=sid)
+        if event.get('type') in {'session_status', 'session_slept', 'session_ready', 'session_loading', 'session_ended', 'session_restored', 'session_deleted', 'archived_preview', 'session_renamed', 'model_changed'}:
+            broadcast_sessions_list(include_archived=event.get('type') in {'session_restored', 'session_deleted', 'archived_preview'})
 
-    def broadcast_sessions_list():
+    def broadcast_sessions_list(include_archived=False):
         """Broadcast updated sessions list to all connected clients."""
         logger.info("[broadcast] Broadcasting sessions_list update")
         sessions = pty_service.list_sessions()
@@ -787,6 +780,7 @@ def register_handlers(socketio):
         socketio.emit("sessions_list", {
             "sessions": sessions,
             "chat_sessions": chat_sessions,
+            **({'archived_sessions': session_service.decorate_chats(acp_manager.list_archived())} if include_archived else {}),
             "running_notebooks": running_notebooks,
             "running_jupyter": list(_open_jupyter),
             "file_sessions": file_sessions(),
@@ -796,14 +790,9 @@ def register_handlers(socketio):
             "provider_settings": get_provider_settings(),
         })
 
-    def broadcast_status_change(session_id, status):
-        """Broadcast session status change to all connected clients."""
-        socketio.emit("acp_status_change", {"session_id": session_id, "status": status})
-
     # Restore persisted chat sessions on startup
     acp_manager.default_on_event = acp_on_event
     acp_manager.set_on_sessions_change(broadcast_sessions_list)
-    acp_manager.set_on_status_change(broadcast_status_change)
     acp_manager.restore_sessions(lambda sid: acp_on_event)
     from src.services.subagent_schedules import resume_scheduler
     resume_scheduler.start(acp_manager)
@@ -936,12 +925,6 @@ def register_handlers(socketio):
         logger.info(f"[acp_execute_command] result: {result}")
         emit("acp_command_result", {"session_id": session_id, "command": command, "result": result})
 
-    @socketio.on("acp_get_message_pins")
-    def acp_get_message_pins(data):
-        if not validate_csrf(data):
-            return {"error": "Invalid CSRF token"}
-        return acp_manager.message_pins(data.get("session_id"))
-
     @socketio.on("acp_set_message_pin")
     def acp_set_message_pin(data):
         if not validate_csrf(data):
@@ -954,8 +937,6 @@ def register_handlers(socketio):
         result = acp_manager.message_pins(session_id, key, pinned)
         if 'error' in result:
             return result
-        for sid in acp_subscribers.get(session_id, set()):
-            socketio.emit("acp_message_pins", {"session_id": session_id, **result}, room=sid)
         return result
 
     @socketio.on("acp_subscribe")
@@ -965,7 +946,6 @@ def register_handlers(socketio):
             return
         acp_sid = data.get("session_id")
         if acp_sid:
-            acp_subscribers.setdefault(acp_sid, set()).add(request.sid)
             # Replay history for reconnecting clients
             session = acp_manager.get_session(acp_sid)
             logger.info(f"acp_subscribe: session_id={acp_sid} found={session is not None} ready={session.ready if session else 'N/A'} history_len={len(session.history) if session else 0}")
@@ -976,7 +956,10 @@ def register_handlers(socketio):
                 if session.is_loaded:
                     session._last_activity = time.time()
                 offset = data.get("history_offset", 0)
-                history = session.history[offset:]
+                if type(offset) is not int or offset < 0:
+                    return
+                snapshot = session.subscribe(lambda: acp_subscribers.setdefault(acp_sid, set()).add(request.sid), offset)
+                history = snapshot.pop('history')
                 # Tell client how many events to expect so it can show progress
                 emit("acp_history_size", {"session_id": acp_sid, "count": len(history)})
                 # Collapse consecutive agent_message_chunk text events into single events
@@ -1018,7 +1001,7 @@ def register_handlers(socketio):
                     entry.update(history_start=text_start, history_end=text_end)
                     collapsed.append(entry)
                 # Send history as a single batch to avoid "replay" effect
-                next_seq = acp_event_seq.get(acp_sid, 0)
+                next_seq = snapshot['sync_seq']
                 logger.info(f"acp_subscribe: sending history batch ({len(collapsed)} events) sync_seq={next_seq} history_len={len(session.history)} ready={session.ready}")
                 # Append step_progress catch-up events for reconnects
                 step_progress_events = []
@@ -1035,38 +1018,21 @@ def register_handlers(socketio):
                     "events": project_images(acp_sid, collapsed),
                     "step_progress": step_progress_events,
                     "sync_seq": next_seq,
-                    "history_length": len(session.history),
-                    "model": session.model,
-                    "backend": session.backend,
-                    "provider": session.provider.metadata(),
-                    "mcp_status": session.mcp_startup.snapshot(),
+                    **snapshot,
                 })
-                if session._reloading:
-                    emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_loading", "waking": True}})
-                elif session.is_loaded and (session._is_prompting or session._retry_pending):
-                    emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_working", "retrying": session._retry_pending}})
-                elif session.ready and session.is_loaded:
-                    emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_ready"}})
-                elif not session.is_loaded and (session.acp_session_id or session._start_on_open):
+                if not session._reloading and not session.is_loaded and (session.acp_session_id or session._start_on_open):
                     # Session was unloaded due to idle timeout — reload it
                     logger.info(f"acp_subscribe: session {acp_sid} unloaded, triggering reload")
                     acp_manager.reload_session(acp_sid)
-                elif session.proc is None or session.proc.poll() is not None:
-                    if len(session.history) > 0:
-                        logger.info(f"acp_subscribe: session {acp_sid} process ended")
-                        emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_ended"}})
-                    else:
-                        # Process hasn't started yet — session is still loading, don't send ready
-                        logger.info(f"acp_subscribe: session {acp_sid} still loading (proc not yet spawned)")
-                        emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_loading"}})
-                else:
-                    # Session exists but not ready yet — still loading
-                    logger.info(f"acp_subscribe: session {acp_sid} not ready. ready={session.ready} proc={session.proc is not None} poll={session.proc.poll() if session.proc else 'N/A'} prompting={session._is_prompting} idle={time.time() - session._last_activity:.0f}s")
-                    emit("acp_event", {"session_id": acp_sid, "event": {"type": "session_loading"}})
             else:
                 # Archived session — replay from history file as read-only preview
                 from src.services.acp import load_history_file
-                history = load_history_file(acp_sid)
+                from src.services.chat_updates import ChatStream
+                stream = ChatStream.get(acp_sid)
+                with stream.lock:
+                    acp_subscribers.setdefault(acp_sid, set()).add(request.sid)
+                    history = load_history_file(acp_sid)
+                    next_seq = stream.sequence
                 if history:
                     emit("acp_history_size", {"session_id": acp_sid, "count": len(history)})
                     collapsed = []
@@ -1121,10 +1087,11 @@ def register_handlers(socketio):
                         "session_id": acp_sid,
                         "events": project_images(acp_sid, collapsed),
                         "step_progress": [],
-                        "sync_seq": 0,
+                        "sync_seq": next_seq,
                         "history_length": len(history),
                         "model": None,
                         "archived": True,
+                        "pins": acp_manager.message_pins(acp_sid).get('pins', []),
                         "group_name": group_name,
                     })
 
@@ -1233,37 +1200,13 @@ def register_handlers(socketio):
         if session:
             emit("acp_stall_info", {"session_id": data["session_id"], **session.get_stall_info()})
 
-    @socketio.on("acp_check_pending_auth")
-    def acp_check_pending_auth(data):
-        if not validate_csrf(data):
-            return
-        sid = data.get("session_id")
-        if sid:
-            from src.routes.web import _pending_auth_requests
-            # Find all pending auth requests for this session and emit them
-            for key, pending in list(_pending_auth_requests.items()):
-                if key.startswith(f"{sid}:"):
-                    emit("authorization_request", pending)
-
     @socketio.on("acp_force_unstick")
     def acp_force_unstick(data):
         """Kill the stuck kiro-cli process and reload the session."""
         if not validate_csrf(data):
             return
         sid = data.get("session_id")
-        session = acp_manager.get_session(sid)
-        if not session or not session.acp_session_id:
-            return
-        acp_id = session.acp_session_id
-        logger.warning(f"acp_force_unstick: killing session {sid} acp={acp_id}")
-        session.stop()
-        # Reload in background
-        session.on_event = acp_on_event
-        threading.Thread(
-            target=acp_manager._load_existing,
-            args=(sid, session, acp_id),
-            daemon=True,
-        ).start()
+        return {'ok': acp_manager.restart_session(sid)}
 
     @socketio.on("acp_change_model")
     def acp_change_model(data):
@@ -1273,8 +1216,11 @@ def register_handlers(socketio):
         model = data.get("model")
         if not sid or not model:
             return
-        ok = acp_manager.change_model(sid, model)
-        emit("acp_model_changed", {"session_id": sid, "model": model, "ok": ok})
+        try:
+            ok = acp_manager.change_model(sid, model)
+        except ValueError as error:
+            return {'error': str(error)}
+        return {'ok': ok}
 
     @socketio.on("acp_restart")
     def acp_restart(data):
@@ -1283,52 +1229,7 @@ def register_handlers(socketio):
         sid = data.get("session_id")
         if not sid:
             return
-        session = acp_manager.get_session(sid)
-        if not session or not session.acp_session_id:
-            emit("acp_restarted", {"session_id": sid, "ok": False})
-            return
-        acp_id = session.acp_session_id
-        session.stop()
-        def _reload():
-            try:
-                session._recording = True
-                session._broadcasting = True
-                session._alive = True
-                session.load(acp_id)
-                session.ready = True
-                acp_manager._save_pid_map()
-                if session.on_event:
-                    session.on_event(sid, {"type": "session_ready"})
-                session._drain_agent_messages()
-            except Exception as e:
-                logger.error(f"acp_restart failed for {sid}: {e}")
-                if session.on_event:
-                    session.on_event(sid, {"type": "session_error", "error": str(e)})
-        import threading
-        threading.Thread(target=_reload, daemon=True).start()
-        emit("acp_restarted", {"session_id": sid, "ok": True})
-
-    @socketio.on("acp_system_message")
-    def acp_system_message(data):
-        if not validate_csrf(data):
-            return
-        sid = data.get("session_id")
-        text = data.get("text", "")
-        if not sid or not text:
-            return
-        session = acp_manager.get_session(sid)
-        if session:
-            evt = {"type": "system_message", "text": text, "ts": __import__('time').time()}
-            session.history.append(evt)
-            session._save_history()
-
-    @socketio.on("acp_get_model")
-    def acp_get_model(data):
-        if not validate_csrf(data):
-            return
-        session = acp_manager.get_session(data.get("session_id"))
-        model = session.model if session else None
-        emit("acp_current_model", {"session_id": data.get("session_id"), "model": model})
+        return {'ok': acp_manager.restart_session(sid)}
 
     @socketio.on("acp_close")
     def acp_close(data):
@@ -1336,7 +1237,6 @@ def register_handlers(socketio):
             return
         acp_sid = data.get("session_id")
         if acp_sid:
-            acp_subscribers.pop(acp_sid, None)
             acp_manager.archive_session(acp_sid, archive_all=data.get('archive_all') is True)
 
     @socketio.on("acp_sleep")
@@ -1349,7 +1249,6 @@ def register_handlers(socketio):
             if session:
                 session.touch_interaction()
                 session.unload()
-                emit("acp_session_slept", {"session_id": acp_sid}, broadcast=True)
 
     @socketio.on("acp_wake")
     def acp_wake(data):
@@ -1379,8 +1278,6 @@ def register_handlers(socketio):
                     session.touch_interaction()
                     session.unload()
                     slept.append(sid)
-        for sid in slept:
-            emit("acp_session_slept", {"session_id": sid}, broadcast=True)
 
     @socketio.on("acp_wake_group")
     def acp_wake_group(data):
@@ -1471,7 +1368,7 @@ def register_handlers(socketio):
                 current_group = session_groups.get(session_key)
                 if current_group and current_group not in group_ids:
                     groups.move_session_to_group(session_key, None)
-            emit("acp_restored", {"session_id": sid, "ok": ok})
+            return {'ok': ok}
 
     @socketio.on("acp_delete_archived")
     def acp_delete_archived(data):

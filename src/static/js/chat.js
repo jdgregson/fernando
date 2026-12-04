@@ -292,7 +292,7 @@ socket.on('connected', () => {
     if (document.getElementById('archiveSearch').value.trim()) filterArchived();
 });
 
-socket.on('acp_archived_list', (data) => {
+function renderArchivedChats(data) {
     document.querySelectorAll('.archived-item').forEach(el => el.remove());
     document.querySelectorAll('.archived-group').forEach(el => el.remove());
     if (!showArchived) return;
@@ -374,7 +374,13 @@ socket.on('acp_archived_list', (data) => {
         restoreBtn.title = 'Restore';
         restoreBtn.setAttribute('aria-label', 'Restore');
         restoreBtn.innerHTML = '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 7 5 3 9 7"/><path d="M5 3v6a4 4 0 0 0 4 4h2"/></svg>';
-        restoreBtn.onclick = (e) => { e.stopPropagation(); emitWithCsrf('acp_restore', { session_id: s.id }); };
+        restoreBtn.onclick = (e) => {
+            e.stopPropagation();
+            emitWithCsrf('acp_restore', {session_id: s.id}, result => {
+                if (result?.ok) openChatPane(s.id);
+                else showAlert(result?.error || 'Could not restore chat.');
+            });
+        };
         if (s.job_id) {
             restoreBtn.title = 'Open owning Job';
             restoreBtn.setAttribute('aria-label', 'Open owning Job');
@@ -384,7 +390,7 @@ socket.on('acp_archived_list', (data) => {
         delBtn.className = 'close-btn';
         delBtn.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
         delBtn.title = 'Delete';
-        delBtn.onclick = (e) => { e.stopPropagation(); showConfirm('Delete "' + s.name + '" permanently?').then(ok => { if (ok) { item.remove(); emitWithCsrf('acp_delete_archived', { session_id: s.id }); } }); };
+        delBtn.onclick = (e) => { e.stopPropagation(); showConfirm('Delete "' + s.name + '" permanently?').then(ok => { if (ok) emitWithCsrf('acp_delete_archived', { session_id: s.id }); }); };
         btns.appendChild(restoreBtn);
         btns.appendChild(delBtn);
         item.appendChild(name);
@@ -397,18 +403,9 @@ socket.on('acp_archived_list', (data) => {
         (groupBody || list).appendChild(item);
     });
     filterArchivedEntries(document.getElementById('archiveSearch').value.trim());
-});
+}
 
-socket.on('acp_restored', (data) => {
-    if (data.ok) {
-        emitWithCsrf('acp_list_archived');
-        // Force reload if already previewing this chat
-        for (const pn of [1, 2]) {
-            const iframe = document.getElementById(`browser${pn}`).querySelector('iframe');
-            if (iframe && iframe.src.includes('/chat/' + data.session_id)) {
-                iframe.parentElement.innerHTML = '';
-            }
-        }
-        openChatPane(data.session_id);
-    }
+socket.on('acp_archived_list', renderArchivedChats);
+socket.on('sessions_list', data => {
+    if (data.archived_sessions) renderArchivedChats({sessions: data.archived_sessions, groups: data.groups, session_groups: data.session_groups});
 });
