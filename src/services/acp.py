@@ -1397,7 +1397,7 @@ class ACPManager:
             }
             orphaned = history_ids - tracked
             if not orphaned:
-                return
+                return archived
             # Get names from RAG
             rag_names = {}
             try:
@@ -1453,6 +1453,7 @@ class ACPManager:
                 }
             _save_archived_map(archived)
             logger.info(f"Recovered {len(orphaned)} orphaned sessions into archive")
+            return archived
 
     def _load_existing(self, session_id, session, acp_session_id, continuation=None, *, recover_interrupted=False):
         try:
@@ -1829,9 +1830,18 @@ class ACPManager:
             session.publish_update({'type': 'archived_preview'})
 
     def list_archived(self):
-        self._recover_orphans()
+        with self._lock:
+            active_ids = tuple(sorted(self.sessions))
+        signature = tuple(
+            (path, os.stat(path).st_mtime_ns, os.stat(path).st_size) if os.path.exists(path) else (path, None, None)
+            for path in (ARCHIVED_FILE, LINEAGE_FILE, HISTORY_DIR)
+        ) + (active_ids,)
+        cached = getattr(self, '_archived_listing', None)
+        if cached and cached[0] == signature:
+            return [dict(item) for item in cached[1]]
+        archived = self._recover_orphans()
         items = sorted(
-            _load_archived_map().items(),
+            archived.items(),
             key=lambda x: x[1].get("archived_at", 0),
             reverse=True,
         )
@@ -1845,6 +1855,7 @@ class ACPManager:
             if not kind and parent:
                 kind = 'fork' if re.search(r' \(fork(?:@\d+)?\)$', info.get('name', '')) or chat_history.reference(sid) else 'subagent'
             result.append({'id': sid, 'name': info.get('name', 'Chat-' + sid), 'parent_id': parent, 'session_kind': kind, **{key: info[key] for key in ('job_id', 'job_role') if key in info}})
+        self._archived_listing = (signature, [dict(item) for item in result])
         return result
 
     def restore_session(self, session_id, on_event=None, sleeping=False):

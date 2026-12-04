@@ -780,7 +780,8 @@ def register_handlers(socketio):
         socketio.emit("sessions_list", {
             "sessions": sessions,
             "chat_sessions": chat_sessions,
-            **({'archived_sessions': session_service.decorate_chats(acp_manager.list_archived())} if include_archived else {}),
+            **({'archived_sessions': session_service.decorate_chats(acp_manager.list_archived()),
+                'archived_groups': groups.list_groups(archived=True)} if include_archived else {}),
             "running_notebooks": running_notebooks,
             "running_jupyter": list(_open_jupyter),
             "file_sessions": file_sessions(),

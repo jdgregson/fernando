@@ -1528,6 +1528,12 @@ function updateSessionList(sessions, chatSessions, data) {
 
     paneController.restore(sessions);
 
+    if (showArchived) {
+        sessionListInitialized = false;
+        updatePaneBorders();
+        return;
+    }
+
     const inventory = paneController.inventory({ ...data, sessions, chat_sessions: chatSessions });
     const groupsKey = JSON.stringify(_cachedGroups) + '|' + JSON.stringify(_cachedSessionGroups);
     const collapsedKey = JSON.stringify([...getCollapsedParents()].sort());

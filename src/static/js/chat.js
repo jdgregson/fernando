@@ -146,6 +146,8 @@ function switchToActive() {
     document.querySelectorAll('#sessionList > .new-group-btn').forEach(el => el.style.display = '');
     document.querySelectorAll('.archived-item').forEach(el => el.remove());
     document.querySelectorAll('.archived-group').forEach(el => el.remove());
+    renderArchivedChats.key = null;
+    if (_cachedData) updateSessionList(_cachedSessions, _cachedChatSessions, _cachedData);
     filterArchived();
 }
 function switchToArchived() {
@@ -293,10 +295,16 @@ socket.on('connected', () => {
 });
 
 function renderArchivedChats(data) {
-    document.querySelectorAll('.archived-item').forEach(el => el.remove());
-    document.querySelectorAll('.archived-group').forEach(el => el.remove());
     if (!showArchived) return;
-    const list = document.getElementById('sessionList');
+    const key = JSON.stringify(data);
+    if (renderArchivedChats.key === key) return;
+    const target = document.getElementById('sessionList');
+    const scrollTop = target.scrollTop;
+    const top = target.getBoundingClientRect().top;
+    const anchors = [...target.querySelectorAll('.archived-item')]
+        .filter(item => item.getClientRects().length && item.getBoundingClientRect().bottom > top)
+        .map(item => ({key: item.dataset.session, offset: item.getBoundingClientRect().top - top}));
+    const list = document.createDocumentFragment();
     const groupBodies = new Map();
     const groupedMembers = new Set();
     (data.groups || []).forEach(group => {
@@ -355,18 +363,20 @@ function renderArchivedChats(data) {
             body.appendChild(item);
         });
     });
-    sortChatSessions(data.sessions || []).forEach(s => {
+    sortChatSessions((data.sessions || []).map(session => ({...session}))).forEach(s => {
         const item = document.createElement('div');
-        item.className = 'session-item archived-item';
+        item.className = 'session-item chat-session-item archived-item';
         item.dataset.session = 'chat:' + s.id;
         item.dataset.treeId = s.id;
         if (s.parent_id) item.dataset.treeParent = s.parent_id;
         item.dataset.subagent = String(!!s.is_subagent);
         if (s.job_id) item.classList.add('job-agent-row');
+        const view = chatSidebarDescriptor({...s, key: 'chat:' + s.id, loaded: false});
+        item.title = view.title;
         const name = document.createElement('span');
-        name.className = 'session-name';
-        const label = chatSidebarLabel(s);
-        name.textContent = label.prefix ? label.prefix + ' ' + label.name : label.name;
+        name.className = 'session-name' + (view.labelClass ? ' ' + view.labelClass : '');
+        name.innerHTML = view.icon;
+        name.appendChild(view.label().element);
         const btns = document.createElement('span');
         btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0';
         const restoreBtn = document.createElement('button');
@@ -402,10 +412,17 @@ function renderArchivedChats(data) {
         const groupBody = groupedMembers.has(item.dataset.session) && groupBodies.get((data.session_groups || {})[item.dataset.session]);
         (groupBody || list).appendChild(item);
     });
+    target.querySelectorAll('.archived-item, .archived-group').forEach(item => item.remove());
+    target.appendChild(list);
     filterArchivedEntries(document.getElementById('archiveSearch').value.trim());
+    target.scrollTop = scrollTop;
+    const rows = new Map([...target.querySelectorAll('.archived-item')].map(item => [item.dataset.session, item]));
+    const anchor = anchors.find(candidate => rows.get(candidate.key)?.getClientRects().length);
+    if (anchor) target.scrollTop += rows.get(anchor.key).getBoundingClientRect().top - top - anchor.offset;
+    renderArchivedChats.key = key;
 }
 
 socket.on('acp_archived_list', renderArchivedChats);
 socket.on('sessions_list', data => {
-    if (data.archived_sessions) renderArchivedChats({sessions: data.archived_sessions, groups: data.groups, session_groups: data.session_groups});
+    if (data.archived_sessions) renderArchivedChats({sessions: data.archived_sessions, groups: data.archived_groups, session_groups: data.session_groups});
 });

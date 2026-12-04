@@ -57,13 +57,26 @@ test('archive view builds only archived relationships and rebuilds after parent 
     const w = workspace();
     t.after(() => w.close());
     vm.runInContext('showArchived = true', w.context);
-    w.win.document.getElementById('includeArchivedSubagents').checked = true;
+    assert.equal(w.win.document.getElementById('includeArchivedSubagents').checked, true);
     const render = sessions => w.events.get('acp_archived_list')({sessions});
     const depth = id => w.win.document.querySelector('.archived-item[data-tree-id="' + id + '"]').style.getPropertyValue('--tree-depth');
     const b = {id: 'b', name: 'fork', parent_id: 'a', session_kind: 'fork'};
     const c = {id: 'c', name: 'helper', parent_id: 'b', session_kind: 'subagent', is_subagent: true};
     const d = {id: 'd', name: 'nested fork', parent_id: 'c', session_kind: 'fork'};
     render([d, c, b]);
+    const style = w.win.document.createElement('style');
+    style.textContent = fs.readFileSync('src/static/css/index.css', 'utf8');
+    w.win.document.head.appendChild(style);
+    const archivedChild = w.win.document.querySelector('.archived-item[data-tree-id="c"]');
+    assert.equal(w.win.getComputedStyle(archivedChild).getPropertyValue('--tree-step'), '14px');
+    assert.ok(archivedChild.querySelector('.session-name.child-session .chat-icon'));
+    assert.equal(archivedChild.querySelector('.session-origin-prefix').textContent, 'SUBAGENT: ');
+    const view = w.win.chatSidebarDescriptor({...c, key: 'chat:c', loaded: false, _isChild: true});
+    const expected = w.win.document.createElement('span');
+    expected.innerHTML = view.icon;
+    expected.appendChild(view.label().element);
+    assert.equal(archivedChild.querySelector('.session-name').innerHTML, expected.innerHTML);
+    assert.equal(w.win.document.querySelector('[data-tree-id="b"] .session-origin-prefix').textContent, 'FORK@?: ');
     assert.equal(depth('b'), '0');
     assert.equal(depth('c'), '1');
     assert.equal(depth('d'), '2');
@@ -80,6 +93,44 @@ test('archive view builds only archived relationships and rebuilds after parent 
     assert.equal(w.win.document.querySelector('[data-tree-id="d"] .session-tree .branch'), null);
 });
 
+test('active updates and identical archive responses preserve archive nodes and scroll', t => {
+    const w = workspace();
+    t.after(() => w.close());
+    vm.runInContext('window._urlParamsProcessed = true; showArchived = true', w.context);
+    const data = {sessions: [{id: 'a', name: 'archived'}]};
+    w.win.renderArchivedChats(data);
+    const list = w.win.document.getElementById('sessionList');
+    const row = list.querySelector('.archived-item');
+    list.scrollTop = 280;
+    w.win.updateSessionList([], [{id: 'live', name: 'working', loaded: true, status: 'working'}], {});
+    assert.equal(list.querySelector('.archived-item'), row);
+    assert.equal(list.scrollTop, 280);
+    assert.equal(w.emitted.some(event => event.name === 'acp_list_archived'), false);
+    w.win.renderArchivedChats(JSON.parse(JSON.stringify(data)));
+    assert.equal(list.querySelector('.archived-item'), row);
+    assert.equal(list.scrollTop, 280);
+    w.win.renderArchivedChats({sessions: [{id: 'b', name: 'new'}, ...data.sessions]});
+    assert.equal(list.querySelectorAll('.archived-item').length, 2);
+    assert.equal(list.scrollTop, 280);
+    w.win.switchToActive();
+    assert.ok(list.querySelector('[data-session="chat:live"]'));
+    assert.equal(list.querySelector('.archived-item'), null);
+});
+
+test('archive mutation broadcasts render archived groups rather than active groups', t => {
+    const w = workspace();
+    t.after(() => w.close());
+    vm.runInContext('showArchived = true', w.context);
+    w.events.get('sessions_list')({
+        groups: [{id: 'active', name: 'Active group', color: '#123456'}],
+        archived_groups: [{id: 'archived', name: 'Archived group', color: '#654321', archived_members: ['chat:a']}],
+        archived_sessions: [{id: 'a', name: 'retained'}],
+        session_groups: {'chat:a': 'archived'},
+    });
+    assert.equal(w.win.document.querySelector('.archived-group[data-group-id="active"]'), null);
+    assert.ok(w.win.document.querySelector('.archived-group[data-group-id="archived"] [data-session="chat:a"]'));
+});
+
 test('parent close offers explicit parent and recursive archive choices without archiving on cancel', async t => {
     const w = workspace();
     t.after(() => w.close());
@@ -89,12 +140,12 @@ test('parent close offers explicit parent and recursive archive choices without 
         w.win.document.getElementById('alertModal').classList.remove('open');
         w.win.alertResolve(result);
     };
-    for (const label of ['Cancel', 'Archive this chat', 'Archive all']) {
+    for (const label of ['Cancel', 'Archive', 'Archive all']) {
         const before = w.emitted.length;
         const pending = w.controller.close('chat:a');
         assert.equal(w.emitted.length, before);
         const buttons = [...w.win.document.querySelectorAll('#alertButtons button')];
-        assert.deepEqual(buttons.map(button => button.textContent), ['Cancel', 'Archive this chat', 'Archive all']);
+        assert.deepEqual(buttons.map(button => button.textContent), ['Cancel', 'Archive', 'Archive all']);
         buttons.find(button => button.textContent === label).click();
         await pending;
         const archive = w.emitted.slice(before).find(event => event.name === 'acp_close');

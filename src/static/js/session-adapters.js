@@ -211,10 +211,11 @@ async function requestChatArchive(key) {
         document.getElementById('alertMessage').textContent = 'Archive only this chat and keep its descendants, or archive this chat and all its forks and subagents?';
         const buttons = document.getElementById('alertButtons');
         buttons.replaceChildren();
-        for (const [label, value] of [['Cancel', null], ['Archive this chat', 'parent'], ['Archive all', 'all']]) {
+        for (const [label, value] of [['Cancel', null], ['Archive', 'parent'], ['Archive all', 'all']]) {
             const button = document.createElement('button');
             button.textContent = label;
-            if (value === null) button.className = 'cancel';
+            if (value === null) button.className = 'cancel archive-cancel';
+            if (value === 'all') button.className = 'danger';
             button.onclick = () => closeAlert(value);
             buttons.appendChild(button);
         }
