@@ -310,7 +310,6 @@ class ACPSession:
         self._max_retries = 5  # give up after this many consecutive failures
         self._retry_backoff_base = 5  # seconds, doubles each retry
         self._retry_pending = False  # True while a retry is waiting to fire
-        self._policy_retry_pending = False
         self._reloading = False  # True while reload is in progress (prevents race)
         self._start_on_open = False
         self.mcp_startup = MCPStartup(self.publish_update, lock=self._lock)
@@ -471,7 +470,6 @@ class ACPSession:
             )):
                 return
             was_prompting = self._is_prompting
-            self._policy_retry_pending = False
             # Claim the turn before a concurrent group move can claim the restart.
             self._is_prompting = True
         logger.info(f"[{self.id}] send_prompt: {len(text)} chars, alive={self._alive}, proc_poll={self.proc.poll() if self.proc else 'N/A'}, was_prompting={was_prompting}")
@@ -658,8 +656,7 @@ class ACPSession:
             },
         })
 
-    def cancel(self, *, policy_rejection=False):
-        self._policy_retry_pending = policy_rejection
+    def cancel(self):
         if not self.acp_session_id:
             return
         if self._is_prompting or self._retry_pending:
@@ -930,17 +927,7 @@ class ACPSession:
         logger.info(f"[{self.id}] _read_loop exited, proc_poll={self.proc.poll() if self.proc else 'dead'}")
         self.publish_update({"type": "session_ended"})
 
-    def report_provider_error(self, text, terminal=False):
-        event = {'type': 'system_message', 'text': 'Provider error: ' + text,
-                 'level': 'error', 'ts': time.time()}
-        cyber_rejection = is_cyber_policy_rejection(text)
-        if terminal or cyber_rejection:
-            event['text'] += ' Stopping this attempt.'
-            self.cancel(policy_rejection=not cyber_rejection)
-        self.publish_update(event)
-
     def _retry_policy_once(self):
-        self._policy_retry_pending = False
         for event in reversed(self.history):
             if event.get('type') != 'user_prompt':
                 continue
@@ -966,14 +953,10 @@ class ACPSession:
                     line = raw_line.decode(errors="replace")
                     if line.strip():
                         logger.warning(f"[{self.id}] {self.provider.name} stderr: {line.rstrip()}")
-                        self.provider.handle_stderr(self, line)
-                        if "Transport" in line and "closed" in line:
-                            logger.error(f"[{self.id}] MCP transport crash detected, scheduling auto-reload")
-                            threading.Thread(target=self._auto_reload, daemon=True).start()
         except Exception:
             pass
 
-    def _auto_reload(self, error_retry=False):
+    def _auto_reload(self):
         """Reload the session after MCP transport crash."""
         # Wait for current turn to end
         for _ in range(30):
@@ -995,11 +978,7 @@ class ACPSession:
             self.ready = True
             self.publish_update({"type": "session_ready"})
             self.publish_update({"type": "system_message", "text": "Session reloaded."})
-            # Auto-continue the agent so it resumes work
-            if error_retry:
-                self.send_prompt("Continue", error_retry=True)
-            else:
-                self.send_continuation("The session was automatically reloaded after an MCP connection failure. Check available tools before continuing where you left off.")
+            self.send_prompt("Continue", error_retry=True)
         except Exception as e:
             logger.error(f"[{self.id}] Auto-reload failed: {e}")
             self.publish_update({"type": "system_message", "text": f"Auto-reload failed: {e}"})
@@ -1061,8 +1040,6 @@ class ACPSession:
             if stop_reason:
                 with self._lock:
                     self._turn_finishing = False
-                    if self._policy_retry_pending:
-                        self._retry_policy_once()
                     self._drain_agent_messages()
             return
 
@@ -1099,7 +1076,6 @@ class ACPSession:
             error_evt = {"type": "acp_error", "error": err_text or "Unknown error", "ts": time.time()}
             self.publish_update(error_evt)
             if cyber_rejection or quota_exhausted:
-                self._policy_retry_pending = False
                 self._retry_pending = False
                 return
             if is_policy_rejection(err_json):
@@ -1107,7 +1083,7 @@ class ACPSession:
                 return
             if "Transport" in err_text and "closed" in err_text:
                 logger.error(f"[{self.id}] MCP transport crash detected via ACP error, scheduling auto-reload")
-                threading.Thread(target=self._auto_reload, kwargs={"error_retry": True}, daemon=True).start()
+                threading.Thread(target=self._auto_reload, daemon=True).start()
             else:
                 self.send_prompt("Continue", error_retry=True)
             return

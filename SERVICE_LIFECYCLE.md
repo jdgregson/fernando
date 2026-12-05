@@ -64,6 +64,14 @@ that listener. API-key and VNC authentication remain in place throughout.
 uncached rebuild, and waits for completion. The sidebar restart uses the existing
 image when Ready, or retries an update when the desktop is stopped or failed.
 
+## ACP error handling
+
+Provider errors and their retry decisions are handled centrally from ACP JSON-RPC responses for every ACP backend. Quota exhaustion and cybersecurity-policy rejections stop without automatic continuation. Other policy rejections retain the single-retry behavior. Transport errors reported through ACP use the shared reload path and retry limit.
+
+Stderr is drained and logged for diagnostics only. Its text never cancels a turn, emits a second user-facing error, schedules a reload, or triggers a continuation. Process exit remains a separate lifecycle event.
+
+Changing this behavior requires `mutate(mode="all", force=true)`. A successful web-only restart does not load changes to the runtime's imported ACP modules.
+
 ## MCP startup failures
 
 Each chat launch tracks the MCP servers selected by its resolved global and template configuration. Kiro startup notifications and OpenCode's authenticated process-local MCP status drive a persistent red failure alert above the chat. Successful servers produce no visible status list. Explicit failures show the server name and backend error; absent startup confirmation is reported as unconfirmed after 120 seconds, or 10 seconds after Kiro finishes loading the chat.

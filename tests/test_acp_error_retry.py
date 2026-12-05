@@ -1,7 +1,9 @@
+import os
 import unittest
 from unittest.mock import Mock, patch
 
 from src.services import acp
+from src.services.providers import providers
 
 
 class ErrorRetryTests(unittest.TestCase):
@@ -57,7 +59,8 @@ class ErrorRetryTests(unittest.TestCase):
         with patch.object(acp.threading, 'Thread') as thread:
             self.session._dispatch({'id': 42, 'error': {'message': 'Transport closed'}})
         self.assertEqual(self.session.history[-1]['type'], 'acp_error')
-        self.assertEqual(thread.call_args.kwargs['kwargs'], {'error_retry': True})
+        self.assertEqual(thread.call_args.kwargs['target'], self.session._auto_reload)
+        thread.return_value.start.assert_called_once()
         self.session._send.assert_not_called()
 
     def test_policy_error_retries_only_once(self):
@@ -76,54 +79,11 @@ class ErrorRetryTests(unittest.TestCase):
         ]
         for error in errors:
             with self.subTest(error=error):
-                self.session._policy_retry_pending = True
                 self.session._dispatch({'id': 42, 'error': error})
-                self.assertFalse(self.session._policy_retry_pending)
                 self.assertEqual(self.session.history[-1]['type'], 'acp_error')
         self.session._send.assert_not_called()
 
-    def test_native_cyber_policy_cancels_without_continue(self):
-        from src.services.providers.opencode import OpenCodeProvider
-        self.session._is_prompting = True
-        line = ('message="stream error" session.id=native-session '
-                'error.error.error.code=cyber_policy '
-                'error.error.error.message="This content was flagged for possible cybersecurity risk."')
-        OpenCodeProvider().handle_stderr(self.session, line)
-        self.assertEqual(self.session._send.call_args.args[0]['method'], 'session/cancel')
-        self.assertIn('cyber_policy', self.session.history[-1]['text'])
-        self.session._dispatch({'id': 42, 'result': {'stopReason': 'end_turn'}})
-        self.session._dispatch({'id': 43, 'error': {'message':
-            'Internal error: This content was flagged for possible cybersecurity risk.'}})
-        self.assertFalse(any(e.get('error_retry') for e in self.session.history))
-        self.assertEqual(self.session._send.call_count, 1)
-
-    def test_native_policy_error_cancels_and_preserves_reason(self):
-        from src.services.providers.opencode import OpenCodeProvider
-        self.session._is_prompting = True
-        line = ('level=ERROR message="stream error" session.id=native-session '
-                'error.error.error.code=misalignment_policy_violation '
-                'error.error.error.message="This request was blocked by our safety systems."')
-        OpenCodeProvider().handle_stderr(self.session, line)
-        self.assertEqual(self.session._send.call_args.args[0]['method'], 'session/cancel')
-        self.assertIn('misalignment_policy_violation', self.session.history[-1]['text'])
-        self.assertEqual(self.session.history[-1]['level'], 'error')
-        self.session._dispatch({'id': 42, 'result': {'stopReason': 'end_turn'}})
-        self.assertEqual(self.session.history[-1]['text'], 'Continue')
-        OpenCodeProvider().handle_stderr(self.session, line)
-        self.session._dispatch({'id': 43, 'result': {'stopReason': 'end_turn'}})
-        prompts = [call for call in self.session._send.call_args_list
-                   if call.args[0].get('method') == 'session/prompt']
-        self.assertEqual(len(prompts), 1)
-
-    def test_other_native_session_error_is_ignored(self):
-        from src.services.providers.opencode import OpenCodeProvider
-        OpenCodeProvider().handle_stderr(self.session,
-            'message="stream error" session.id=other error.error.error.message="blocked by our safety systems"')
-        self.assertEqual(self.session.history, [])
-        self.session._send.assert_not_called()
-
-    def test_user_cancel_suppresses_pending_policy_retry(self):
-        self.session._policy_retry_pending = True
+    def test_user_cancel_does_not_schedule_policy_retry(self):
         self.session.cancel()
         self.session._dispatch({'id': 42, 'result': {'stopReason': 'end_turn'}})
         self.assertFalse(any(e.get('error_retry') for e in self.session.history))
@@ -134,9 +94,80 @@ class ErrorRetryTests(unittest.TestCase):
         self.session._dispatch({'id': 42, 'error': {'message': 'blocked by our safety systems'}})
         self.assertEqual(self.session.history[-1]['text'], 'Continue')
 
-    def test_transient_native_error_is_visible_without_cancellation(self):
-        from src.services.providers.opencode import OpenCodeProvider
-        OpenCodeProvider().handle_stderr(self.session,
-            'message="stream error" session.id=native-session error.error.error.message="Server unavailable"')
-        self.assertIn('Server unavailable', self.session.history[-1]['text'])
-        self.session._send.assert_not_called()
+    def drain_stderr(self, lines):
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, 'rb') as stream:
+            with os.fdopen(write_fd, 'wb') as writer:
+                writer.write(('\n'.join(lines) + '\n').encode())
+            process = Mock(stderr=stream)
+            process.poll.return_value = None
+            self.session.proc = process
+            self.session._stderr_loop(process)
+
+    def test_all_provider_stderr_is_diagnostic_only(self):
+        lines = [
+            'message="stream error" session.id=native-session error.error="AI_APICallError: The usage limit has been reached"',
+            'message="stream error" session.id=native-session error.error.error.code=cyber_policy error.error.error.message="This content was flagged for possible cybersecurity risk."',
+            'message="stream error" session.id=native-session error.error.error.message="blocked by our safety systems"',
+            'Transport closed',
+        ]
+        for provider in providers():
+            with self.subTest(provider=provider.id):
+                self.session.backend = provider.id
+                self.session._is_prompting = True
+                with patch.object(acp.threading, 'Thread') as thread:
+                    with self.assertLogs(acp.logger, level='WARNING') as captured:
+                        self.drain_stderr(lines)
+                    thread.assert_not_called()
+                self.assertEqual(len(captured.records), len(lines))
+                self.assertTrue(self.session._is_prompting)
+                self.assertEqual(self.session.history, [])
+                self.session._send.assert_not_called()
+
+    def test_original_quota_error_stops_every_provider(self):
+        error = {
+            'code': -32603,
+            'message': 'Internal error: The usage limit has been reached',
+            'data': {'service': 'session', 'errorName': 'APIError'},
+        }
+        for provider in providers():
+            with self.subTest(provider=provider.id):
+                self.session.backend = provider.id
+                self.session.history = []
+                self.session._is_prompting = True
+                self.session._retry_pending = True
+                self.session._retry_count = 2
+                with patch.object(acp.threading, 'Thread') as thread:
+                    self.session._dispatch({'jsonrpc': '2.0', 'id': 8, 'error': error})
+                    thread.assert_not_called()
+                self.assertEqual([e['type'] for e in self.session.history], ['acp_error'])
+                self.assertEqual(self.session.history[0]['error'], error['message'])
+                self.assertFalse(self.session._is_prompting)
+                self.assertFalse(self.session._retry_pending)
+                self.assertEqual(self.session._retry_count, 0)
+                self.session._send.assert_not_called()
+
+    def test_stderr_then_acp_has_one_error_and_one_recovery_decision(self):
+        cases = [
+            ('The usage limit has been reached', 0, 0),
+            ('cyber_policy', 0, 0),
+            ('blocked by our safety systems', 1, 0),
+            ('Transport closed', 0, 1),
+        ]
+        for provider in providers():
+            for message, prompts, reloads in cases:
+                with self.subTest(provider=provider.id, message=message):
+                    self.session.backend = provider.id
+                    self.session.history = []
+                    self.session._send.reset_mock()
+                    self.session._is_prompting = True
+                    with patch.object(acp.threading, 'Thread') as thread:
+                        self.drain_stderr([
+                            f'message="stream error" session.id=native-session error.error.error.message="{message}"',
+                            message,
+                        ])
+                        self.session._dispatch({'id': 8, 'error': {'message': message}})
+                        self.assertEqual(thread.call_count, reloads)
+                    self.assertEqual(self.session._send.call_count, prompts)
+                    self.assertEqual(sum(e['type'] == 'acp_error' for e in self.session.history), 1)
+                    self.assertFalse(any(e['type'] == 'system_message' for e in self.session.history))
