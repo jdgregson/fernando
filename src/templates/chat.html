@@ -1368,10 +1368,59 @@
     const chatImages = new ChatImages(document.getElementById('messages'), () => scrollToBottom());
 
     // --- Message context menu for Fork ---
-    function showMsgContextMenu(x, y, turnIndex, msgType, label, touch = false) {
+    function showMsgContextMenu(x, y, turnIndex, msgType, label, touch = false, target = label) {
         dismissMsgContextMenu();
         const menu = document.createElement('div');
         menu.className = 'msg-context-menu';
+        const link = target.closest('a[href]');
+        const image = target.closest('img');
+        const addTargetAction = (text, path, action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'msg-context-item';
+            button.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
+            const title = document.createElement('span');
+            title.textContent = text;
+            button.appendChild(title);
+            button.onclick = () => {
+                dismissMsgContextMenu();
+                action();
+            };
+            menu.appendChild(button);
+        };
+        if (link && ['http:', 'https:', 'mailto:'].includes(new URL(link.href).protocol)) {
+            addTargetAction('Open in new tab', '<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>', () => {
+                window.open(link.href, '_blank', 'noopener,noreferrer');
+            });
+        }
+        if (link) {
+            addTargetAction('Copy URL', '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/>', () => {
+                navigator.clipboard.writeText(link.href).catch(error => showAlert('Unable to copy URL: ' + error.message));
+            });
+        }
+        if (image) {
+            addTargetAction('Download', '<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>', () => {
+                const source = image.currentSrc || image.src || chatImages.sources.get(image);
+                const url = new URL(source, document.baseURI);
+                if (!['http:', 'https:', 'blob:', 'data:'].includes(url.protocol)) {
+                    showAlert('This image cannot be saved.');
+                    return;
+                }
+                fetch(url.href).then(response => {
+                    if (!response.ok) throw new Error('Image download failed (' + response.status + ').');
+                    return response.blob();
+                }).then(blob => {
+                    const download = document.createElement('a');
+                    const objectUrl = URL.createObjectURL(blob);
+                    download.href = objectUrl;
+                    download.download = ['http:', 'https:'].includes(url.protocol) ? decodeURIComponent(url.pathname.split('/').pop()) || 'image' : 'image';
+                    document.body.appendChild(download);
+                    download.click();
+                    download.remove();
+                    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+                }).catch(error => showAlert('Unable to save image: ' + error.message));
+            });
+        }
         if (msgType === 'user') {
         const contextBtn = document.createElement('button');
         contextBtn.type = 'button';
@@ -1471,7 +1520,7 @@
         message.addEventListener('contextmenu', (e) => {
             if (e.pointerType === 'touch' || performance.now() - lastTouch < 1500) return;
             e.preventDefault();
-            showMsgContextMenu(e.clientX, e.clientY, turnIndex, msgType, label);
+            showMsgContextMenu(e.clientX, e.clientY, turnIndex, msgType, label, false, e.target);
         });
 
         let press = null;
@@ -1486,7 +1535,7 @@
             if (e.touches.length !== 1 || e.target.closest('button, a, input, textarea, select, summary')) return;
             press = {time: lastTouch, x: e.touches[0].clientX, y: e.touches[0].clientY};
             holdTimer = setTimeout(() => {
-                showMsgContextMenu(press.x, press.y, turnIndex, msgType, label, true);
+                showMsgContextMenu(press.x, press.y, turnIndex, msgType, label, true, e.target);
                 press = null;
             }, 500);
         }, {passive: true});
