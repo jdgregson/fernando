@@ -11,3 +11,8 @@ def is_policy_rejection(text):
         'misalignment_policy_violation', 'content_policy_violation',
         'blocked by our safety systems',
     ))
+
+
+def is_quota_exhausted(text):
+    text = text.lower()
+    return 'usage limit has been reached' in text
