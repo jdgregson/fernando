@@ -522,11 +522,7 @@ function getCollapsedGroups() {
 }
 function setCollapsedGroups(collapsed) {
     const params = new URLSearchParams(window.location.search);
-    if (collapsed.size === 0) {
-        params.delete('collapsed');
-    } else {
-        params.set('collapsed', [...collapsed].join(','));
-    }
+    params.set('collapsed', [...collapsed].join(','));
     const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
     history.replaceState(null, '', newUrl);
     persistIosLayout();
@@ -1555,6 +1551,15 @@ function updateSessionList(sessions, chatSessions, data) {
         else allItems[session.key] = { element, groupId: _cachedSessionGroups[session.groupKey || session.key] || null };
     }
 
+    if (!new URLSearchParams(window.location.search).has('collapsed')) {
+        const groupSizes = new Map();
+        for (const item of Object.values(allItems)) {
+            const groupId = item.groupId || '__ungrouped__';
+            groupSizes.set(groupId, (groupSizes.get(groupId) || 0) + 1);
+        }
+        setCollapsedGroups(new Set([...groupSizes].filter(([, count]) => count >= 7).map(([id]) => id)));
+    }
+
     // Get local group order, merge with server groups
     const localOrder = getGroupOrder();
     const serverGroupIds = _cachedGroups.map(g => g.id);
@@ -1563,7 +1568,6 @@ function updateSessionList(sessions, chatSessions, data) {
         ...serverGroupIds.filter(id => !localOrder.includes(id))
     ];
     
-    // Render groups (default expanded, URL tracks collapsed)
     let isFirstGroup = true;
     orderedGroupIds.forEach(groupId => {
         const group = _cachedGroups.find(g => g.id === groupId);
