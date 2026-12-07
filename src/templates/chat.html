@@ -1444,6 +1444,26 @@
         menu.appendChild(forkBtn);
         }
         const message = label.closest('.msg');
+        if (msgType === 'assistant') {
+            const copyIcon = '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/>';
+            const contentBlocks = () => Array.from(message.querySelectorAll(':scope > .msg-content'));
+            addTargetAction('Copy markdown', copyIcon, () => {
+                navigator.clipboard.writeText(contentBlocks().map(block => block._rawMarkdown || '').join('\n\n'))
+                    .catch(error => showAlert('Unable to copy Markdown: ' + error.message));
+            });
+            addTargetAction('Copy rendered', copyIcon, () => {
+                const blocks = contentBlocks();
+                const html = blocks.map(block => {
+                    const copy = block.cloneNode(true);
+                    copy.querySelectorAll('button, script, iframe').forEach(element => element.remove());
+                    return copy.innerHTML;
+                }).join('\n');
+                navigator.clipboard.write([new ClipboardItem({
+                    'text/plain': new Blob([blocks.map(block => block.innerText).join('\n\n')], {type: 'text/plain'}),
+                    'text/html': new Blob([html], {type: 'text/html'})
+                })]).catch(error => showAlert('Unable to copy rendered response: ' + error.message));
+            });
+        }
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
         pinBtn.className = 'msg-context-item';
@@ -1627,6 +1647,7 @@
         const before = currentText.slice(-20);
         ensureContentDiv();
         currentText += text;
+        currentContentDiv._rawMarkdown = currentText;
         const after = currentText.slice(-40);
         _chunkDebugLog.push({t: Date.now(), chunk: text.slice(0,50), before, after});
         if (_chunkDebugLog.length > 200) _chunkDebugLog.shift();
