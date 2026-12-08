@@ -338,7 +338,7 @@ function renderTemplatesList() {
                 </div>`;
             }).join('');
         }
-        html += '<div class="settings-add-row"><button class="auth-add-btn" onclick="startNewTemplate()">+ New Template</button></div>';
+        html += '<div class="settings-add-row"><button class="auth-add-btn" onclick="startNewTemplate()">+ Add Template</button></div>';
     }
     
     container.innerHTML = html;

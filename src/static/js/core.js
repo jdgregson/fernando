@@ -345,6 +345,9 @@ function switchSettingsTab(tab, btn) {
     document.querySelectorAll('.settings-tab-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('settingsTab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+    if (tab === 'repositories') loadRepositories().catch(error => {
+        document.getElementById('repositoryMessage').textContent = error.message;
+    });
 }
 
 

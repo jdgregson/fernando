@@ -23,6 +23,7 @@ import urllib.request
 
 from mcp.server import Server
 from mcp.types import Tool, TextContent
+import repository_tools
 
 app = Server("system")
 
@@ -76,24 +77,28 @@ def _authorization_state(session_id):
         return json.load(response)['authorizations']
 
 
-def _check_authorization(cmd, session_id):
+def _check_authorization(cmd, session_id, directory=PROJECT_ROOT):
     """Check if cmd requires authorization. Returns (allowed, auth_name) tuple."""
     config = _load_auth_config()
     for auth_name, auth in config.items():
         pattern = auth["match_command"]
         # Match as a command invocation: at start, after &&, after ;, or after |
         if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd):
+            if auth_name in {'commit', 'push'} and repository_tools.checkout_grant(directory):
+                continue
             if not _authorization_state(session_id).get(auth_name, {}).get('granted'):
                 return False, auth_name
     return True, None
 
 
-def _consume_authorization(cmd, session_id):
+def _consume_authorization(cmd, session_id, directory=PROJECT_ROOT):
     """If the command matched an expire_on_use authorization, delete the grant file."""
     config = _load_auth_config()
     for auth_name, auth in config.items():
         pattern = auth["match_command"]
         if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd) and auth.get("expire_on_use"):
+            if auth_name in {'commit', 'push'} and repository_tools.checkout_repository(directory):
+                continue
             request = urllib.request.Request(
                 'http://localhost:5000/api/authorization/consume',
                 data=json.dumps({'session_id': session_id, 'action': auth_name}).encode(),
@@ -235,7 +240,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="authorize",
-            description="Request authorization for a protected action (e.g. 'commit', 'push'). This prompts the user in the chat UI for approval. Returns success/denied. Call this BEFORE attempting git commit or git push — run_command and run_steps will reject those commands without a valid authorization grant.",
+            description="Request a legacy protected-action authorization. For a checkout configured with a registered repository key, use repositories_request_unlock instead: its active shared grant replaces one-use commit/push approval. Unregistered checkouts still require this authorization before commit/push.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -342,11 +347,14 @@ async def list_tools() -> list[Tool]:
                 "properties": {},
             },
         ),
-    ]
+    ] + repository_tools.TOOLS
 
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name in {tool.name for tool in repository_tools.TOOLS}:
+        result = await asyncio.to_thread(repository_tools.call, name, arguments)
+        return [TextContent(type='text', text=json.dumps(result, indent=2))]
     if name == "run_command":
         cmd = arguments["command"]
         timeout_secs = arguments["timeout"]
@@ -354,7 +362,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         # Authorization check
         session_id = find_my_session_id() or "unknown"
-        allowed, needed_auth = _check_authorization(cmd, session_id)
+        allowed, needed_auth = _check_authorization(cmd, session_id, cwd)
         if not allowed:
             return [TextContent(type="text", text=json.dumps({
                 "error": f"Authorization required: '{needed_auth}'. Use the authorize tool to request permission first.",
@@ -400,7 +408,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         result = await asyncio.to_thread(_exec)
         # Consume authorization on successful execution
         if result.get("exit_code", -1) == 0:
-            _consume_authorization(cmd, session_id)
+            _consume_authorization(cmd, session_id, cwd)
     elif name == "authorize":
         action = arguments["action"]
         reason = arguments.get("reason", "")

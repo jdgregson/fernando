@@ -502,7 +502,9 @@ const paneController = {
         const message = event.data;
         if (!message || message.type !== 'fernando-pane' || message.version !== 1 || typeof message.event !== 'string') return;
         const adapter = this.adapter(this.sessionKey(pane));
-        if (message.event === 'ready' || message.event === 'context-request') {
+        if (message.event === 'repositories') {
+            openRepositories();
+        } else if (message.event === 'ready' || message.event === 'context-request') {
             this.post(pane, 'context', this.fullContext(pane));
             if (message.event === 'ready') this.broadcastState();
         } else if (message.event === 'activate') {

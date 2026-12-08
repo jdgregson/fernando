@@ -94,9 +94,13 @@ The host's `~/projects/` directory is bind-mounted into the Kasm desktop contain
 - You are able to mutate the fernando application as needed, to apply and test changes for the user. You can also reboot the instance if a full reboot is needed.
 - Mutate defaults to `mode="flask"`, restarting only the web process once split services are installed. The calling agent survives and should continue verification normally. Runtime-owned Socket.IO/session handlers, ACP internals and agent MCP changes require `mode="all", force=true`; full mode is otherwise denied even when agents are idle. Only full mode kills and restores ACP sessions and their MCP servers, so provide a continuation and stop responding after a successful full restart. Standalone CLI sessions still need their own restart to reload MCP servers. See SERVICE_LIFECYCLE.md for the service boundary and one-time migration.
 - Always verify that files are syntactically correct before committing them or mutating.
-- Always ask for approval before committing or pushing changes to the Fernando repository. This applies even if you were given permission to push different changes earlier in the same conversation. An explicit request to commit or push counts as approval.
+- Follow Repository Entitlements for Git authorization, including the Fernando repository. An active repository unlock supplies authorization within the requested task; do not ask for a separate per-command approval.
 - Always mutate when changes require it without approval, if the files are syntactically correct.
 - Every `window.addEventListener('message', ...)` handler MUST validate `e.source` against a known iframe/window before acting. Never trust postMessage data without confirming the source.
+
+## Repository Entitlements
+
+For a project registered in Settings > Repositories, use the repository tools to request key setup or a timed unlock. Passphrases must only be entered in the UI, never requested in chat or passed through tools. Keys and ordinary OpenSSH agents belong to the Fernando OS user; ssh-add sets the key lifetime. Use repositories_access to configure each checkout's core.sshCommand. An active repository unlock is the owner's time-limited commit/push authorization for that registered checkout, shared across chats; do not request a second one-use commit/push approval. Work remains limited to the user's requested task. If the repository is locked, request an unlock rather than using another SSH identity or PAT. Unregistered repositories retain the existing approval policy. Never change or remove existing credentials automatically.
 
 ## Chat Naming
 

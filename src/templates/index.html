@@ -15,6 +15,7 @@
     <script src="/static/vendor/wterm/wterm.bundle.js?v=0.5.7-20261202"></script>
     <link rel="stylesheet" href="/static/vendor/wterm/wterm.css?v=0.5.7-20261202" />
     <link rel="stylesheet" href="/static/css/index.css">
+    <link rel="stylesheet" href="/static/css/repositories.css">
     <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
     <link rel="stylesheet" href="/static/css/select.css">
@@ -268,6 +269,7 @@
                 <button class="sa-tab" onclick="switchSettingsTab('mcp',this)">MCP</button>
                 <button class="sa-tab" onclick="switchSettingsTab('steering',this)">Steering</button>
                 <button class="sa-tab" onclick="switchSettingsTab('templates',this)">Templates</button>
+                <button class="sa-tab" id="repositoriesTabButton" onclick="switchSettingsTab('repositories',this)">Repositories</button>
                 <button class="sa-tab" onclick="switchSettingsTab('health',this)">Health</button>
                 <button class="sa-tab" onclick="switchSettingsTab('auth',this)">Auth</button>
             </div>
@@ -352,6 +354,10 @@
                 </div>
                 <div class="settings-tab-content" id="settingsTabAuth">
                     <div id="authConfigArea" style="color:#8899aa;font-size:13px;">Loading...</div>
+                </div>
+                <div class="settings-tab-content" id="settingsTabRepositories">
+                    <div id="repositoryMessage" role="status"></div>
+                    <div id="repositoryList">Loading...</div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabHealth">
                     <div style="color:#8899aa;font-size:12px;margin-bottom:12px;">Configure when health indicators show warning (yellow) and critical (red) states.</div>
@@ -553,6 +559,7 @@
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context.js"></script>
+    <script src="/static/js/repositories.js"></script>
     <script src="/static/js/scroll-pill.js"></script>
     <script src="/static/js/panes.js"></script>
     <script src="/static/js/session-adapters.js"></script>

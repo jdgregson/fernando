@@ -706,6 +706,22 @@
         sessionSection.appendChild(modelRow);
         
         body.appendChild(sessionSection);
+
+        const repositoryRow = document.createElement('div');
+        repositoryRow.className = 'session-meta-row';
+        const repositoryLink = document.createElement('a');
+        repositoryLink.className = 'session-meta-value clickable';
+        repositoryLink.textContent = 'Repository entitlements';
+        repositoryLink.href = '/?settings=repositories';
+        repositoryLink.onclick = event => {
+            if (window.parent !== window) {
+                event.preventDefault();
+                window.FernandoPane.openRepositories();
+                document.getElementById('sessionMetaOverlay').classList.remove('open');
+            }
+        };
+        repositoryRow.append(repositoryLink);
+        sessionSection.append(repositoryRow);
         
         // Stats section
         const statsSection = document.createElement('div');

@@ -506,7 +506,7 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 
 .modal-body button:not(.tc-copy-btn):not(.sa-tab):hover {
-    background: #143151;
+    background: #224674;
 }
 
 .modal-close {
@@ -1018,8 +1018,8 @@ button.notebook-delete-btn {
 .sa-btn:hover, .modal-body .sa-btn:hover { background: #1e4876; }
 .sa-btn-primary { width: 100%; padding: 10px; margin-top: 12px; font-size: 14px; }
 .sa-btn-primary:hover { background: #143151; }
-.sa-btn-danger, .modal-body .sa-btn-danger { background: #c72e2e; border-color: #c72e2e; }
-.sa-btn-danger:hover, .modal-body .sa-btn-danger:hover { background: #e81123; }
+.sa-btn-danger, .modal-body button.sa-btn-danger:not(.tc-copy-btn):not(.sa-tab) { background: #c72e2e; border-color: #c72e2e; }
+.sa-btn-danger:hover, .modal-body button.sa-btn-danger:not(.tc-copy-btn):not(.sa-tab):hover { background: #e81123; }
 .sa-section-label { font-size: 11px; color: #fff; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
 .sa-form-label { display: block; font-size: 12px; color: #888; margin-bottom: 4px; margin-top: 14px; }
 .sa-form-label:first-child { margin-top: 0; }
