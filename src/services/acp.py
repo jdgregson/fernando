@@ -1368,11 +1368,16 @@ class ACPManager:
         with _archived_lock:
             archived = _load_archived_map()
             tracked = active | set(archived.keys())
-            history_ids = {
-                os.path.basename(f)[:-6]  # strip .jsonl
-                for f in glob.glob(os.path.join(HISTORY_DIR, "*.jsonl"))
-                if not chat_history.is_deleted(os.path.basename(f)[:-6])
-            }
+            history_ids = set()
+            for f in glob.glob(os.path.join(HISTORY_DIR, "*.jsonl")):
+                sid = os.path.basename(f)[:-6]  # strip .jsonl
+                try:
+                    deleted = chat_history.is_deleted(sid)
+                except ValueError:
+                    logger.warning("Ignoring history file with invalid session ID: %s", f)
+                    continue
+                if not deleted:
+                    history_ids.add(sid)
             orphaned = history_ids - tracked
             if not orphaned:
                 return archived
@@ -1614,25 +1619,80 @@ class ACPManager:
             raise
         return True
 
-    def set_mcp_server(self, session_id, name, enabled):
+    def mcp_state(self, session_id):
         from src.services import context_templates
         session = self.get_session(session_id)
         if not session:
             raise ValueError('Chat not found')
         config = context_templates.get_config()
-        if not isinstance(name, str) or name not in config['servers'] or type(enabled) is not bool:
+        with session._lock, session.mcp_startup.lock:
+            selected = (session.context_snapshot or {}).get('servers', {})
+            names = set(config['servers']) | set(selected)
+            return {
+                'mcp_servers': [
+                    {'name': name,
+                     'description': config['servers'].get(name, {}).get('description', name),
+                     'loaded': session.is_loaded and session.mcp_startup.servers.get(name, {}).get('status') == 'connected',
+                     'selected': session.mcp_overrides.get(name, name in selected),
+                     'status': session.mcp_startup.servers.get(name, {}).get('status', 'not loaded') if session.is_loaded else 'sleeping',
+                     'error': session.mcp_startup.servers.get(name, {}).get('error', '')}
+                    for name in sorted(names)
+                ],
+                'mcp_reload_pending': session.mcp_reload_pending,
+                'reloading': session._reloading,
+            }
+
+    def set_mcp_server(self, session_id, name, enabled):
+        if not isinstance(name, str):
             raise ValueError('Invalid MCP server selection')
-        context_templates.server_config(config['servers'][name], session.backend)
+        return self.set_mcp_servers(session_id, {name: enabled})
+
+    def load_mcp_servers(self, session_id, names):
+        if (not isinstance(names, list) or not names
+                or any(not isinstance(name, str) for name in names)):
+            raise ValueError('servers must be a nonempty list of registered server names')
+        return self.set_mcp_servers(session_id, dict.fromkeys(names, True), resume=True)
+
+    def set_mcp_servers(self, session_id, selections, *, resume=False):
+        from src.services import context_templates
+        session = self.get_session(session_id)
+        if not session:
+            raise ValueError('Chat not found')
+        config = context_templates.get_config()
+        if any(not isinstance(name, str) or name not in config['servers'] or type(enabled) is not bool
+               for name, enabled in selections.items()):
+            raise ValueError('Invalid MCP server selection')
+        for name in selections:
+            context_templates.server_config(config['servers'][name], session.backend)
         with session._lock:
             if session._reloading or not session.acp_session_id or (session.is_loaded and not session.ready):
                 raise ValueError('Wait until the chat finishes starting or reloading')
-            session.mcp_overrides[name] = enabled
+            if resume and not session._is_prompting:
+                raise ValueError('Agent-requested MCP loading requires an active chat turn')
+            if resume:
+                state = {item['name']: item for item in self.mcp_state(session_id)['mcp_servers']}
+                if all(state[name]['loaded'] and state[name]['selected'] for name in selections):
+                    return {'ok': True, 'queued': False, 'already_loaded': True, **self.mcp_state(session_id)}
+            session.mcp_overrides.update(selections)
             session.last_interaction = time.time()
             session.mcp_reload_pending = True
             self._save()
+            if resume and not any(event.get('mcp_load_resume') for event in session._agent_message_queue):
+                event = {
+                    'type': 'agent_message_queued', 'id': uuid.uuid4().hex,
+                    'session_id': session.id, 'from': session.id, 'ts': time.time(),
+                    'mcp_load_resume': True,
+                    'text': 'MCP selection reload completed. Call list_mcp_servers to verify actual connections, then continue the task that required additional tools. Failed or unconfirmed servers are not loaded; report errors rather than repeatedly reloading.',
+                }
+                session._agent_message_queue.append(event)
+                session.publish_update(event)
             session.publish_update({'type': 'mcp_selection', 'overrides': dict(session.mcp_overrides), 'reload_pending': True})
             started = self.reload_mcp_context(session_id)
-        return {'ok': True, 'queued': not started}
+        result = {'ok': True, 'queued': not started}
+        if resume:
+            result.update(self.mcp_state(session_id))
+            result['next_action'] = 'End this turn now. Fernando reloads the same conversation after the turn finishes and automatically resumes your task.'
+        return result
 
     def reload_mcp_context(self, session_id):
         session = self.get_session(session_id)

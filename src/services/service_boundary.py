@@ -12,7 +12,7 @@ RUNTIME_ENDPOINTS = frozenset({
     'web.api_send_continuation', 'web.api_chat_resume', 'web.api_acp_cancel', 'web.api_acp_sleep',
     'web.api_acp_wake', 'web.api_acp_terminate', 'web.api_acp_child_messages',
     'web.api_acp_read_child_messages', 'web.api_acp_read_parent_messages',
-    'web.api_acp_agent_message', 'web.api_rename_chat', 'web.api_chat_context',
+    'web.api_acp_agent_message', 'web.api_rename_chat', 'web.api_chat_context', 'web.api_chat_mcp_load',
     'web.api_step_progress', 'web.api_cancel_pipeline', 'web.api_cancel_commands',
     'web.api_authorization_request', 'web.api_authorization_grant',
     'web.api_authorization_state', 'web.api_authorization_config',

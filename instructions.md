@@ -94,13 +94,15 @@ The host's `~/projects/` directory is bind-mounted into the Kasm desktop contain
 - You are able to mutate the fernando application as needed, to apply and test changes for the user. You can also reboot the instance if a full reboot is needed.
 - Mutate defaults to `mode="flask"`, restarting only the web process once split services are installed. The calling agent survives and should continue verification normally. Runtime-owned Socket.IO/session handlers, ACP internals and agent MCP changes require `mode="all", force=true`; full mode is otherwise denied even when agents are idle. Only full mode kills and restores ACP sessions and their MCP servers, so provide a continuation and stop responding after a successful full restart. Standalone CLI sessions still need their own restart to reload MCP servers. See SERVICE_LIFECYCLE.md for the service boundary and one-time migration.
 - Always verify that files are syntactically correct before committing them or mutating.
-- Follow Repository Entitlements for Git authorization, including the Fernando repository. An active repository unlock supplies authorization within the requested task; do not ask for a separate per-command approval.
+- Follow Repository Entitlements for remote Git access, including the Fernando repository. An active repository unlock authorizes pushes within the requested task; do not ask for a separate per-push approval. Local commits require the user's request, not an SSH key or repository unlock.
 - Always mutate when changes require it without approval, if the files are syntactically correct.
 - Every `window.addEventListener('message', ...)` handler MUST validate `e.source` against a known iframe/window before acting. Never trust postMessage data without confirming the source.
 
 ## Repository Entitlements
 
-For a project registered in Settings > Repositories, use the repository tools to request key setup or a timed unlock. Passphrases must only be entered in the UI, never requested in chat or passed through tools. Keys and ordinary OpenSSH agents belong to the Fernando OS user; ssh-add sets the key lifetime. Use repositories_access to configure each checkout's core.sshCommand. An active repository unlock is the owner's time-limited commit/push authorization for that registered checkout, shared across chats; do not request a second one-use commit/push approval. Work remains limited to the user's requested task. If the repository is locked, request an unlock rather than using another SSH identity or PAT. Unregistered repositories retain the existing approval policy. Never change or remove existing credentials automatically.
+Local commits require no SSH key or repository unlock. An explicit user request authorizes the local commit; do not request a key unlock or separate approval for it.
+
+For remote access to a project registered in Settings > Repositories, use the repository tools to request key setup or a timed unlock. Passphrases must only be entered in the UI, never requested in chat or passed through tools. Keys and ordinary OpenSSH agents belong to the Fernando OS user; ssh-add sets the key lifetime. Use repositories_access to configure each checkout's core.sshCommand. An active repository unlock is the owner's time-limited push authorization for that registered checkout, shared across chats; do not request a second one-use push approval. Work remains limited to the user's requested task. If remote access requires a locked repository key, request an unlock rather than using another SSH identity or PAT. Unregistered repositories retain their existing remote-access approval policy. Never change or remove existing credentials automatically.
 
 ## Chat Naming
 
@@ -193,6 +195,21 @@ Every SilverBullet notebook has a page called `index` that is loaded by default 
 
 - When asked to update or create an index, ALWAYS write to the existing `index` page. Never create a separate index page.
 - The `index` page IS the index. It already exists. Just write to it.
+
+## Tools
+
+### On-demand MCP servers
+
+Some registered MCP servers are intentionally absent from your current tool context. Before concluding that a capability is unavailable, use the Chat MCP tools:
+
+1. `list_mcp_servers()` lists registered servers, capability descriptions, selection, confirmed connection status, errors and pending reload state. Search these descriptions for the capability you need; do not guess server names. `selected` does not mean loaded: require `loaded=true` and `status=connected`.
+2. `load_mcp_servers(servers=["server-name", ...])` enables registered servers for this chat. Batch related servers in one call. It cannot register new server commands or URLs. Already selected and connected servers are a no-op.
+3. If loading returns `queued=true`, END YOUR TURN immediately. Do not poll, wait in a shell, schedule a timer, manually restart Fernando, or continue calling tools. Fernando finishes the turn, reloads the same native conversation, and automatically resumes the pending task.
+4. After resumption, call `list_mcp_servers()` to confirm the requested connections, then continue the original task with the newly available tools. Report failed or unconfirmed connections; do not repeatedly reload failing servers.
+
+Selections persist for this chat without changing global or group defaults. Session Info uses the same state: checked means confirmed connected; pending selections and connection errors are shown separately. For example, load `microsoft-extras` for Microsoft calendars, contacts, OneDrive, OneNote, To Do or authentication tools; ordinary email tools are in `microsoft-mail`.
+
+Both tools are implemented in `mcp_servers/chat_mcp.py`. Shared selection/status and reload logic lives in `src/services/acp.py`; authenticated endpoints are in `src/routes/web.py`, with runtime ownership in `src/services/service_boundary.py`. Session Info is in `src/templates/chat.html`. See `MCP_PROFILES.md` and `SERVICE_LIFECYCLE.md` for supported behavior.
 
 ## Command Execution
 

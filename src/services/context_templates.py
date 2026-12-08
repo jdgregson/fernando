@@ -80,13 +80,19 @@ def _initial():
         }
         for name, info in BUNDLED_SERVERS.items()
     }
+    imported_servers = set()
     for provider in providers():
         for name, (definition, enabled) in provider.import_servers(sys.modules[__name__]).items():
+            imported_servers.add(name)
             item = servers.setdefault(name, {'description': name})
             item[provider.id] = definition
             item['global_enabled'] = enabled
     for item in servers.values():
         item["global"] = item.pop("global_enabled", False)
+    if 'microsoft' in imported_servers:
+        for name in ('microsoft-mail', 'microsoft-extras'):
+            if name not in imported_servers:
+                servers.pop(name)
     documents = {}
     for directory in (HOME / ".kiro/steering", ROOT / ".kiro/steering"):
         for path in sorted(directory.glob("**/*.md")):
@@ -99,7 +105,49 @@ def get_config():
     with _lock:
         if not STORE.exists():
             _write(STORE, _initial())
-        return read_jsonc(STORE)
+        config = read_jsonc(STORE)
+        if migrate_microsoft_profiles(config):
+            config['revision'] += 1
+            _write(STORE, config)
+            _push_to_harnesses(config)
+        return config
+
+
+def migrate_microsoft_profiles(config):
+    if 'microsoft' not in config['servers']:
+        return False
+    original = config['servers']['microsoft']
+    replacements = {}
+    for profile in ('mail', 'extras'):
+        name = 'microsoft-' + profile
+        if name in config['servers']:
+            raise ValueError(f'Microsoft migration conflicts with existing {name}')
+        item = copy.deepcopy(original)
+        for provider in providers():
+            if provider.id not in item:
+                continue
+            definition = provider.decode_server(item[provider.id])
+            command = definition.get('command', [])
+            if not any(Path(part).name == 'microsoft_mcp.py' for part in command):
+                raise ValueError('Microsoft profile migration requires the bundled local server')
+            definition['command'] = command + ['--profile', profile]
+            item[provider.id] = provider.encode_server(definition)
+        item['description'] = (
+            'Microsoft 365 email, attachments and shared mailboxes'
+            if profile == 'mail' else
+            'Microsoft 365 authentication, calendars, contacts, OneDrive, OneNote and To Do'
+        )
+        item['global'] = original.get('global', False) if profile == 'mail' else False
+        replacements[name] = item
+    del config['servers']['microsoft']
+    config['servers'].update(replacements)
+    for template in config['templates'].values():
+        template['servers'] = list(dict.fromkeys(
+            replacement
+            for name in template.get('servers', [])
+            for replacement in (('microsoft-mail', 'microsoft-extras') if name == 'microsoft' else (name,))
+        ))
+    return True
 
 
 def _ids(value, available, label):
@@ -273,6 +321,10 @@ def resolve(group_id, backend):
 
 def apply_server_overrides(snapshot, backend, overrides):
     config = get_config()
+    if 'microsoft' in overrides:
+        selected = overrides.pop('microsoft')
+        for name in ('microsoft-mail', 'microsoft-extras'):
+            overrides.setdefault(name, selected)
     for name, enabled in overrides.items():
         if not enabled:
             snapshot['servers'].pop(name, None)

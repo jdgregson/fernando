@@ -232,7 +232,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="jupyter_execute",
-            description="Execute Python code on a dedicated agent kernel (separate from notebook kernels). Returns output. Does NOT show in the notebook UI — use jupyter_insert_and_run for that.",
+            description="Run Python in the separate agent kernel; returns output, NOT notebook UI. For visible notebook execution use jupyter_insert_and_run.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -243,7 +243,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="jupyter_insert_and_run",
-            description="Insert a new code cell into the open Jupyter notebook and execute it. The cell and its output appear live in the user's browser.",
+            description="Insert/run a code cell in the open notebook; cell/output appear live in the user's browser.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -256,7 +256,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="jupyter_run_cell",
-            description="Run an existing cell in the open Jupyter notebook by index. The cell executes live in the user's browser.",
+            description="Run existing notebook cell by index, live in the user's browser.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -268,7 +268,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="jupyter_run_all",
-            description="Run all cells in the open Jupyter notebook sequentially. Executes live in the user's browser.",
+            description="Run all open-notebook cells sequentially, live in the user's browser.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -279,7 +279,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="jupyter_edit_cell",
-            description="Replace the source code of an existing cell in the open Jupyter notebook by index. The change appears live in the user's browser.",
+            description="Replace existing notebook cell source by index; change appears live in the user's browser.",
             inputSchema={
                 "type": "object",
                 "properties": {

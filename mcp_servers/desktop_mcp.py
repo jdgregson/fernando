@@ -164,14 +164,14 @@ async def list_tools() -> list[Tool]:
     tools = [
         Tool(
             name="browser_capture",
-            description="Start, inspect, or stop persistent browser-wide CDP network capture. Captures pages, out-of-process frames and workers, including future targets, while this MCP server runs. Start BEFORE navigation/actions; past requests cannot be recovered. In-memory event buffer: 4000 events/16 MiB; Chrome bodies: 32 MiB per target, 8 MiB per resource. Status lists stable target IDs and attachment failures. Stop clears captured events. Traffic may contain credentials; retrieve only what the task needs.",
+            description="Browser-wide CDP capture, including current/future pages, out-of-process frames and workers; persists for this server's lifetime. Start BEFORE actions: no past requests. Limits: 4000 events/16 MiB, bodies 32 MiB/target and 8 MiB/resource. Status returns stable target IDs/attachment failures; stop clears events. Traffic may contain credentials: retrieve only task-relevant data.",
             inputSchema={"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["start", "status", "stop"]},
             }, "required": ["action"]},
         ),
         Tool(
             name="browser_network",
-            description="List captured browser requests with IDs, URLs, methods, status, completion/errors and target IDs. Filter by URL substring, HTTP method/status, target and event cursor. Follow cursor while has_more is true. Requires browser_capture start. Headers, cookies, timing, redirects and WebSocket frames are available through browser_request/browser_events.",
+            description="List captured requests: IDs, URLs, methods, status/errors/completion, targets. Filter URL substring/method/status/target/cursor; paginate while has_more. Requires browser_capture start. Headers/cookies/timing/redirects/WebSocket frames: browser_request or browser_events.",
             inputSchema={"type": "object", "properties": {
                 "url": {"type": "string"}, "method": {"type": "string"},
                 "status": {"type": "integer"}, "target_id": {"type": "string"},
@@ -181,7 +181,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_request",
-            description="Inspect a captured request: details includes request/response headers, initiator, timing, redirects, extra-info cookies and raw events. request_body/response_body retrieve Chrome's buffered body with explicit character pagination and base64 flag. Bodies can expire or be unavailable; errors are reported, never treated as empty. Binary base64 chunks must be reassembled before decoding. Uploaded files may be omitted by CDP request-body retrieval.",
+            description="Captured request details: headers, initiator, timing, redirects, extra-info cookies, raw events. Body parts use character pagination/base64 flag; expired/unavailable bodies are errors, not empty. Reassemble base64 chunks BEFORE decoding. CDP may omit uploaded files.",
             inputSchema={"type": "object", "properties": {
                 "request_id": {"type": "string"},
                 "part": {"type": "string", "enum": ["details", "request_body", "response_body"], "default": "details"},
@@ -191,7 +191,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_cdp",
-            description="Send any Chrome DevTools Protocol command over the persistent connection. Provide target_id for a target session; omit for the browser session. Supports domains such as DOM, Runtime, Page, Network, Debugger and Storage. Enable domains explicitly to receive their events via browser_events. Commands can modify the browser, execute code or send requests: use only within the user's task. Requires browser_capture start.",
+            description="Run any CDP command on the persistent connection. target_id selects a target; omit for browser session. Enable domains for browser_events. Commands can modify browser state, execute code or send requests: stay within the user's task. Requires browser_capture start.",
             inputSchema={"type": "object", "properties": {
                 "method": {"type": "string"}, "params": {"type": "object"},
                 "target_id": {"type": "string"},
@@ -200,7 +200,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_events",
-            description="Read retained raw CDP events with cursor pagination. Filter by method prefix (e.g. Network.webSocket or Runtime.console) and target ID. Includes timestamps and reports dropped events. General browser information access; non-Network domains must first be enabled with browser_cdp.",
+            description="Read timestamped raw CDP events and dropped-event counts; paginate by cursor, filter method prefix/target. Enable non-Network domains with browser_cdp first.",
             inputSchema={"type": "object", "properties": {
                 "after": {"type": "integer", "minimum": 0, "default": 0},
                 "method": {"type": "string", "default": ""}, "target_id": {"type": "string"},
@@ -209,7 +209,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_wait",
-            description="Wait up to a bounded timeout for exactly one condition: a truthy JavaScript expression in target_id (e.g. document.querySelector('#results')?.innerText.includes('Ready')), OR a captured completed/failed request matching URL substring and optional status/target. Set after to the cursor before triggering the action to avoid old matches. Capture must already be started. Network failures are returned explicitly; timeouts raise an error.",
+            description="Bounded wait for ONE condition: truthy JS in target_id OR completed/failed request matching URL substring and optional status/target. Requires started capture. Set after to the pre-action cursor to exclude old matches. Returns network failures; timeout raises an error.",
             inputSchema={"type": "object", "properties": {
                 "target_id": {"type": "string"}, "expression": {"type": "string"},
                 "url": {"type": "string"}, "status": {"type": "integer"},
@@ -219,7 +219,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_replay",
-            description="Resend a captured request in its browser session. This performs the action again, including POST side effects; use only as authorized by the task. mode=xhr uses native Network.replayXHR without edits. mode=fetch allows URL/method/header/body edits, uses the original frame and current browser cookies, respects CORS, and stops at redirects. URL edits must retain the original origin to avoid forwarding credentials elsewhere. Browser-controlled headers are regenerated. Fetch replay is not byte-identical; binary/multipart bodies require an explicit replacement. Inspect new traffic using after_cursor.",
+            description="Replay a captured request, repeating side effects: task authorization required. xhr: native replay, no edits. fetch: editable URL/method/headers/body, original frame/current cookies, CORS enforced, stops at redirects. URL MUST keep original origin to protect credentials. Browser headers regenerate; fetch is not byte-identical. Binary/multipart requires replacement body. Inspect new traffic after after_cursor.",
             inputSchema={"type": "object", "properties": {
                 "request_id": {"type": "string"},
                 "mode": {"type": "string", "enum": ["fetch", "xhr"], "default": "fetch"},
@@ -474,7 +474,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_get_dom",
-            description="Get the DOM content (outer HTML or extracted text) from a Chrome browser tab. Requires Chrome running with --remote-debugging-port.",
+            description="Read Chrome tab outerHTML or text; requires --remote-debugging-port.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -498,7 +498,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_exec_js",
-            description="Execute JavaScript in a Chrome browser tab via CDP. Returns the result of the expression. Use for DOM manipulation, clicking elements, hiding panels, extracting data, etc.",
+            description="Evaluate JavaScript in a Chrome tab via CDP; returns its result. Supports DOM inspection/manipulation and interaction.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -517,7 +517,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="browser_console",
-            description="Get recent console output (logs, errors, warnings) from a Chrome browser tab via CDP. Enables Runtime and collects any buffered exceptions. Also installs a persistent collector for future calls.",
+            description="Chrome console logs/errors/warnings via CDP; enables Runtime, collects buffered exceptions and installs a persistent collector.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -531,7 +531,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="desktop_copy_file",
-            description="Copy a file between the host and the Kasm desktop container. Provide the source path and direction. The destination is chosen automatically and returned.",
+            description="Copy host/Kasm file by source path and direction; returns automatically chosen destination.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -550,25 +550,25 @@ async def list_tools() -> list[Tool]:
         if tool.name in OBSERVED_ACTIONS:
             tool.inputSchema["properties"]["observe"] = {
                 "type": "boolean", "default": False,
-                "description": "Return a post-action screenshot visible in chat, with pointer and focus context. Shows observed state, not proof of intended application effect.",
+                "description": "Return chat-visible post-action screenshot with pointer/focus. Observed state does not prove the intended effect.",
             }
     tools.append(Tool(
-        name="accessibility", description="Read native desktop AT-SPI control names, roles, states, screen-coordinate bounds and focused controls. Bounded snapshot reports truncation and application accessibility errors. Only exposes controls supported by the application.",
+        name="accessibility", description="Bounded native AT-SPI snapshot: supported control names/roles/states, screen bounds, focus, truncation and accessibility errors.",
         inputSchema={"type": "object", "properties": {
             "max_nodes": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 300},
             "max_depth": {"type": "integer", "minimum": 1, "maximum": 30, "default": 12},
         }},
     ))
     tools.extend([
-        Tool(name="input_sequence", description="Perform bounded timed desktop keyboard/mouse actions, including simultaneous held inputs and smooth absolute or relative pointer movement. Releases inputs on completion/cancellation. Optional screenshot is visible to both agent and user. Input posting does not prove the intended game effect.",
+        Tool(name="input_sequence", description="Bounded timed keyboard/mouse actions: simultaneous holds and smooth absolute/relative movement. Releases inputs on completion/cancel. Optional screenshot visible to agent/user. Posted input does not prove the intended effect.",
              inputSchema={"type": "object", "required": ["actions"], "properties": {
                  "actions": RECORDING_ACTION_SCHEMA, "observe": {"type": "boolean", "default": True}}}),
-        Tool(name="record_desktop", description="Record 1–60 seconds of desktop video with cursor (no audio), optionally running timed keyboard/mouse actions during capture. Chat displays a playable MP4 with a Model frames tab. Returns a saved MP4 path, recording ID, input timing and four timestamped sampled images. Agent inspects frames rather than consuming video directly. Use for application interactions, UI transitions, animations, and games. Capture overhead can affect application performance.",
+        Tool(name="record_desktop", description="Record 1-60s desktop/cursor video without audio, optionally with timed input. Returns MP4 path, recording ID, input timing and four timestamped frames. Chat shows video/Model frames; agent inspects frames, not video directly. Recording can affect performance.",
              inputSchema={"type": "object", "required": ["duration"], "properties": {
                  "duration": {"type": "number", "minimum": 1, "maximum": 60},
                  "fps": {"type": "integer", "minimum": 5, "maximum": 60, "default": 30},
                  "actions": RECORDING_ACTION_SCHEMA}}),
-        Tool(name="recording_frames", description="Inspect 1–12 timestamped frames from a recording made by record_desktop. Chat displays the video with a Model frames tab containing these samples; longest image edge capped at 1280 pixels. Use closely spaced timestamps to inspect motion and transitions. Timestamps must precede recording duration.",
+        Tool(name="recording_frames", description="Inspect 1-12 recording frames in the chat's video/Model frames view; longest edge <=1280px. Timestamps MUST precede duration; closely space them to inspect motion.",
              inputSchema={"type": "object", "required": ["recording_id", "timestamps"], "properties": {
                  "recording_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
                  "timestamps": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "number", "minimum": 0, "maximum": 60}}}}),
@@ -576,7 +576,7 @@ async def list_tools() -> list[Tool]:
     if IMAGE_DELIVERY == "native-read":
         for tool in tools:
             if tool.name in OBSERVED_ACTIONS | {"screenshot", "input_sequence", "record_desktop", "recording_frames"}:
-                tool.description += " Screenshots are returned as saved paths, NOT visual input. You MUST read each saved image using fs_read mode Image before interpreting it or acting on it; that read also shows the user the image."
+                tool.description += " Screenshots are paths, not visual input: MUST fs_read mode Image each before interpreting/acting; reading displays it to the user."
                 if "observe" in tool.inputSchema.get("properties", {}):
                     tool.inputSchema["properties"]["observe"]["description"] = "Capture a post-action screenshot and return its path. Read it using fs_read mode Image to see it and display it to the user."
     return tools

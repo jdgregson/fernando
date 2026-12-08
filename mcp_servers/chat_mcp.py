@@ -52,8 +52,21 @@ def _set_chat_name(name):
 async def list_tools() -> list[Tool]:
     return [
         Tool(
+            name='list_mcp_servers',
+            description='List registered MCP servers and capabilities for this chat, with selected/loaded/status/error and pending reload state. Use before claiming a tool is unavailable; loaded means confirmed connected.',
+            inputSchema={'type': 'object', 'properties': {}},
+        ),
+        Tool(
+            name='load_mcp_servers',
+            description='Load registered MCP servers into this chat; names from list_mcp_servers. Batch related servers. If queued, END THIS TURN: Fernando reloads the same conversation after turn completion and resumes your task automatically. Already-loaded servers are a no-op. Confirm connections afterward; do not loop on failures.',
+            inputSchema={'type': 'object', 'properties': {
+                'servers': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1,
+                            'description': 'Registered server names to enable for this chat'},
+            }, 'required': ['servers']},
+        ),
+        Tool(
             name='schedule_resume',
-            description='Schedule this chat to resume after a delay, then end your turn instead of waiting. The durable timer survives sleeping and restarts, wakes this same conversation, and waits if it is busy. Only promise a follow-up after this tool confirms a schedule. One pending resume per chat; cancel it before replacing it.',
+            description='Resume this chat after a delay; survives sleep/restarts and waits while busy. End your turn after confirmation; only then promise follow-up. One pending timer per chat: cancel before replacing.',
             inputSchema={
                 'type': 'object',
                 'properties': {
@@ -71,7 +84,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="set_chat_name",
-            description="Set the display name of the current chat session in the sidebar. Use on your first turn to name the conversation based on what the user asked. Use lowercase words separated by dashes (e.g. 'debug-lambda-function').",
+            description="Name this sidebar chat on the first turn from the user's task. Use lowercase hyphen-separated words, e.g. debug-lambda-function.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -93,7 +106,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="attach_file",
-            description="Attach a file to the current ACP chat conversation. The file is copied to a persistent cache so it remains downloadable even if the original is deleted. Only files from allowed paths (~/Documents, ~/Downloads, ~/Desktop, ~/uploads, /tmp, and fernando data dirs) can be attached.",
+            description="Attach a downloadable file to this chat; cached copy survives original deletion. Allowed: ~/Documents, ~/Downloads, ~/Desktop, ~/uploads, /tmp and Fernando data directories.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -105,7 +118,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="search_conversations",
-            description="Search past chat conversations using semantic/vector search (RAG). Returns matching snippets with session IDs. Use get_conversation to fetch full context for a specific session.",
+            description="Semantic search of past chats; returns snippets and session IDs. Read full context with get_conversation.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -117,7 +130,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="get_conversation",
-            description="Retrieve the full conversation history for a specific chat session, as readable user/assistant turns. Use after search_conversations to get full context.",
+            description="Read a chat's user/assistant turns by session ID, including full context after search_conversations.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -130,7 +143,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="live_canvas",
-            description="Render HTML/CSS/JS in the chat as a live interactive canvas. Use for visualizations, formatted code display, diagrams, or anything that benefits from rendered HTML. The content is displayed inline in the chat via a sandboxed iframe.",
+            description="Render interactive HTML/CSS/JS inline in a sandboxed chat iframe; suitable for diagrams, visualizations and formatted code.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -144,7 +157,21 @@ async def list_tools() -> list[Tool]:
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    if name.startswith('job_'):
+    if name in {'list_mcp_servers', 'load_mcp_servers'}:
+        session_id = find_my_session_id()
+        if not session_id:
+            raise ValueError('Cannot identify the current chat')
+        path = f'/api/chats/{session_id}/context' if name == 'list_mcp_servers' else f'/api/chats/{session_id}/mcp/load'
+        payload = None if name == 'list_mcp_servers' else json.dumps({'servers': arguments['servers']}).encode()
+        request = urllib.request.Request(
+            'http://localhost:5000' + path, data=payload,
+            headers={'X-API-Key': read_api_key(), 'Content-Type': 'application/json'},
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.load(response)
+        if name == 'list_mcp_servers':
+            result = {key: result[key] for key in ('mcp_servers', 'mcp_reload_pending', 'reloading')}
+    elif name.startswith('job_'):
         result = call_job_tool(name, arguments)
     elif name in {'schedule_resume', 'cancel_resume'}:
         session_id = find_my_session_id()

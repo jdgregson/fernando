@@ -19,7 +19,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="create_pdf",
-            description="Create a PDF document from markdown-like content. Supports headings (# ## ###), bold (**text**), italic (*text*), bullet lists (- item), numbered lists (1. item), code blocks (```), horizontal rules (---), tables (| col | col |), and images (![alt](/path/to/image.png)). Returns the file path. Use microsoft_mail_send with attachment_path to email it.",
+            description="Markdown to PDF: headings, bold/italic, lists, code blocks, rules, tables and local images. Returns path; use as microsoft_mail_send attachment_path only if email requested.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -32,7 +32,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="create_docx",
-            description="Create a Word (.docx) document from markdown-like content. Supports headings (# ## ###), bold (**text**), italic (*text*), bullet lists (- item), numbered lists (1. item), code blocks (```), tables (| col | col |), and images (![alt](/path/to/image.png)). Returns the file path. Use microsoft_mail_send with attachment_path to email it.",
+            description="Markdown to Word DOCX: headings, bold/italic, lists, code blocks, tables and local images. Returns path; use as microsoft_mail_send attachment_path only if email requested.",
             inputSchema={
                 "type": "object",
                 "properties": {

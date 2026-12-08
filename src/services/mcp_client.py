@@ -75,11 +75,17 @@ BUNDLED_SERVERS = {
         "args": [os.path.join(_MCP_DIR, "chat_mcp.py")],
         "default_enabled": True,
     },
-    "microsoft": {
-        "description": "Microsoft 365: mail, calendar, contacts, OneDrive, OneNote, To Do",
+    "microsoft-mail": {
+        "description": "Microsoft 365 email, attachments and shared mailboxes",
         "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "microsoft_mcp.py")],
+        "args": [os.path.join(_MCP_DIR, "microsoft_mcp.py"), "--profile", "mail"],
         "default_enabled": True,
+    },
+    "microsoft-extras": {
+        "description": "Microsoft 365 authentication, calendars, contacts, OneDrive, OneNote and To Do",
+        "command": "python3",
+        "args": [os.path.join(_MCP_DIR, "microsoft_mcp.py"), "--profile", "extras"],
+        "default_enabled": False,
     },
     "govee": {
         "description": "Govee smart home device control (lights, sensors)",

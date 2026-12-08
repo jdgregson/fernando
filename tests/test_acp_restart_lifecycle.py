@@ -9,6 +9,33 @@ from src.services import acp
 
 
 class RestartLifecycleTests(unittest.TestCase):
+    def test_orphan_recovery_ignores_invalid_filenames_and_preserves_real_chats(self):
+        manager = acp.ACPManager.__new__(acp.ACPManager)
+        manager.sessions = {'aaaaaaaa': Mock()}
+        archived = {'bbbbbbbb': {'name': 'Existing archive'}}
+        collection = Mock()
+        collection.get.return_value = {'metadatas': []}
+        with tempfile.TemporaryDirectory() as directory:
+            history = Path(directory)
+            invalid = ['mcp-test', 'abcdefg1', 'ABCDEF12', 'abcdef1', 'abcdef123']
+            for sid in ['aaaaaaaa', 'bbbbbbbb', 'cccccccc', 'dddddddd', *invalid]:
+                (history / f'{sid}.jsonl').write_text('{}\n')
+            (history / 'dddddddd.deleted').touch()
+            with (
+                patch.object(acp, 'HISTORY_DIR', directory),
+                patch.object(acp.chat_history, 'HISTORY_DIR', history),
+                patch.object(acp, '_load_archived_map', return_value=archived),
+                patch.object(acp, '_save_archived_map') as save,
+                patch.object(acp.rag, '_get_collection', return_value=collection),
+            ):
+                recovered = manager._recover_orphans()
+            self.assertEqual(set(recovered), {'bbbbbbbb', 'cccccccc'})
+            self.assertEqual(recovered['bbbbbbbb'], {'name': 'Existing archive'})
+            save.assert_called_once_with(recovered)
+            self.assertEqual(set(manager.sessions), {'aaaaaaaa'})
+            for sid in invalid:
+                self.assertEqual((history / f'{sid}.jsonl').read_text(), '{}\n')
+
     def test_replacement_process_is_registered_before_initialize(self):
         manager = acp.ACPManager.__new__(acp.ACPManager)
         manager._lock = threading.Lock()

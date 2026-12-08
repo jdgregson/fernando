@@ -37,6 +37,7 @@ def _auth_page(title, message):
 <body><div class="c"><h2>{t}</h2><p>{m}</p></div></body></html>"""
 
 from src.microsoft_scopes import SCOPES, REDIRECT_URI
+from src.services.microsoft_auth import save_tokens
 
 
 @bp.route("/")
@@ -618,20 +619,21 @@ def api_chat_context(session_id):
     if not session:
         return {'error': 'Chat not found'}, 404
     result = context_templates.summary(session.context_snapshot)
-    with session._lock, session.mcp_startup.lock:
-        selected = (session.context_snapshot or {}).get('servers', {})
-        names = set(context_templates.get_config()['servers']) | set(selected)
-        result['mcp_servers'] = [
-            {'name': name,
-             'loaded': session.is_loaded and session.mcp_startup.servers.get(name, {}).get('status') == 'connected',
-             'selected': session.mcp_overrides.get(name, name in selected),
-             'status': session.mcp_startup.servers.get(name, {}).get('status', 'not loaded') if session.is_loaded else 'sleeping',
-             'error': session.mcp_startup.servers.get(name, {}).get('error', '')}
-            for name in sorted(names)
-        ]
-        result['mcp_reload_pending'] = session.mcp_reload_pending
-        result['reloading'] = session._reloading
+    result.update(acp_manager.mcp_state(session_id))
     return result
+
+
+@bp.post('/api/chats/<session_id>/mcp/load')
+def api_chat_mcp_load(session_id):
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return {'error': 'Expected an object'}, 400
+    try:
+        return acp_manager.load_mcp_servers(session_id, data.get('servers'))
+    except ValueError as error:
+        return {'error': str(error)}, 400
 
 
 @bp.route("/api/settings", methods=["POST"])
@@ -1483,10 +1485,7 @@ def auth_callback():
             "access_token": result["access_token"],
             "refresh_token": result.get("refresh_token", ""),
         }
-        os.makedirs(_ms_config_dir, mode=0o700, exist_ok=True)
-        with open(_ms_token_file, "w") as f:
-            json.dump(tokens, f, indent=2)
-        os.chmod(_ms_token_file, 0o600)
+        save_tokens(tokens)
         return _auth_page("Authenticated successfully!", "You can close this tab.")
     else:
         error = result.get("error_description", result.get("error", "Unknown error"))

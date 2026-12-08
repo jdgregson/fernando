@@ -637,7 +637,7 @@
                 const name = document.createElement('span');
                 name.className = 'session-meta-label';
                 name.textContent = server.name + (server.status === 'failed' || server.status === 'unconfirmed' ? ` (${server.status})` : '');
-                name.title = server.error || server.status;
+                name.title = [server.description, server.error || server.status].filter(Boolean).join('\n');
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
                 checkbox.checked = server.loaded;

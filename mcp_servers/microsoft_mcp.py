@@ -31,11 +31,15 @@ from datetime import datetime, timezone
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 
-app = Server("microsoft")
+from src.microsoft_scopes import SCOPES
+from src.services.microsoft_auth import get_access_token, get_msal_app, load_config, load_tokens, save_config
 
-CONFIG_DIR = os.path.join(_project_root, "data", "microsoft")
-CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
-TOKEN_FILE = os.path.join(CONFIG_DIR, "tokens.json")
+MAIL_TOOLS = frozenset({
+    'microsoft_mail_list', 'microsoft_mail_read', 'microsoft_mail_search',
+    'microsoft_mail_send', 'microsoft_mail_reply', 'microsoft_mail_attachments_list',
+    'microsoft_mail_attachment_download', 'microsoft_shared_mailbox_list',
+    'microsoft_shared_mailbox_send',
+})
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 
@@ -43,103 +47,6 @@ GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 # Populated by microsoft_onenote_notebooks, used by sections/pages handlers
 _shared_notebook_urls = {}  # {notebook_id: "https://graph.microsoft.com/v1.0/sites/.../onenote/notebooks/{id}"}
 _shared_notebook_drive_info = {}  # {notebook_id: {"drive_id": ..., "item_id": ...}}
-
-SCOPES = [
-    "User.Read",
-    "Mail.Read",
-    "Mail.ReadBasic",
-    "Mail.ReadWrite",
-    "Mail.Send",
-    "Mail.Read.Shared",
-    "Mail.ReadBasic.Shared",
-    "Mail.ReadWrite.Shared",
-    "Mail.Send.Shared",
-    "Calendars.Read",
-    "Calendars.ReadBasic",
-    "Calendars.ReadWrite",
-    "Calendars.Read.Shared",
-    "Calendars.ReadWrite.Shared",
-    "Contacts.Read",
-    "Contacts.ReadWrite",
-    "Tasks.Read",
-    "Tasks.ReadWrite",
-    "Tasks.Read.Shared",
-    "Tasks.ReadWrite.Shared",
-    "Notes.ReadWrite",
-    "Notes.ReadWrite.All",
-    "Files.Read",
-    "Files.ReadWrite",
-    "Files.Read.All",
-    "Files.ReadWrite.All",
-    "Files.ReadWrite.AppFolder",
-]
-
-
-def load_config():
-    if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE) as f:
-            return json.load(f)
-    return {}
-
-
-def save_config(config):
-    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
-    with open(CONFIG_FILE, "w") as f:
-        json.dump(config, f, indent=2)
-    os.chmod(CONFIG_FILE, 0o600)
-
-
-def load_tokens():
-    if os.path.exists(TOKEN_FILE):
-        with open(TOKEN_FILE) as f:
-            return json.load(f)
-    return {}
-
-
-def save_tokens(tokens):
-    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
-    with open(TOKEN_FILE, "w") as f:
-        json.dump(tokens, f, indent=2)
-    os.chmod(TOKEN_FILE, 0o600)
-
-
-def get_msal_app():
-    config = load_config()
-    if not config.get("client_id") or not config.get("tenant_id"):
-        return None, "Not configured. Use microsoft_configure first."
-    return msal.ConfidentialClientApplication(
-        config["client_id"],
-        authority=f"https://login.microsoftonline.com/{config['tenant_id']}",
-        client_credential=config.get("client_secret"),
-    ), None
-
-
-def get_access_token():
-    """Get a valid access token using the stored refresh token."""
-    msal_app, err = get_msal_app()
-    if err:
-        return None, err
-
-    tokens = load_tokens()
-    if not tokens.get("refresh_token"):
-        return None, "Not authenticated. Use microsoft_login first."
-
-    result = msal_app.acquire_token_by_refresh_token(
-        tokens["refresh_token"], scopes=SCOPES
-    )
-
-    if "access_token" in result:
-        tokens["access_token"] = result["access_token"]
-        if "refresh_token" in result:
-            tokens["refresh_token"] = result["refresh_token"]
-        save_tokens(tokens)
-        return result["access_token"], None
-    else:
-        return (
-            None,
-            f"Token refresh failed: {result.get('error_description', result.get('error', 'unknown'))}",
-        )
-
 
 def graph_request(method, path, **kwargs):
     """Make an authenticated request to Microsoft Graph."""
@@ -232,12 +139,11 @@ def download_mail_attachment(arguments):
     return {"path": destination, "name": metadata.get("name"), "content_type": metadata.get("contentType"), "size": size}
 
 
-@app.list_tools()
 async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="microsoft_configure",
-            description="Configure Microsoft 365 app credentials. Required before login. Get these from Azure Portal > App registrations.",
+            description="Set Microsoft 365 credentials from Azure Portal > App registrations; required before login.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -259,7 +165,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_login",
-            description="Start the OAuth2 login flow. Returns a URL the user must open in their browser to sign in. After sign-in, Microsoft redirects to the callback URL where the token is captured.",
+            description="Start OAuth2 login; user opens returned URL. Callback captures tokens shared by microsoft-mail and microsoft-extras.",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
@@ -304,7 +210,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_mail_attachments_list",
-            description="List all attachments, including inline images, on a received email. Returns attachment IDs for microsoft_mail_attachment_download. Supports an optional shared mailbox.",
+            description="List received-email attachments, including inline images; returns IDs for microsoft_mail_attachment_download. Optional shared mailbox.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -316,7 +222,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_mail_attachment_download",
-            description="Download an email attachment to a private local temporary directory and return its file path. Supports files, inline images and attached Outlook items. Cloud reference attachments are unsupported. Files persist until explicitly deleted or temporary storage is cleaned.",
+            description="Download file/inline-image/Outlook-item attachment to private temp storage; returns path. No cloud references. Retained until explicit deletion or temp cleanup.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -329,7 +235,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_mail_send",
-            description="Send an email. Optionally attach a file by providing its local path.",
+            description="Send email with optional local-file attachment.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -409,7 +315,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_calendar_update",
-            description="Update an existing calendar event. Only provide fields you want to change.",
+            description="Update calendar event; supply changed fields only.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -458,7 +364,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_calendar_get",
-            description="Get full details of a specific calendar event by ID.",
+            description="Read full calendar-event details by ID.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -506,12 +412,12 @@ async def list_tools() -> list[Tool]:
         # --- Shared calendars ---
         Tool(
             name="microsoft_calendars_list",
-            description="List all calendars available to the user, including shared and delegated calendars.",
+            description="List available own/shared/delegated calendars.",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="microsoft_calendar_shared_events",
-            description="List upcoming events from a specific calendar (shared or own) by calendar ID.",
+            description="List upcoming own/shared calendar events by calendar ID.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -623,7 +529,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="microsoft_task_update",
-            description="Update a task (title, status, due date). To complete a task, set status to 'completed'.",
+            description="Update task title/status/due date; status='completed' completes it.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -772,7 +678,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="onedrive_file_read",
-            description="Read a text file from OneDrive (returns content for text files, download URL for others).",
+            description="Read OneDrive file: text content or download URL for non-text.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -783,7 +689,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="onedrive_file_upload",
-            description="Upload/create a file in OneDrive (max 4MB). Provide either 'content' for text or 'local_path' for binary files.",
+            description="Upload/create OneDrive file, <=4MB: content for text OR local_path for binary.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -808,7 +714,6 @@ async def list_tools() -> list[Tool]:
     ]
 
 
-@app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     result = {}
 
@@ -1645,9 +1550,33 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
 
+async def create_app(profile):
+    if profile not in ('mail', 'extras'):
+        raise ValueError('Microsoft profile must be mail or extras')
+    tools = [tool for tool in await list_tools() if (tool.name in MAIL_TOOLS) == (profile == 'mail')]
+    names = {tool.name for tool in tools}
+    app = Server('microsoft-' + profile)
+
+    @app.list_tools()
+    async def exposed_tools():
+        return tools
+
+    @app.call_tool()
+    async def exposed_call(name, arguments):
+        if name not in names:
+            raise ValueError(f'Tool unavailable in microsoft-{profile}: {name}')
+        return await call_tool(name, arguments)
+
+    return app
+
+
 async def main():
+    import argparse
     from mcp.server.stdio import stdio_server
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--profile', choices=('mail', 'extras'), required=True)
+    app = await create_app(parser.parse_args().profile)
     async with stdio_server() as (read_stream, write_stream):
         await app.run(read_stream, write_stream, app.create_initialization_options())
 

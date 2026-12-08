@@ -218,7 +218,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="run_command",
-            description="Run a shell command with a mandatory timeout. Returns stdout, stderr, and exit code. The process group is killed if the timeout is exceeded. Use this for all command execution — it guarantees the call will never hang indefinitely.",
+            description="Run a shell command with required timeout; returns stdout/stderr/exit code. Timeout kills the process group. Use for individual commands.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -258,7 +258,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="run_daemon",
-            description="Launch a long-lived background process (server, watcher, etc.) that persists after this tool returns. Returns immediately with the PID. Use this instead of the shell tool for any process that should keep running (e.g., dev servers, jupyter, file watchers). The process is fully detached and will not block the session.",
+            description="Start a persistent, fully detached server/watcher/process; returns PID immediately. Use instead of shell tools for long-lived processes.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -276,7 +276,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="run_steps",
-            description="Run a sequence of shell commands with live progress updates in the chat UI. Each step runs sequentially; if one fails (non-zero exit code), subsequent steps are skipped. A non-zero exit code is treated as failure — if a command is expected to return non-zero, wrap it to coerce the exit code (e.g. 'grep pattern file || true'). The chat shows a live-updating step list with status, duration, and a cancel button. Use this instead of multiple sequential shell calls when you want the user to see progress. SSH + background processes: When starting a persistent process on a remote host via SSH, you MUST redirect all three file descriptors (stdin, stdout, stderr) to /dev/null AND background with & INSIDE the remote shell's command string. The tool waits for all child FDs to close — SSH won't exit until the remote process's inherited FDs close. Correct: ssh host 'bash -c \"cmd > /dev/null 2>&1 < /dev/null & disown\"'. Wrong: nohup, setsid, or & outside the SSH quotes. Note: disown is a bash builtin — always use bash -c on the remote side since the remote user's shell may be sh.",
+            description="Run sequential commands with per-step timeouts and live status/duration/cancel UI. Nonzero exit skips remaining steps; explicitly normalize expected nonzero exits (e.g. grep pattern file || true). Use instead of separate sequential shell calls. Remote persistent processes MUST detach inside the SSH command and redirect stdin/stdout/stderr; inherited FDs otherwise block completion. Example: ssh host 'bash -c \"cmd > /dev/null 2>&1 < /dev/null & disown\"'. disown requires Bash; nohup/setsid or backgrounding outside SSH alone is insufficient.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -299,7 +299,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="mutate",
-            description="Restart Fernando's web process with mode=flask (default), preserving running agents, MCP servers, terminals, desktop, Jupyter and live chat connections. Changes to session-owning Socket.IO handlers, agent code or MCP servers require mode=all with force=true; full restart is otherwise always denied. Only full restart kills this agent: provide continuation and do not respond after full restart succeeds. Flask-only restart returns normally. Standalone CLI sessions must be restarted separately to reload their MCP servers.",
+            description="Restart Fernando: flask (default) preserves agents/MCP/terminals/desktop/Jupyter/chat connections and returns normally. Socket.IO session handlers, agent or MCP changes require all with force=true; otherwise full restart is denied. Full restart kills this agent: supply continuation and stop responding after success. Restart standalone CLIs separately for MCP changes.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -323,7 +323,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="reboot",
-            description="Reboot the host machine using 'sudo reboot'. Blocks with an explanation if more than one agent is working unless force=true. A blocked result does not reboot anything. A successful request terminates all sessions.",
+            description="Host sudo reboot terminates all sessions. More than one working agent blocks it unless force=true; blocked requests do not reboot.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -341,7 +341,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="health_check",
-            description="Get Fernando's current system health at a glance: load average, CPU count, memory usage, recent errors from Flask log, session load times, and process count summary.",
+            description="Fernando health: load/CPU, memory, recent Flask errors, session load times and process counts.",
             inputSchema={
                 "type": "object",
                 "properties": {},

@@ -183,12 +183,12 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="notebooks_list",
-            description="List all configured notebooks and their running status. Pass any value for key.",
+            description="List notebooks and running status; key accepts any value.",
             inputSchema={"type": "object", "properties": {"key": {"type": "string", "description": "Unused, pass any value"}}, "required": ["key"]},
         ),
         Tool(
             name="notebook_create",
-            description="Create a new notebook. Name must be lowercase alphanumeric with hyphens/underscores.",
+            description="Create notebook; name: lowercase alphanumeric, hyphens/underscores.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -199,7 +199,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notebook_delete",
-            description="Delete a notebook from the config (data directory is preserved).",
+            description="Unregister notebook; preserves data directory.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -210,7 +210,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notes_list",
-            description="List all pages in a SilverBullet notebook. Returns page names (without .md extension).",
+            description="List SilverBullet notebook page names without .md.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -221,7 +221,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notes_read",
-            description="Read a note page by name. Returns the full markdown content.",
+            description="Read named page's full Markdown.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -246,7 +246,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notes_search",
-            description="Search notes by keyword (grep). Returns matching lines with page names.",
+            description="Keyword/grep search; returns matching lines and page names.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -258,7 +258,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notes_replace",
-            description="Replace text in a note page. Reads the page, performs string replacement, and writes back. More efficient than rewriting the entire page.",
+            description="Read/replace/write exact text in a page without supplying the entire page.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -273,7 +273,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="notes_delete",
-            description="Delete a note page from a notebook. This permanently removes the page.",
+            description="Permanently delete a notebook page.",
             inputSchema={
                 "type": "object",
                 "properties": {

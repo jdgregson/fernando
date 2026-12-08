@@ -66,12 +66,20 @@ if os.path.exists(cfg_path):
     with open(cfg_path) as f:
         cfg = json.load(f)
 servers = cfg.setdefault("mcpServers", {})
-for name in ("fernando_mcp", "desktop_mcp", "microsoft_mcp"):
+for name in ("fernando_mcp", "desktop_mcp"):
     servers[name.replace("_mcp", "")] = {
         "command": venv_py,
         "args": [os.path.join(repo_dir, "mcp_servers", f"{name}.py")],
         "env": {},
         "disabled": False,
+    }
+servers.pop("microsoft", None)
+for profile in ("mail", "extras"):
+    servers["microsoft-" + profile] = {
+        "command": venv_py,
+        "args": [os.path.join(repo_dir, "mcp_servers", "microsoft_mcp.py"), "--profile", profile],
+        "env": {},
+        "disabled": profile == "extras",
     }
 with open(cfg_path, "w") as f:
     json.dump(cfg, f, indent=2)

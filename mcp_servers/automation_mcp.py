@@ -20,7 +20,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="create_automation_rule",
-            description="Create an inbound automation rule. Rules are matched against incoming emails by the poller (runs every 60s). When matched, the action is taken (dispatch=spawn subagent, summary=spawn with body stripped, drop=ignore). Agent-created rules are constrained by meta-policy: only 'dispatch' and 'summary' actions allowed, must be fire_once, max 72h TTL, max 10 active agent rules. Use this to set up notifications for specific senders/subjects.",
+            description="Match incoming email sender/subject/body every 60s. dispatch spawns a subagent; summary strips body first. Agent rules: dispatch/summary only (no drop), fire_once required, TTL <=72h, <=10 active; meta-policy applies.",
             inputSchema={
                 "type": "object",
                 "properties": {

@@ -205,7 +205,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="spawn_subagent",
-            description="Spawn a subagent now or on a schedule. Recurring cron_schedule defaults to resume: starts one child now and wakes that same conversation on each tick, skipping busy checks. Fresh agents per tick require explicit schedule_mode='spawn'. Use manage_subagent_schedule to inspect, update, or cancel either mode. Cancel when monitoring finishes; ending a turn never cancels recurring work. Use this tool rather than writing cron entries directly.",
+            description="Spawn now or scheduled; use instead of writing cron. Recurring default resume starts one child now, then wakes that conversation, skipping busy checks. Fresh children require schedule_mode='spawn'. Manage either mode with manage_subagent_schedule; cancel when monitoring ends. Ending a turn does NOT cancel recurrence.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -260,7 +260,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="manage_subagent_schedule",
-            description="Inspect, update, or cancel a recurring subagent schedule in either resume or fresh-agent spawn mode. Omit IDs to manage your own originating schedule; specify session_id for a child or task_id for a scheduled task. Cancel stops future runs without terminating current workers. Verify enabled=false before reporting monitoring complete. Unknown schedules return an error. Fresh-agent schedules support cron_schedule updates; timezone and wake_message apply only to resume mode.",
+            description="Manage recurring resume/spawn schedules. No ID: own originating schedule; session_id: child; task_id: scheduled task. Cancel stops future runs, not active workers; verify enabled=false before declaring monitoring complete. Unknown schedule errors. Spawn supports cron_schedule updates; timezone/wake_message require resume.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -292,7 +292,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="terminate_subagent",
-            description="Cancel the originating schedule before terminating a subagent. Accepts a session ID or task ID. A task ID terminates its current workers and stops future runs; a session ID terminates that worker and stops its originating schedule.",
+            description="Cancel originating schedule, then terminate. task_id targets its active workers; session ID targets that worker. Both stop future scheduled runs.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -306,7 +306,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="message_parent",
-            description="Send a message to the agent that spawned you. The message is queued for the parent to read. Does NOT end your turn - you can continue working. Fails if you weren't spawned by another agent.",
+            description="Queue a message for your parent; does not end your turn. Requires being a spawned child.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -320,7 +320,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="message_child",
-            description="Send a message to one of your subagents. Idle children receive it immediately; busy children queue it and can consume all pending parent messages with read_parent_messages. Fails if the target session is not your child.",
+            description="Message your child only: immediate when idle, queued when busy. Children consume queued messages with read_parent_messages.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -338,17 +338,17 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="read_child_messages",
-            description="Read all unread messages from your subagents. Returns a list of messages with sender session IDs, timestamps, and content. Messages are marked as read after retrieval.",
+            description="Read unread child messages with sender IDs/timestamps/content; marks them read.",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="read_parent_messages",
-            description="Read and consume all pending messages from your parent agent, in order. Call while working and when receiving a parent message to pick up additional queued instructions. Consumed messages are removed from the queue; user messages and other senders are untouched.",
+            description="Consume queued parent messages in order while working or after a parent message. Removes consumed messages only; leaves user/other senders untouched.",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="sleep_subagent",
-            description="Put one of your subagent sessions to sleep (unload from memory). The session is preserved and can be woken later. Fails if the target session is not your child.",
+            description="Unload your child from memory; preserves its session for waking. Rejects non-children.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -362,7 +362,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="wake_subagent",
-            description="Wake a sleeping subagent session (load it back into memory). Blocks until the session is ready. Fails if the target session is not your child.",
+            description="Reload your sleeping child; blocks until ready. Rejects non-children.",
             inputSchema={
                 "type": "object",
                 "properties": {
