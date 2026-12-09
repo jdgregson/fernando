@@ -36,6 +36,10 @@ function setup(initial) {
         } else if (action === 'clone') {
             result = {id: 'clone', repository_id: body.repository_id, destination: data.clone_root + '/' + body.folder, status: 'running'};
             data.clones = [result];
+        } else if (action === 'update') {
+            const item = data.repositories.find(item => item.id === body.repository_id);
+            Object.assign(item, {name: body.name, remote: body.remote});
+            result = {...item};
         } else if (action === 'delete') {
             data.repositories = data.repositories.filter(item => item.id !== body.repository_id);
             data.requests = data.requests.filter(item => item.repository_id !== body.repository_id);
@@ -47,7 +51,7 @@ function setup(initial) {
     win.eval(fs.readFileSync('src/static/js/repositories.js', 'utf8'));
     const click = text => {
         const scope = win.document.querySelector('#repositoryDialog.open') || win.document;
-        [...scope.querySelectorAll('button')].find(button => button.textContent === text).click();
+        [...scope.querySelectorAll('button')].find(button => button.textContent === text || button.getAttribute('aria-label') === text).click();
     };
     return {dom, win, requests, click, get data() { return data; }, set data(value) { data = value; }};
 }
@@ -94,19 +98,27 @@ test('pending unlock opens over the chat without opening Settings, including on 
     assert.equal(w.win.document.getElementById('repositoryDialog').classList.contains('open'), false);
 });
 
-test('repository cards reuse Auth layout and retain expanded key details across polling', async t => {
+test('repository rows share the context table and retain edit fields across polling', async t => {
     const w = setup({repositories: [repository()]});
     t.after(() => w.dom.window.close());
     await tick();
-    const card = w.win.document.querySelector('.auth-card.repository-card');
-    assert(card.querySelector('.auth-card-header .auth-card-name'));
-    assert(card.querySelector('.auth-card-header .sa-badge'));
-    assert.equal(card.querySelector('.auth-card-label').textContent, 'Remote');
-    const details = card.querySelector('details');
-    assert.equal(details.open, false);
-    details.open = true;
+    const row = w.win.document.querySelector('.context-list-row.repository-row');
+    assert(row.querySelector('.context-col-name .context-item-name'));
+    assert(row.querySelector('.context-col-actions .repository-lock'));
+    assert.equal(row.querySelector('.repository-lock').textContent, 'Unlock');
+    assert.equal(row.querySelector('.repository-access-status'), null);
+    assert(row.querySelector('.context-col-actions button[aria-label=Edit]'));
+    assert.equal([...row.querySelectorAll('button')].some(button => button.textContent === 'Clone'), false);
+    w.click('Edit');
+    await tick();
+    const name = w.win.document.querySelector('.repository-edit input');
+    name.value = 'Edited project';
     await w.win.loadRepositories();
-    assert.equal(card.querySelector('details').open, true);
+    assert.equal(name.value, 'Edited project');
+    w.click('Save');
+    await tick();
+    assert.equal(w.requests[0].action, 'update');
+    assert.match(w.win.document.querySelector('.context-item-name').textContent, /Edited project/);
 });
 
 test('clone is explicit and unlocks before starting; progress survives dialog closing', async t => {
@@ -114,6 +126,8 @@ test('clone is explicit and unlocks before starting; progress survives dialog cl
     t.after(() => w.dom.window.close());
     await tick();
     assert.equal(w.requests.length, 0);
+    w.click('Edit');
+    await tick();
     w.click('Clone');
     await tick();
     w.win.document.querySelector('#repositoryDialog input[type=password]').value = 'fixture-password';
@@ -127,7 +141,7 @@ test('clone is explicit and unlocks before starting; progress survives dialog cl
     w.data.clones[0].status = 'completed';
     await w.win.loadRepositories();
     assert.match(w.win.document.getElementById('repositoryList').textContent, /Local folder/);
-    assert.match(w.win.document.getElementById('repositoryList').textContent, /Cloned/);
+    assert.match(w.win.document.getElementById('repositoryList').textContent, /completed/);
 });
 
 test('Delete confirms local key removal and keeps the checkout', async t => {
@@ -142,5 +156,5 @@ test('Delete confirms local key removal and keeps the checkout', async t => {
     await tick();
     assert.equal(w.requests[0].action, 'delete');
     assert.equal(w.requests[0].body.repository_id, 'fixture');
-    assert.equal(w.win.document.querySelector('.repository-card'), null);
+    assert.equal(w.win.document.querySelector('.repository-row'), null);
 });

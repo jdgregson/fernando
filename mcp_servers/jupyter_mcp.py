@@ -9,6 +9,7 @@ from _mcp_common import read_api_key
 
 import asyncio
 import json
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -97,38 +98,73 @@ def _jupyter_read_notebook(path):
     return {"path": path, "cells": cells}
 
 
-_agent_km = None  # Dedicated agent kernel manager
-_agent_kc = None  # Dedicated agent kernel client
+_agent_kernels = {}
+_kernel_lock = threading.Lock()
 
 
-def _get_agent_kernel():
-    """Get or lazily start the dedicated agent kernel."""
-    global _agent_km, _agent_kc
-    # Check if existing kernel is still alive
-    if _agent_km is not None and _agent_kc is not None:
-        if _agent_km.is_alive():
-            return _agent_kc
-        # Kernel died, clean up
-        try:
-            _agent_kc.stop_channels()
-        except Exception:
-            pass
-        _agent_km = None
-        _agent_kc = None
-    # Start a new dedicated kernel
-    from jupyter_client import KernelManager
-    _agent_km = KernelManager(kernel_name='python3')
-    _agent_km.start_kernel()
-    _agent_kc = _agent_km.blocking_client()
-    _agent_kc.start_channels()
-    _agent_kc.wait_for_ready(timeout=30)
-    return _agent_kc
+class AgentKernel:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.manager = None
+        self.client = None
+
+    def get(self):
+        if self.manager is not None and self.manager.is_alive():
+            return self.client
+        self.close()
+        from jupyter_client import KernelManager
+        self.manager = KernelManager(kernel_name='python3')
+        self.manager.start_kernel()
+        self.client = self.manager.blocking_client()
+        self.client.start_channels()
+        self.client.wait_for_ready(timeout=30)
+        return self.client
+
+    def close(self):
+        if self.client is not None:
+            self.client.stop_channels()
+        if self.manager is not None:
+            self.manager.shutdown_kernel(now=True)
+        self.client = None
+        self.manager = None
+
+
+def _close_kernels(live):
+    with _kernel_lock:
+        expired = [_agent_kernels.pop(sid) for sid in list(_agent_kernels) if sid not in live]
+    for kernel in expired:
+        with kernel.lock:
+            kernel.close()
+
+
+def _reap_kernels():
+    with _kernel_lock:
+        if not _agent_kernels:
+            return
+    from src.services.service_boundary import runtime_url
+    request = urllib.request.Request(runtime_url() + '/api/tools/live-sessions', headers={'X-API-Key': read_api_key()})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        live = set(json.load(response)['sessions'])
+    _close_kernels(live)
+
+
+async def _kernel_maintenance():
+    while True:
+        await asyncio.sleep(30)
+        await asyncio.to_thread(_reap_kernels)
 
 
 def _jupyter_execute(code):
+    session_id = _mcp_common.find_my_session_id()
+    with _kernel_lock:
+        kernel = _agent_kernels.setdefault(session_id, AgentKernel())
+    with kernel.lock:
+        return _execute_kernel(kernel.get(), code)
+
+
+def _execute_kernel(kc, code):
     """Execute code on the agent's dedicated kernel. Does not touch notebook kernels."""
     try:
-        kc = _get_agent_kernel()
         msg_id = kc.execute(code)
         outputs = []
         while True:
@@ -293,7 +329,7 @@ async def list_tools() -> list[Tool]:
     ]
 
 
-@app.call_tool()
+@_mcp_common.concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "jupyter_list":
         result = _jupyter_list_notebooks()
@@ -318,7 +354,17 @@ async def main():
     from mcp.server.stdio import stdio_server
 
     async with stdio_server() as (read_stream, write_stream):
-        await app.run(read_stream, write_stream, app.create_initialization_options())
+        serving = asyncio.create_task(app.run(read_stream, write_stream, app.create_initialization_options()))
+        maintenance = asyncio.create_task(_kernel_maintenance())
+        try:
+            done, pending = await asyncio.wait([serving, maintenance], return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                await task
+        finally:
+            await asyncio.to_thread(_close_kernels, set())
 
 
 if __name__ == "__main__":

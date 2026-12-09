@@ -1,8 +1,9 @@
 import json
-import socket
+import urllib.request
 
 from mcp.types import Tool
-from _mcp_common import PROJECT_ROOT
+from _mcp_common import find_my_session_id, read_api_key
+from src.services.service_boundary import runtime_url
 
 
 def schema(properties, required=()):
@@ -22,12 +23,13 @@ TOOLS = [
 
 
 def call(name, arguments):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(20)
-        client.connect(PROJECT_ROOT + '/data/jobs.sock')
-        client.sendall(json.dumps({'action': name.removeprefix('job_'), 'data': arguments}).encode() + b'\n')
-        with client.makefile('rb') as stream:
-            response = json.loads(stream.readline(4 * 1024 * 1024))
+    request = urllib.request.Request(
+        runtime_url() + '/api/tools/job',
+        data=json.dumps({'session_id': find_my_session_id(require_acp=True), 'action': name.removeprefix('job_'), 'data': arguments}).encode(),
+        headers={'Content-Type': 'application/json', 'X-API-Key': read_api_key()},
+    )
+    with urllib.request.urlopen(request, timeout=20) as stream:
+        response = json.load(stream)
     if 'error' in response:
         raise ValueError(response['error'])
     return response['result']

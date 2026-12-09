@@ -495,6 +495,44 @@ def api_acp_agent_message():
     return json.dumps({"ok": True, "session_id": session_id, "delivered_immediately": was_idle, "queued": not was_idle}), 200, {"Content-Type": "application/json"}
 
 
+@bp.route('/api/tools/resolve-caller', methods=['POST'])
+def api_tools_resolve_caller():
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+    import psutil
+    from src.services.tool_callers import resolve
+    data = request.get_json()
+    if not isinstance(data, dict) or type(data.get('pid')) is not int or type(data.get('created')) not in (int, float):
+        return {'error': 'Expected process identity'}, 400
+    try:
+        return resolve(acp_manager, data['pid'], data['created'])
+    except (PermissionError, psutil.NoSuchProcess, psutil.AccessDenied) as error:
+        return {'error': str(error)}, 403
+
+
+@bp.route('/api/tools/job', methods=['POST'])
+def api_tools_job():
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+    from src.services.jobs import controller
+    data = request.get_json()
+    session = acp_manager.get_session(data.get('session_id'))
+    if not session or not session.proc or session.proc.poll() is not None:
+        return {'error': 'Caller is not a live ACP session'}, 403
+    try:
+        return {'result': controller.store.agent(session.id, data['action'], data['data'], list(session.history))}
+    except (ValueError, PermissionError, KeyError) as error:
+        return {'error': str(error)}, 403
+
+
+@bp.route('/api/tools/live-sessions')
+def api_tools_live_sessions():
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+    from src.services.tool_callers import live_sessions
+    return {'sessions': live_sessions(acp_manager)}
+
+
 @bp.route("/api/rename_chat", methods=["POST"])
 def api_rename_chat():
     if not _check_api_key():
@@ -623,19 +661,6 @@ def api_chat_context(session_id):
     return result
 
 
-@bp.post('/api/chats/<session_id>/mcp/load')
-def api_chat_mcp_load(session_id):
-    if not _check_api_key():
-        return {'error': 'Unauthorized'}, 401
-    data = request.get_json()
-    if not isinstance(data, dict):
-        return {'error': 'Expected an object'}, 400
-    try:
-        return acp_manager.load_mcp_servers(session_id, data.get('servers'))
-    except ValueError as error:
-        return {'error': str(error)}, 400
-
-
 @bp.route("/api/settings", methods=["POST"])
 def api_settings_set():
     """Update a Fernando setting."""
@@ -675,7 +700,13 @@ def api_mcp_call():
     arguments = data.get("arguments", {})
     if not server or not tool:
         return json.dumps({"error": "Missing server or tool"}), 400, {"Content-Type": "application/json"}
-    result = call_tool(server, tool, arguments)
+    session_id = data.get('session_id')
+    if session_id and not acp_manager.get_session(session_id):
+        return {'error': 'Unknown chat'}, 404
+    try:
+        result = call_tool(server, tool, arguments, session_id=session_id)
+    except (RuntimeError, OSError) as error:
+        return {'content': [{'type': 'text', 'text': str(error)}], 'isError': True}, 502
     return json.dumps(result), 200, {"Content-Type": "application/json"}
 
 
@@ -1602,7 +1633,10 @@ def api_cancel_commands():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
     import glob
     killed = 0
-    for pid_path in glob.glob("/tmp/fernando-cmd-*.pid"):
+    session_id = (request.get_json() or {}).get('session_id')
+    if not session_id or not acp_manager.get_session(session_id):
+        return {'error': 'Unknown chat'}, 404
+    for pid_path in glob.glob(f"/tmp/fernando-cmd-{session_id}-*.pid"):
         try:
             with open(pid_path) as f:
                 pid = int(f.read().strip())

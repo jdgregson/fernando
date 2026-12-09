@@ -89,6 +89,7 @@ if ! id -u "$FERNANDO_USER" >/dev/null 2>&1; then
     useradd -m -d "$FERNANDO_HOME" -s /bin/bash "$FERNANDO_USER"
 fi
 usermod -aG docker "$FERNANDO_USER"
+loginctl enable-linger "$FERNANDO_USER"
 
 echo "$FERNANDO_USER ALL=(ALL) NOPASSWD: /bin/systemctl restart fernando, /bin/systemctl stop fernando, /bin/systemctl start fernando, /sbin/reboot" | tee /etc/sudoers.d/99-$FERNANDO_USER-fernando
 

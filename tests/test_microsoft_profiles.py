@@ -82,7 +82,7 @@ class MicrosoftProfiles(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['refresh_token'], '4')
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
-    def test_profile_migration_preserves_provider_config_and_template_selection(self):
+    def test_profile_migration_preserves_provider_config(self):
         config = {'revision': 3, 'servers': {'microsoft': {
             'global': True,
             'kiro': {'command': 'python3', 'args': ['/repo/mcp_servers/microsoft_mcp.py'], 'env': {'TEST_PROFILE': 'yes'}},
@@ -92,7 +92,6 @@ class MicrosoftProfiles(unittest.TestCase):
         self.assertNotIn('microsoft', config['servers'])
         self.assertTrue(config['servers']['microsoft-mail']['global'])
         self.assertFalse(config['servers']['microsoft-extras']['global'])
-        self.assertEqual(config['templates']['group']['servers'], ['web', 'microsoft-mail', 'microsoft-extras'])
         for profile in ('mail', 'extras'):
             item = config['servers']['microsoft-' + profile]
             self.assertEqual(item['kiro']['args'][-2:], ['--profile', profile])
@@ -102,15 +101,3 @@ class MicrosoftProfiles(unittest.TestCase):
         saved = copy.deepcopy(config)
         self.assertFalse(context_templates.migrate_microsoft_profiles(config))
         self.assertEqual(config, saved)
-
-    def test_saved_overrides_migrate_without_overwriting_new_choices(self):
-        snapshot = {'servers': {}}
-        overrides = {'microsoft': True, 'microsoft-extras': False}
-        config = {'servers': {
-            name: {'kiro': {'command': 'python3', 'args': ['server.py', '--profile', profile]}}
-            for name, profile in [('microsoft-mail', 'mail'), ('microsoft-extras', 'extras')]
-        }}
-        with patch.object(context_templates, 'get_config', return_value=config):
-            context_templates.apply_server_overrides(snapshot, 'kiro', overrides)
-        self.assertEqual(overrides, {'microsoft-mail': True, 'microsoft-extras': False})
-        self.assertEqual(set(snapshot['servers']), {'microsoft-mail'})

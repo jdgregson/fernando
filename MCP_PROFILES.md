@@ -9,19 +9,19 @@ Microsoft tools share `mcp_servers/microsoft_mcp.py`, the authentication impleme
 
 Both invoke the same script with `--profile mail` or `--profile extras`. Profile selection filters tool discovery and rejects calls outside the selected profile before dispatch. It controls agent exposure, not operating-system isolation or Microsoft Graph permissions. There is no second account, login, token store or duplicated Microsoft implementation. The shared authentication code serializes token refresh and callback writes with a process lock and atomically publishes private state files.
 
-Existing global Microsoft enablement becomes global mail enablement; extras defaults off. Explicit template selections of the original server become both profiles. Explicit per-chat overrides migrate to both while preserving any newer individual choices. Context settings synchronize Kiro and OpenCode's global MCP configuration. Session-specific configuration is regenerated through the ordinary chat reload path. Standalone clients need restarting after configuration changes.
+Existing Microsoft registration migrates to mail and extras profiles. Mail preserves the former enablement; extras defaults off. Enabled profiles run in the shared tools service. Templates supply context only; profiles are enabled globally in Settings.
 
-Select extras through MCP settings, chat server selection, or the Chat MCP tools below.
+Enable extras in MCP settings to make its tools available through the shared service.
 
-## Agent discovery and loading
+## Agent discovery and shared execution
 
-`list_mcp_servers()` returns registered server names, capability descriptions, selection, confirmed connection status, errors and pending reload state for the calling chat. It reads the same state as Session Info and never exposes server credentials or launch configuration.
+All ACP providers load the four-tool Fernando bridge. `search_tools` returns matching names and descriptions; `describe_tools` returns exact schemas; `call_tool` invokes a namespaced tool; `service_status` reports backend connections and errors.
 
-`load_mcp_servers(servers=[...])` enables registered servers for the calling chat. Batch related servers in one call. The entire selection is validated before changes; unknown names cannot partially update a chat. It cannot register arbitrary commands or URLs. Already selected and connected servers are a no-op.
+Settings enablement controls backend availability in the host service. Changes are applied without reloading chats. Disabled backends are not exposed. The bridge cannot register or enable arbitrary servers.
 
-When the result says queued, the agent must end its turn. Fernando finishes the tool response and turn before reloading the same native conversation. A durable, coalesced continuation resumes the pending task afterward and instructs the agent to verify connections. Queued user messages retain their ordering. Startup failures remain visible and do not become successful load claims or automatic retry loops.
+Caller identity is resolved by the runtime from the connecting bridge process and passed as request context. No conversation-history or archive-format migration is required.
 
-Session Info uses the same selection and connection state. It refreshes on selection, loading, readiness and MCP status events, and whenever opened. A checked box means confirmed connected; selected-but-pending servers are indeterminate, and failure details remain visible. Capability descriptions appear in tooltips.
+Session Info displays shared backend status. Its checkboxes are read-only; manage availability in Settings. See `SHARED_TOOLS.md` for lifecycle, supported transports, and verification.
 
 ## Description policy
 
@@ -33,4 +33,4 @@ Shorter text alone does not prove unchanged tool-selection accuracy across model
 
 `venv/bin/python -m unittest tests.test_microsoft_profiles tests.test_microsoft_attachments tests.test_context_templates tests.test_initial_prompt_context tests.test_context_native`
 
-Profile tests cover complete/disjoint inventories, hidden-tool rejection, shared authentication, concurrent refresh-token rotation, provider/template migration, and per-chat override preservation. Native context tests require their opt-in environment.
+Profile tests cover complete/disjoint inventories, hidden-tool rejection, shared authentication, concurrent refresh-token rotation, and provider migration. Context tests cover removal of obsolete template selections. Native context tests require their opt-in environment.

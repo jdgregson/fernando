@@ -1,6 +1,7 @@
 from src import create_app, socketio
 from src.config import config
 from src.services.pty_service import pty_service
+from contextlib import nullcontext
 import os
 import signal
 import logging
@@ -74,11 +75,15 @@ if __name__ == "__main__":
             time.sleep(5)
     threading.Thread(target=_reap_logger, daemon=True).start()
 
-    socketio.run(
-        app,
-        host=cfg.HOST,
-        port=cfg.PORT,
-        debug=cfg.DEBUG,
-        use_reloader=False,
-        allow_unsafe_werkzeug=True,
-    )
+    from src.services.local_tools import local_tools
+    # The split runtime uses fernando-tools.service; only standalone launches own it.
+    tools = nullcontext() if os.environ.get('FERNANDO_ROLE') == 'runtime' else local_tools()
+    with tools:
+        socketio.run(
+            app,
+            host=cfg.HOST,
+            port=cfg.PORT,
+            debug=cfg.DEBUG,
+            use_reloader=False,
+            allow_unsafe_werkzeug=True,
+        )

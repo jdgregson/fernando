@@ -8,6 +8,7 @@ import shutil
 import signal
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -57,6 +58,40 @@ def agent_keys(repository_id):
     if result.returncode not in {0, 1, 2}:
         raise RepositoryError('Unable to inspect SSH agent', 502)
     return result
+
+
+def user_service_environment():
+    runtime = '/run/user/' + str(os.getuid())
+    return {**os.environ, 'XDG_RUNTIME_DIR': runtime, 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=' + runtime + '/bus'}
+
+
+def start_agent(repository_id):
+    socket_path = directory() / repository_id / 'agent.sock'
+    socket_path.unlink(missing_ok=True)
+    if sys.platform != 'linux':
+        agent = subprocess.run(['ssh-agent', '-a', str(socket_path), '-s'],
+                               capture_output=True, text=True, check=True, timeout=5)
+        return int(re.search(r'SSH_AGENT_PID=(\d+);', agent.stdout)[1])
+    environment = user_service_environment()
+    unit = 'fernando-repository-' + repository_id + '.service'
+    executable = shutil.which('ssh-agent')
+    if not executable:
+        raise RepositoryError('OpenSSH is required: ssh-agent')
+    launched = subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + unit,
+                               '--property=Type=exec', '--property=StandardOutput=null',
+                               executable, '-D', '-a', str(socket_path)],
+                              env=environment, capture_output=True, text=True, timeout=10)
+    if launched.returncode:
+        raise RepositoryError('Cannot start repository SSH agent: ' + launched.stderr.strip(), 503)
+    deadline = time.monotonic() + 5
+    while agent_keys(repository_id).returncode == 2:
+        if time.monotonic() >= deadline:
+            subprocess.run(['systemctl', '--user', 'stop', unit], env=environment, check=True, timeout=10)
+            raise RepositoryError('SSH agent did not become ready', 503)
+        time.sleep(0.02)
+    result = subprocess.run(['systemctl', '--user', 'show', unit, '--property=MainPID', '--value'],
+                            env=environment, capture_output=True, text=True, check=True, timeout=5)
+    return int(result.stdout.strip())
 
 
 def interact(command, arguments, prompts, passphrase, env):
@@ -159,6 +194,24 @@ class Store:
         repository = self.repository(data['repository_id'])
         repository_id = repository['id']
         home = directory() / repository_id
+        if action == 'update':
+            name = data.get('name', repository['name'])
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
+                raise RepositoryError('Repository name must be 1 to 120 characters')
+            remote = 'git@github.com:' + remote_name(data.get('remote', repository['remote'])) + '.git'
+            if self.db.execute('SELECT 1 FROM repositories WHERE remote=? COLLATE NOCASE AND id<>?', (remote, repository_id)).fetchone():
+                raise RepositoryError('Repository is already registered')
+            if remote != repository['remote']:
+                self.refresh_clones()
+                if self.db.execute("SELECT 1 FROM clones WHERE repository_id=? AND status='running'", (repository_id,)).fetchone():
+                    raise RepositoryError('Wait for cloning to finish before changing the remote', 409)
+                if agent_keys(repository_id).returncode != 2:
+                    subprocess.run(['ssh-add', '-D'], env=agent_environment(repository_id), capture_output=True, check=True, timeout=5)
+                self.db.execute('UPDATE repositories SET expires_at=NULL WHERE id=?', (repository_id,))
+                self.db.execute("UPDATE requests SET status='dismissed' WHERE repository_id=? AND status='pending'", (repository_id,))
+            self.db.execute('UPDATE repositories SET name=?,remote=? WHERE id=?', (name.strip(), remote, repository_id))
+            self.audit('repository_updated', repository_id, detail=json.dumps({'name': name.strip(), 'remote': remote}))
+            return self.public(self.repository(repository_id))
         if action == 'delete':
             self.refresh_clones()
             if self.db.execute("SELECT 1 FROM clones WHERE repository_id=? AND status='running'", (repository_id,)).fetchone():
@@ -246,10 +299,7 @@ class Store:
                     raise RepositoryError('Unlock request is no longer pending')
                 chat = pending['chat_id']
             if agent_keys(repository_id).returncode == 2:
-                (home / 'agent.sock').unlink(missing_ok=True)
-                agent = subprocess.run(['ssh-agent', '-a', str(home / 'agent.sock'), '-s'],
-                                       capture_output=True, text=True, check=True, timeout=5)
-                pid = int(re.search(r'SSH_AGENT_PID=(\d+);', agent.stdout)[1])
+                pid = start_agent(repository_id)
                 self.db.execute('UPDATE repositories SET agent_pid=? WHERE id=?', (pid, repository_id))
             interact('ssh-add', ['-t', str(duration), str(home / 'id_ed25519')],
                      [r'Enter passphrase for .*: '], password, agent_environment(repository_id))

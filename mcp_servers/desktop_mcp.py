@@ -582,7 +582,7 @@ async def list_tools() -> list[Tool]:
     return tools
 
 
-@app.call_tool()
+@_mcp_common.concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent | ImageContent]:
     require_ready()
     result = await dispatch_tool(name, arguments)

@@ -276,6 +276,7 @@ class ACPSession:
         self.on_event = on_event
         self.backend = get_provider(backend).id
         self.context_snapshot = None  # Last applied context, refreshed before every process launch
+        self._mcp_server_names = ()
         self.pinned_messages = []
         self.proc = None
         self._on_process_change = None
@@ -313,8 +314,6 @@ class ACPSession:
         self._reloading = False  # True while reload is in progress (prevents race)
         self._start_on_open = False
         self.mcp_startup = MCPStartup(self.publish_update, lock=self._lock)
-        self.mcp_overrides = {}
-        self.mcp_reload_pending = False
 
     def publish_update(self, event):
         with self._lock:
@@ -380,10 +379,9 @@ class ACPSession:
         # they must not pin a chat to a deleted template or its previous group.
         group_id = groups.get_session_groups().get('chat:' + self.id)
         snapshot = context_templates.resolve(group_id, self.backend)
-        context_templates.apply_server_overrides(snapshot, self.backend, self.mcp_overrides)
         context_env, context_args = context_templates.prepare(self.id, snapshot, self.backend)
         self.context_snapshot = snapshot
-        self.mcp_reload_pending = False
+        self._mcp_server_names = tuple(snapshot['mcp_server_names'])
         generation = self.mcp_startup.begin(snapshot['servers'])
         timer = threading.Timer(120, self.mcp_startup.unconfirmed, args=(
             generation, 'MCP startup has not been confirmed after 120 seconds. Its tools may be unavailable.',
@@ -610,8 +608,6 @@ class ACPSession:
 
     def _drain_agent_messages(self):
         with self._lock:
-            if self.mcp_reload_pending and acp_manager.reload_mcp_context(self.id):
-                return None
             if (self._is_prompting or self._turn_finishing or self._reloading
                     or self._retry_pending or not self.ready or not self._alive
                     or not self.acp_session_id or not self._agent_message_queue):
@@ -775,9 +771,18 @@ class ACPSession:
         if strict and (not self.proc or not self.proc.stdin):
             raise RuntimeError('Agent transport is unavailable')
         if self.proc and self.proc.stdin:
+            names = None
+            if msg.get('method') == 'session/prompt':
+                from src.services.context_templates import registered_server_names
+                names = tuple(registered_server_names())
+                if names != self._mcp_server_names:
+                    update = {'type': 'text', 'text': '[MCP server list updated]\nmcp_servers: ' + ', '.join(names)}
+                    msg = {**msg, 'params': {**msg['params'], 'prompt': [update, *msg['params']['prompt']]}}
             try:
                 self.proc.stdin.write((json.dumps(msg) + "\n").encode())
                 self.proc.stdin.flush()
+                if names is not None:
+                    self._mcp_server_names = names
             except Exception as e:
                 if strict:
                     raise
@@ -1331,8 +1336,6 @@ class ACPManager:
             session.last_interaction = info.get('last_interaction', 0) if isinstance(info, dict) else 0
             session.display_name = name
             session.context_snapshot = info.get('context_snapshot') if isinstance(info, dict) else None
-            session.mcp_overrides = info.get('mcp_overrides', {}) if isinstance(info, dict) else {}
-            session.mcp_reload_pending = info.get('mcp_reload_pending', False) if isinstance(info, dict) else False
             session.pinned_messages = list(info.get('pinned_messages', [])) if isinstance(info, dict) else []
             session.model = info.get('model', session.model) if isinstance(info, dict) else session.model
             self._wire_session_callbacks(session)
@@ -1621,96 +1624,25 @@ class ACPManager:
 
     def mcp_state(self, session_id):
         from src.services import context_templates
+        from src.services.tools_rpc import request
         session = self.get_session(session_id)
         if not session:
             raise ValueError('Chat not found')
         config = context_templates.get_config()
+        shared = request('service_status')['backends']
         with session._lock, session.mcp_startup.lock:
-            selected = (session.context_snapshot or {}).get('servers', {})
-            names = set(config['servers']) | set(selected)
+            names = set(config['servers']) - {'fernando-tools'}
             return {
                 'mcp_servers': [
                     {'name': name,
                      'description': config['servers'].get(name, {}).get('description', name),
-                     'loaded': session.is_loaded and session.mcp_startup.servers.get(name, {}).get('status') == 'connected',
-                     'selected': session.mcp_overrides.get(name, name in selected),
-                     'status': session.mcp_startup.servers.get(name, {}).get('status', 'not loaded') if session.is_loaded else 'sleeping',
-                     'error': session.mcp_startup.servers.get(name, {}).get('error', '')}
+                     'loaded': shared.get(name, {}).get('status') == 'connected',
+                     'selected': config['servers'][name].get('global', False),
+                     'status': shared.get(name, {}).get('status', 'disabled'),
+                     'error': shared.get(name, {}).get('error', '')}
                     for name in sorted(names)
                 ],
-                'mcp_reload_pending': session.mcp_reload_pending,
-                'reloading': session._reloading,
             }
-
-    def set_mcp_server(self, session_id, name, enabled):
-        if not isinstance(name, str):
-            raise ValueError('Invalid MCP server selection')
-        return self.set_mcp_servers(session_id, {name: enabled})
-
-    def load_mcp_servers(self, session_id, names):
-        if (not isinstance(names, list) or not names
-                or any(not isinstance(name, str) for name in names)):
-            raise ValueError('servers must be a nonempty list of registered server names')
-        return self.set_mcp_servers(session_id, dict.fromkeys(names, True), resume=True)
-
-    def set_mcp_servers(self, session_id, selections, *, resume=False):
-        from src.services import context_templates
-        session = self.get_session(session_id)
-        if not session:
-            raise ValueError('Chat not found')
-        config = context_templates.get_config()
-        if any(not isinstance(name, str) or name not in config['servers'] or type(enabled) is not bool
-               for name, enabled in selections.items()):
-            raise ValueError('Invalid MCP server selection')
-        for name in selections:
-            context_templates.server_config(config['servers'][name], session.backend)
-        with session._lock:
-            if session._reloading or not session.acp_session_id or (session.is_loaded and not session.ready):
-                raise ValueError('Wait until the chat finishes starting or reloading')
-            if resume and not session._is_prompting:
-                raise ValueError('Agent-requested MCP loading requires an active chat turn')
-            if resume:
-                state = {item['name']: item for item in self.mcp_state(session_id)['mcp_servers']}
-                if all(state[name]['loaded'] and state[name]['selected'] for name in selections):
-                    return {'ok': True, 'queued': False, 'already_loaded': True, **self.mcp_state(session_id)}
-            session.mcp_overrides.update(selections)
-            session.last_interaction = time.time()
-            session.mcp_reload_pending = True
-            self._save()
-            if resume and not any(event.get('mcp_load_resume') for event in session._agent_message_queue):
-                event = {
-                    'type': 'agent_message_queued', 'id': uuid.uuid4().hex,
-                    'session_id': session.id, 'from': session.id, 'ts': time.time(),
-                    'mcp_load_resume': True,
-                    'text': 'MCP selection reload completed. Call list_mcp_servers to verify actual connections, then continue the task that required additional tools. Failed or unconfirmed servers are not loaded; report errors rather than repeatedly reloading.',
-                }
-                session._agent_message_queue.append(event)
-                session.publish_update(event)
-            session.publish_update({'type': 'mcp_selection', 'overrides': dict(session.mcp_overrides), 'reload_pending': True})
-            started = self.reload_mcp_context(session_id)
-        result = {'ok': True, 'queued': not started}
-        if resume:
-            result.update(self.mcp_state(session_id))
-            result['next_action'] = 'End this turn now. Fernando reloads the same conversation after the turn finishes and automatically resumes your task.'
-        return result
-
-    def reload_mcp_context(self, session_id):
-        session = self.get_session(session_id)
-        if not session:
-            return False
-        with session._lock:
-            if (not session.mcp_reload_pending or session._is_prompting or session._turn_finishing
-                    or session._retry_pending or session._reloading or not session.acp_session_id):
-                return False
-            session._reloading = True
-            session.ready = False
-        threading.Thread(target=self._reload_mcp_context, args=(session,), daemon=True).start()
-        return True
-
-    def _reload_mcp_context(self, session):
-        session.publish_update({'type': 'session_loading'})
-        session.unload()
-        self._load_existing(session.id, session, session.acp_session_id)
 
     def apply_context(self, session_id):
         from src.services import context_templates, groups
@@ -1853,8 +1785,6 @@ class ACPManager:
                 "session_kind": session_kind,
                 **(owner or {}),
                 "context_snapshot": session.context_snapshot,
-                "mcp_overrides": session.mcp_overrides,
-                "mcp_reload_pending": session.mcp_reload_pending,
                 **({'pinned_messages': session.pinned_messages} if session.pinned_messages else {}),
                 "archived_at": time.time()
             }
@@ -1913,8 +1843,6 @@ class ACPManager:
         session = ACPSession(session_id, on_event=on_event, backend=backend)
         session.display_name = info.get("name", "Chat-" + session_id)
         session.context_snapshot = info.get('context_snapshot')
-        session.mcp_overrides = info.get('mcp_overrides', {})
-        session.mcp_reload_pending = info.get('mcp_reload_pending', False)
         session.pinned_messages = list(info.get('pinned_messages', []))
         session.model = info.get('model', session.model)
         self._wire_session_callbacks(session)
@@ -2074,7 +2002,6 @@ class ACPManager:
         session = ACPSession(new_id, on_event=on_event, backend=source.backend)
         session.model = source.model
         session.context_snapshot = copy.deepcopy(source.context_snapshot)
-        session.mcp_overrides = copy.deepcopy(source.mcp_overrides)
         session.effort = source.effort
         session.display_name = source.display_name + (f" (fork@{turn_index})" if turn_index else ' (fork)')
         session.acp_session_id = new_acp_id
@@ -2147,8 +2074,6 @@ class ACPManager:
                     "loaded": s.is_loaded,
                     "last_interaction": s.last_interaction,
                     "context_snapshot": s.context_snapshot,
-                    "mcp_overrides": s.mcp_overrides,
-                    "mcp_reload_pending": s.mcp_reload_pending,
                     **({'pinned_messages': s.pinned_messages} if s.pinned_messages else {}),
                 }
                 for sid, s in self.sessions.items()

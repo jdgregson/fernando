@@ -1,5 +1,21 @@
 # Repository verification
 
+## Consistent settings tables
+
+MCP, Steering, Templates and Repositories use the shared context-table classes, column alignment, edit/remove controls and bottom-left Add actions. Steering now has a pencil editor with Save/Cancel. Repository name/remote editing is supported, with Clone and deploy-key actions inside that editor. Original edit/remove styling was restored after the initial preview; Lock/Unlock is inline with those controls, with no redundant Locked/Unlocked label or time beneath it.
+
+Ten Python tests and six UI tests passed, including repository edit/key preservation and remote-change locking, Steering save/cancel/global preservation, clone access through the editor and pending unlock prompts. Actual Chrome fixture layouts were inspected across the four tabs, plus repository editing and a 390px viewport. The corrected Lock and Edit buttons measured 46x33 CSS pixels at the same vertical position; the original remove button remained 44x33. The mobile document width remained 390px with no horizontal overflow. The fixture uses production UI sources and mock data, not production registrations.
+
+Evidence is under `/home/fernando/projects/fernando-repositories-verification/tables/` and `table-native.log`. Activation completed after the full application restart: all four live table containers and served JS/CSS match source. The existing unlocked cockpit-machines agent retained the exact PID, process creation time and expiration recorded in `table-live-agent.json`; native `ssh-add -l` still returned its registered fingerprint. No production keys, repository metadata or checkouts were changed by the tests.
+
+## Agent restart continuity
+
+Linux agents now run as ordinary `ssh-agent -D` processes in transient systemd user units, outside Fernando's web/runtime service groups. The owner enabled lingering for the Fernando account; `setup.sh` enables it for new Linux installations. macOS retains its existing native daemonized-agent path.
+
+An isolated encrypted test key was loaded with a ten-minute lifetime and used to sign and verify a message. After an actual full Fernando mutation and then an actual web-only mutation, the same agent process retained the original expiration timestamp and successfully signed and verified again. Application Lock then removed the identity, confirmed by native `ssh-add`; deleting the fixture stopped its agent and removed its temporary key files. No production keys were used or unlocked for these tests.
+
+Native regression tests also passed with explicit user-slice ownership checks, OpenSSH-enforced expiry, agent reuse and deletion. Durable proof: `/home/fernando/projects/fernando-repositories-verification/agent-restart-proof.json`, `verify-agent-restart.py`, and `agent-user-units.log`. The runtime change is active. No commit or push was performed for this follow-up.
+
 ## Release checks
 
 Repositories is placed immediately after Templates in Settings. Final security review used Semgrep's `p/python`, `p/javascript` and `p/security-audit` rules against the repository backend, routes, tools, UI and shared system MCP module. No findings occurred in the new repository files. Four existing `urllib` audit findings in the system MCP module were reviewed: each request uses a fixed localhost HTTP endpoint, with encoded query parameters where applicable; caller input does not control the scheme or host. No rules were suppressed. Reports are in `/home/fernando/projects/fernando-repositories-verification/security-final.json` and `security-final.log`.

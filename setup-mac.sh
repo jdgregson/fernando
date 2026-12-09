@@ -54,37 +54,8 @@ else
     echo "  Symlinked $instructions_dst -> $REPO_DIR/instructions.md"
 fi
 
-echo "Registering MCP servers with Kiro CLI..."
-MCP_CONFIG="$HOME/.kiro/settings/mcp.json"
-mkdir -p "$(dirname "$MCP_CONFIG")"
-VENV_PY="$REPO_DIR/venv/bin/python"
-python3 - "$MCP_CONFIG" "$VENV_PY" "$REPO_DIR" <<'PY'
-import json, os, sys
-cfg_path, venv_py, repo_dir = sys.argv[1], sys.argv[2], sys.argv[3]
-cfg = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path) as f:
-        cfg = json.load(f)
-servers = cfg.setdefault("mcpServers", {})
-for name in ("fernando_mcp", "desktop_mcp"):
-    servers[name.replace("_mcp", "")] = {
-        "command": venv_py,
-        "args": [os.path.join(repo_dir, "mcp_servers", f"{name}.py")],
-        "env": {},
-        "disabled": False,
-    }
-servers.pop("microsoft", None)
-for profile in ("mail", "extras"):
-    servers["microsoft-" + profile] = {
-        "command": venv_py,
-        "args": [os.path.join(repo_dir, "mcp_servers", "microsoft_mcp.py"), "--profile", profile],
-        "env": {},
-        "disabled": profile == "extras",
-    }
-with open(cfg_path, "w") as f:
-    json.dump(cfg, f, indent=2)
-print(f"  Wrote {cfg_path}")
-PY
+echo "Registering the shared MCP bridge..."
+"$REPO_DIR/venv/bin/python" -c 'from src.services.context_templates import sync_harness_settings; sync_harness_settings()'
 
 echo ""
 echo "Done. Next steps:"

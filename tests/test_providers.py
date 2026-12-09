@@ -77,11 +77,12 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(session.model, 'fixture/other')
         server = context_templates.server_config({'kiro': {'command': '/usr/bin/python3', 'args': ['tool.py'], 'env': {'SCOPE': 'chosen'}}}, 'fixture')
         self.assertEqual(server, {'command': ['/usr/bin/python3', 'tool.py'], 'env': {'SCOPE': 'chosen'}})
-        snapshot = {'servers': {'tool': server}, 'documents': [{'name': 'rules', 'path': '/rules.md', 'content': 'selected only'}]}
+        snapshot = {'servers': {'tool': server}, 'mcp_server_names': ['tool'], 'documents': [{'name': 'rules', 'path': '/rules.md', 'content': 'selected only'}]}
         env, args = context_templates.prepare(session.id, snapshot, 'fixture')
         self.assertEqual(self.provider.launch(session, env, args).command, ['fixture-agent', 'acp'])
         config = json.loads((Path(env['FIXTURE_CONTEXT']) / 'fixture.json').read_text())
         self.assertIn('selected only', Path(config['instructions']).read_text())
+        self.assertTrue(Path(config['instructions']).read_text().startswith('# MCP servers\nmcp_servers: tool\n\n'))
         self.assertEqual(config['tools'], snapshot['servers'])
         context_templates.clear_inherited_context(env)
         self.assertEqual(env, {})
@@ -116,7 +117,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_shared_acp_launch_handshake_create_and_resume_for_third_provider(self):
         session = acp.ACPSession('fixture1', backend='fixture')
-        snapshot = {'servers': {}, 'documents': [], 'initial_prompt': ''}
+        snapshot = {'servers': {}, 'mcp_server_names': [], 'documents': [], 'initial_prompt': ''}
         with (
             patch.object(context_templates, 'resolve', return_value=snapshot),
             patch('src.services.groups.get_session_groups', return_value={}),

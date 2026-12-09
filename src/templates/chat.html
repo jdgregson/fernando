@@ -22,6 +22,7 @@
     <script src="/static/js/chat-pins.js"></script>
     <script src="/static/js/chat-search-navigation.js"></script>
     <script src="/static/js/mcp-alert.js"></script>
+    <script src="/static/js/tool_presentation.js"></script>
     <link rel="stylesheet" href="/static/css/mcp-alert.css">
 </head>
 <body>
@@ -625,11 +626,11 @@
             section.replaceChildren();
             const title = document.createElement('div');
             title.className = 'session-meta-section-title';
-            title.textContent = 'MCP servers';
+            title.textContent = 'Shared MCP servers';
             section.appendChild(title);
             const status = document.createElement('div');
             status.className = 'session-meta-label';
-            status.textContent = data.mcp_reload_pending ? 'Reload queued after the current turn.' : data.reloading ? 'Reloading chat…' : '';
+            status.textContent = 'Available through the shared tools service. Manage servers in Settings.';
             section.appendChild(status);
             for (const server of data.mcp_servers) {
                 const row = document.createElement('label');
@@ -641,26 +642,9 @@
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
                 checkbox.checked = server.loaded;
-                checkbox.indeterminate = (data.mcp_reload_pending || data.reloading) && server.selected !== server.loaded;
-                checkbox.disabled = data.reloading;
+                checkbox.indeterminate = server.status === 'starting';
+                checkbox.disabled = true;
                 checkbox.setAttribute('aria-label', server.name);
-                checkbox.onchange = () => {
-                    const enabled = data.mcp_reload_pending ? !server.selected : checkbox.checked;
-                    checkbox.checked = server.loaded;
-                    checkbox.indeterminate = true;
-                    section.querySelectorAll('input').forEach(input => input.disabled = true);
-                    socket.timeout(15000).emit('acp_set_mcp_server', {
-                        csrf_token: csrfToken, session_id: sessionId, server: server.name,
-                        enabled
-                    }, (error, result) => {
-                        if (error || result?.error) {
-                            status.textContent = result?.error || 'MCP selection request timed out. Reopen to check its status.';
-                            checkbox.checked = server.loaded;
-                            section.querySelectorAll('input').forEach(input => input.disabled = false);
-                            return;
-                        }
-                    });
-                };
                 row.append(name, checkbox);
                 section.appendChild(row);
             }
@@ -966,6 +950,7 @@
         fetch('/api/cancel_commands', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+            body: JSON.stringify({session_id: sessionId}),
         });
         socket.emit('acp_cancel', { csrf_token: csrfToken, session_id: sessionId });
     }
@@ -1779,6 +1764,7 @@
     };
     function toolDisplayName(title) {
         if (!title) return title;
+        if (['call_tool', 'search_tools', 'describe_tools', 'service_status', 'run_command', 'run_steps'].includes(title)) return title;
         const qualified = title.match(/^(system|chat|automation|notes|docs|jupyter|web|microsoft|desktop|govee|subagents|fernando)_(.+)$/);
         if (qualified) return '@' + qualified[1] + '/' + qualified[2];
         const server = TOOL_SERVERS[title] || (title.startsWith('microsoft_') ? 'microsoft' : null);
@@ -1819,6 +1805,11 @@
     }
 
     function addToolCall(toolCallId, title, status, rawInput, startedAt) {
+        const bridgeTitle = title;
+        const bridgeInput = rawInput;
+        const presentation = ToolPresentation.present(title, rawInput);
+        title = presentation.title;
+        rawInput = presentation.input;
         ensureAssistantMsg();
         // Flush any pending text before sealing
         if (_chunkRenderPending) _renderCurrentChunk();
@@ -1966,6 +1957,8 @@
         currentAssistantMsg.appendChild(div);
 
         toolCalls[toolCallId] = { div, nameSpan, statusSpan, body, panelInPretty, panelInRaw, panelOutPretty, panelOutRaw, tcState, title: title || '', rawInput, status: status || 'pending' };
+        toolCalls[toolCallId].bridgeTitle = bridgeTitle;
+        toolCalls[toolCallId].bridgeInput = bridgeInput;
         renderToolImages(toolCalls[toolCallId]);
         startToolProgress(toolCalls[toolCallId], startedAt);
 
@@ -2150,6 +2143,10 @@
     function updateToolCall(toolCallId, status, content, rawOutput, rawInput, reportedTitle, updatedAt) {
         const tc = toolCalls[toolCallId];
         if (!tc) return;
+        if (rawInput && Object.keys(rawInput).length) tc.bridgeInput = rawInput;
+        const presentation = ToolPresentation.present(tc.bridgeTitle, tc.bridgeInput);
+        tc.title = presentation.title;
+        if (rawInput) rawInput = presentation.input;
         if (status) {
             tc.status = status;
             tc.statusSpan.className = 'tool-status ' + status;
@@ -4481,7 +4478,7 @@
         const _doCall = () => fetch('/api/mcp/call', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
-            body: JSON.stringify({ server: _selectedTool.server, tool: _selectedTool.name, arguments: args })
+            body: JSON.stringify({ server: _selectedTool.server, tool: _selectedTool.name, arguments: args, session_id: sessionId })
         });
         try {
             let res;

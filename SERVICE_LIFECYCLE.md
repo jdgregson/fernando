@@ -7,6 +7,7 @@
 | `fernando.service` | nginx, desktop infrastructure, credentials, startup preparation | Full restart; propagates to both child services |
 | `fernando-runtime.service` | ACP agents and their MCP processes, live Socket.IO connections, terminal processes, Jupyter, pending approvals, schedules, session-bound HTTP requests | Survives web restarts |
 | `fernando-web.service` | Templates, static assets, stateless HTTP handlers | Independently restartable |
+| `fernando-tools.service` | Shared MCP backend processes and tool discovery | Independently restartable; bridges reconnect on their next call |
 
 The runtime keeps the existing `FLASK_PORT` (default 5000). The web process uses `WEB_PORT` (default 5001), bound to loopback. nginx and MCP clients retain their existing addresses. The runtime forwards stateless HTTP requests to the web process, while Engine.IO/Socket.IO connections remain attached to the runtime. No in-memory ACP state is transferred or reconstructed during a web restart.
 
@@ -31,7 +32,7 @@ stopped.
 
 Flask-only mode refuses to run before the split services have been installed. It never substitutes a full restart.
 
-Changes to `src/routes/websocket.py`, ACP internals, session-bound HTTP handlers, runtime startup, or MCP servers require the full mode. Stateless HTTP routes, templates, static assets, and web-only dependencies can use Flask-only mode. Shared modules used by the runtime require full mode to update the runtime's loaded copy.
+Changes to `src/routes/websocket.py`, ACP internals, session-bound HTTP handlers, runtime startup, or the per-agent MCP bridge require the full mode. Shared backend MCP changes use a tools-service restart. Stateless HTTP routes, templates, static assets, and web-only dependencies can use Flask-only mode. Shared modules used by the runtime require full mode to update the runtime's loaded copy.
 
 During a web restart, existing chat/terminal streams and session-bound tool requests continue. New page/stateless HTTP requests may briefly receive 503; in-flight web-owned requests, including uploads, are not guaranteed to survive. This mode is not a rolling web deployment.
 
@@ -74,15 +75,15 @@ Changing this behavior requires `mutate(mode="all", force=true)`. A successful w
 
 ## MCP startup failures
 
-Each chat launch tracks the MCP servers selected by its resolved global and template configuration. Kiro startup notifications and OpenCode's authenticated process-local MCP status drive a persistent red failure alert above the chat. Successful servers produce no visible status list. Explicit failures show the server name and backend error; absent startup confirmation is reported as unconfirmed after 120 seconds, or 10 seconds after Kiro finishes loading the chat.
+Each chat launch tracks its mandatory Fernando tools bridge. Kiro startup notifications and OpenCode's authenticated process-local MCP status drive a persistent red failure alert above the chat. Successful startup produces no visible alert. An explicit failure shows the bridge name and error; absent startup confirmation is reported as unconfirmed after 120 seconds, or 10 seconds after Kiro finishes loading the chat. Shared backend health is separate and appears in Session Info and `service_status`.
 
 The current failure snapshot accompanies every chat subscription, including incremental history reconnects. The close button dismisses the displayed failure for the current page; a changed failure or a freshly opened page shows it again. Startup status is independent of conversation-history replay suppression. A new launch checks the new resolved configuration, late results from older startup timers are ignored, and confirmed recovery clears the alert. Reload completion alone does not claim that MCP tools were restored.
 
-## Per-chat MCP selection
+## Shared MCP availability
 
-The chat Session Info modal lists available MCP servers with checked boxes only for confirmed live connections. Changes persist as per-chat overrides of global and group-template selections. Idle chats restart and resume the same native conversation immediately. Working chats retain a durable pending reload, applied at the turn boundary before queued messages are delivered. A mixed checkbox indicates a pending selection; failed and unconfirmed servers remain unchecked. Overrides also survive sleep/wake and are copied when a conversation is forked.
+Every ACP provider loads the four-tool bridge. Settings enablement controls which backends run in `fernando-tools.service`. Configuration changes are applied by the shared service without a chat reload. Session Info shows shared backend status with read-only checkboxes. Templates contain steering documents and initial prompts only; obsolete template server selections are removed during settings migration. Old per-chat selection fields are ignored and no longer written.
 
-The Chat MCP tools `list_mcp_servers` and `load_mcp_servers` use this same state. Listing includes capability descriptions. Loading validates all requested registered names before changing selections and is allowed only during an active agent turn. The tool returns a queued acknowledgement instructing the agent to end its turn. Reload happens afterward; one durable queued continuation resumes the task in the same native conversation. Repeated batch additions coalesce that continuation, and already selected/connected servers need no reload. Connection failures remain failures in both the tool listing and Session Info.
+Use `search_tools`, `describe_tools`, `call_tool`, and `service_status` for discovery and execution. Backend changes require `sudo -n /bin/systemctl restart fernando-tools`; bridge code changes require agent reloads. Runtime identity or session changes require a full restart. The tools service follows the parent infrastructure service lifecycle and survives web-only restarts. See `SHARED_TOOLS.md`.
 
 ## Automatic chat archival
 

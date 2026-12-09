@@ -19,13 +19,17 @@ Remove the public deploy-key entry from GitHub separately using the link in the 
 
 `ssh-keygen` creates the key pair. `ssh-agent` provides a dedicated agent for that repository. `ssh-add -t <seconds>` loads the key and makes OpenSSH remove it at expiration. Lock uses `ssh-add -D`. Empty agents are reused when unlocking again; expiration removes the key, not necessarily the agent process.
 
+On Linux, each ordinary SSH agent runs in a transient systemd user unit named `fernando-repository-<id>.service`, outside Fernando's web and runtime service groups. Web and full Fernando restarts retain the same agent socket, loaded key and original expiry. Enable the user manager once with `sudo loginctl enable-linger fernando`; the Linux installer does this for new installations. These units do not autostart unlocked keys after a host reboot; keys previously killed by mutation require one new user unlock. macOS continues using its ordinary daemonized SSH agents.
+
 The passphrase goes from the UI to the OpenSSH prompt through a non-echoing pseudo-terminal using Pexpect. It is not placed in process arguments, environment variables, metadata, logs or a temporary passphrase file. The private key file uses OpenSSH's passphrase encryption when a passphrase is selected.
 
 ## Shared access
 
 Unlocks are repository-wide across Fernando chats. Settings displays Locked or the remaining unlock time and provides Lock/Unlock controls. The requesting chat is recorded in the audit history rather than displayed on the repository card.
 
-Repository cards use the existing Auth settings layout: a name/status header, aligned details, action row and expandable deploy-key details. Pending unlock requests open a separate modal over the live chat without opening Settings, including requests already pending when the page loads. The form is not replaced during status polling. Dismiss resolves the request without unlocking; requests approved in another view close automatically.
+Repositories shares the compact table layout used by MCP servers, Steering and Templates. The original pencil/remove controls are retained. Lock/Unlock sits in the same action row, with remaining time beside the actions on wide screens rather than underneath the button. Clone and deploy-key controls are inside the pencil editor, not on the table row. Editing a display name preserves the grant; changing the remote locks the key and requires registering its public key with the destination repository. Existing checkout remotes and key files are not rewritten.
+
+Pending unlock requests open a separate modal over the live chat without opening Settings, including requests already pending when the page loads. The form is not replaced during status polling. Dismiss resolves the request without unlocking; requests approved in another view close automatically.
 
 The chat header's Session Info modal links to Repositories through the existing source-validated pane bridge. A standalone chat links to the main page's Settings tab.
 

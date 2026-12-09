@@ -8,7 +8,7 @@ from src.services import repositories
 
 bp = Blueprint('repositories', __name__)
 PUBLIC_ACTIONS = {'create', 'request_unlock'}
-BROWSER_ACTIONS = {'generate', 'unlock', 'lock', 'dismiss', 'verify', 'clone', 'delete'}
+BROWSER_ACTIONS = {'generate', 'unlock', 'lock', 'dismiss', 'verify', 'clone', 'delete', 'update'}
 
 
 @bp.before_request

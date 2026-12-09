@@ -64,6 +64,15 @@ class BoundaryTests(unittest.TestCase):
             run.assert_not_called()
             spawn.assert_not_called()
 
+    def test_tools_restart_schedules_only_the_shared_service(self):
+        restart = load_script('restart_service')
+        with tempfile.TemporaryFile() as log, patch.object(restart.os, 'open', return_value=os.dup(log.fileno())), patch.object(restart.subprocess, 'run') as run, patch.object(restart.subprocess, 'Popen') as spawn:
+            run.return_value.stdout = 'loaded\n'
+            result = restart.restart('tools', False)
+            self.assertEqual(result, {'status': 'restart_initiated', 'mode': 'tools'})
+            self.assertEqual(spawn.call_args.args[0], ['bash', '-c', 'sleep 2; exec sudo -n /bin/systemctl restart fernando-tools'])
+            self.assertTrue(spawn.call_args.kwargs['start_new_session'])
+
     def test_web_restart_targets_only_web_unit(self):
         restart = load_script('restart_service')
         with patch.object(restart.subprocess, 'run') as run, patch.object(restart, 'wait_web_ready') as ready, patch.object(restart, 'notify_web_mutation') as notify:

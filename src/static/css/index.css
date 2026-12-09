@@ -814,6 +814,24 @@ button.notebook-delete-btn {
 .context-col-actions { width: 60px; flex-shrink: 0; text-align: right; display: flex; gap: 4px; justify-content: flex-end; }
 .context-item-name { color: #d4d4d4; font-size: 13px; font-weight: 500; }
 .context-item-desc { color: #6a7a8a; font-size: 12px; margin-top: 2px; }
+#settingsModal .settings-table .context-list-header,
+#settingsModal .settings-table .context-list-row { display: flex; align-items: center; gap: 12px; padding: 12px; }
+#settingsModal .settings-table .context-list-header { min-height: 48px; box-sizing: border-box; }
+#settingsModal .settings-table .context-list-row { min-height: 64px; box-sizing: border-box; }
+#settingsModal .settings-table .context-list-header > span { font: inherit; color: inherit; }
+#settingsModal .settings-table .context-col-name { flex: 1 1 0; min-width: 0; }
+#settingsModal .settings-table .context-col-enable,
+#settingsModal .settings-table .context-col-meta { flex: 0 0 124px; width: 124px; min-width: 0; text-align: center; }
+#settingsModal .settings-table .context-col-actions { align-self: center; flex: 0 0 96px; width: 96px; }
+#settingsModal .settings-table .context-item-name { font-size: 13px; font-weight: 500; }
+#settingsModal .settings-table .context-item-desc { font-size: 12px; overflow-wrap: anywhere; }
+#settingsModal .settings-table .settings-add-row { margin-top: 16px; }
+@media (max-width: 600px) {
+    #settingsModal .settings-table .context-list-header,
+    #settingsModal .settings-table .context-list-row { gap: 8px; padding: 10px 4px; }
+    #settingsModal .settings-table .context-col-enable,
+    #settingsModal .settings-table .context-col-meta { flex-basis: 96px; width: 96px; }
+}
 .steering-inline-input { background: transparent; border: 1px solid transparent; color: #d4d4d4; font-size: 13px; padding: 4px 6px; border-radius: 4px; width: 100%; font-family: inherit; }
 .steering-inline-input:hover { border-color: #2a3a4a; }
 .steering-inline-input:focus { border-color: #3465a3; outline: none; background: #091d35; }

@@ -1,4 +1,3 @@
-/* Context: MCP servers, steering documents, and templates for group-scoped configuration. */
 let contextConfig = null;
 
 function contextAction(event, data) {
@@ -39,7 +38,7 @@ let editingMcpId = null;
 function renderMcpServerList() {
     const container = document.getElementById('mcpServerList');
     const servers = contextConfig?.servers || {};
-    const serverIds = Object.keys(servers);
+    const serverIds = Object.keys(servers).filter(id => id !== 'fernando-tools');
     
     let html = '';
     
@@ -78,7 +77,7 @@ function renderMcpServerList() {
         } else {
             html = `<div class="context-list-header">
                 <span class="context-col-name">Server</span>
-                <span class="context-col-enable">Enable (globally)</span>
+                <span class="context-col-enable">Enabled</span>
                 <span class="context-col-actions"></span>
             </div>`;
             html += serverIds.map(id => {
@@ -185,10 +184,25 @@ async function toggleMcpServerGlobal(serverId, global) {
 
 // ===== Steering Documents List =====
 
+let editingSteeringId = null;
+
 function renderSteeringList() {
     const container = document.getElementById('steeringList');
     const documents = contextConfig?.documents || {};
     const documentIds = Object.keys(documents);
+
+    if (editingSteeringId !== null) {
+        const entry = editingSteeringId === 'new' ? {name: '', path: ''} : documents[editingSteeringId];
+        container.innerHTML = `<div class="template-form">
+            <div class="settings-row"><label class="settings-label" for="steeringNameInput">Document Name</label>
+            <input id="steeringNameInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(entry.name || '')}"></div>
+            <div class="settings-row"><label class="settings-label" for="steeringPathInput">File Path</label>
+            <input id="steeringPathInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(entry.path || '')}"></div>
+            <div class="template-form-actions"><button class="template-btn" onclick="cancelSteeringEdit()">Cancel</button>
+            <button class="auth-add-btn" onclick="saveSteeringEdit()">Save</button></div></div>`;
+        document.getElementById('steeringNameInput').focus();
+        return;
+    }
     
     let html = '';
     
@@ -206,11 +220,14 @@ function renderSteeringList() {
             const safeId = escapeHtml(id);
             return `<div class="context-list-row steering-row" data-id="${safeId}">
                 <div class="context-col-name">
-                    <input type="text" class="steering-inline-input" value="${escapeHtml(d.name || '')}" placeholder="Name" onchange="updateSteering('${jsId}', 'name', this.value)">
-                    <input type="text" class="steering-inline-input path" value="${escapeHtml(d.path || '')}" placeholder="File path" onchange="updateSteering('${jsId}', 'path', this.value)">
+                    <div class="context-item-name">${escapeHtml(d.name || id)}</div>
+                    <div class="context-item-desc">${escapeHtml(d.path || '')}</div>
                 </div>
                 <span class="context-col-enable"><input type="checkbox" id="doc_${safeId}" ${d.global ? 'checked' : ''} onchange="toggleSteeringGlobal('${jsId}', this.checked)"></span>
-                <span class="context-col-actions"><button class="icon-btn" onclick="removeSteering('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></span>
+                <span class="context-col-actions">
+                    <button class="icon-btn" onclick="startEditSteering('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
+                    <button class="icon-btn" onclick="removeSteering('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                </span>
             </div>`;
         }).join('');
     }
@@ -220,11 +237,36 @@ function renderSteeringList() {
 }
 
 async function addNewSteering() {
-    const id = crypto.randomUUID().slice(0, 12);
-    contextConfig.documents[id] = {name: '', path: '', global: false};
+    editingSteeringId = 'new';
     renderSteeringList();
-    const input = document.querySelector(`.steering-row[data-id="${id}"] input[type="text"]`);
-    if (input) input.focus();
+}
+
+function startEditSteering(id) {
+    editingSteeringId = id;
+    renderSteeringList();
+}
+
+function cancelSteeringEdit() {
+    editingSteeringId = null;
+    renderSteeringList();
+}
+
+async function saveSteeringEdit() {
+    const name = document.getElementById('steeringNameInput').value.trim();
+    const path = document.getElementById('steeringPathInput').value.trim();
+    if (!name || !path) {
+        showToast('Name and file path are required');
+        return;
+    }
+    const id = editingSteeringId === 'new' ? crypto.randomUUID().slice(0, 12) : editingSteeringId;
+    const documents = {...contextConfig.documents, [id]: {...contextConfig.documents[id], name, path, global: contextConfig.documents[id]?.global || false}};
+    try {
+        contextConfig = await contextAction('context_save', {config: {...contextConfig, documents}});
+        editingSteeringId = null;
+        renderSteeringList();
+    } catch (error) {
+        showToast('Failed to save: ' + error.message);
+    }
 }
 
 async function toggleSteeringGlobal(docId, global) {
@@ -266,31 +308,19 @@ function renderTemplatesList() {
     const container = document.getElementById('templatesList');
     const templates = contextConfig?.templates || {};
     const templateIds = Object.keys(templates);
-    const servers = contextConfig?.servers || {};
     const documents = contextConfig?.documents || {};
     
     let html = '';
     
     if (editingTemplateId !== null) {
         const isNew = editingTemplateId === 'new';
-        const template = isNew ? {name: '', servers: [], documents: [], initial_prompt: ''} : templates[editingTemplateId];
+        const template = isNew ? {name: '', documents: [], initial_prompt: ''} : templates[editingTemplateId];
         
         html = `
             <div class="template-form">
                 <div class="settings-row">
                     <label class="settings-label">Template Name</label>
                     <input type="text" id="templateNameInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(template.name)}" placeholder="e.g., Fernando Development">
-                </div>
-                <div class="settings-row">
-                    <label class="settings-label">MCP Servers</label>
-                    <div class="template-checklist" id="templateServersChecklist">
-                        ${Object.keys(servers).map(id => `
-                            <label class="template-check-item">
-                                <input type="checkbox" value="${id}" ${template.servers?.includes(id) ? 'checked' : ''}>
-                                <span>${escapeHtml(id)}</span>
-                            </label>
-                        `).join('') || '<div style="color:#666">No servers registered</div>'}
-                    </div>
                 </div>
                 <div class="settings-row">
                     <label class="settings-label">Steering Documents</label>
@@ -325,12 +355,11 @@ function renderTemplatesList() {
             </div>`;
             html += templateIds.map(id => {
                 const t = templates[id];
-                const serverCount = (t.servers || []).length;
                 const docCount = (t.documents || []).length;
                 const jsId = id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<div class="context-list-row">
                     <span class="context-col-name"><div class="context-item-name">${escapeHtml(t.name)}</div></span>
-                    <span class="context-col-meta">${serverCount} server${serverCount !== 1 ? 's' : ''}, ${docCount} doc${docCount !== 1 ? 's' : ''}${t.initial_prompt?.trim() ? ', initial prompt' : ''}</span>
+                    <span class="context-col-meta">${docCount} doc${docCount !== 1 ? 's' : ''}${t.initial_prompt?.trim() ? ', initial prompt' : ''}</span>
                     <span class="context-col-actions">
                         <button class="icon-btn" onclick="startEditTemplate('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
                         <button class="icon-btn" onclick="deleteTemplate('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
@@ -370,12 +399,11 @@ async function saveTemplate() {
         return;
     }
     
-    const servers = Array.from(document.querySelectorAll('#templateServersChecklist input:checked')).map(cb => cb.value);
     const documents = Array.from(document.querySelectorAll('#templateDocsChecklist input:checked')).map(cb => cb.value);
     const initial_prompt = document.getElementById('templateInitialPromptInput').value;
     
     const id = editingTemplateId === 'new' ? crypto.randomUUID().slice(0, 12) : editingTemplateId;
-    contextConfig.templates[id] = {name, servers, documents, initial_prompt};
+    contextConfig.templates[id] = {name, documents, initial_prompt};
     
     try {
         contextConfig = await contextAction('context_save', {config: contextConfig});

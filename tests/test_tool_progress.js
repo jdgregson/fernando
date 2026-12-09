@@ -16,6 +16,7 @@ function extract(name) {
 const { document } = new JSDOM('<div id="message"></div>').window;
 let now = 100000;
 const context = vm.createContext({
+    ToolPresentation: require('../src/static/js/tool_presentation.js'),
     document, Date: { now: () => now }, toolCalls: {},
     currentAssistantMsg: document.getElementById('message'),
     _chunkRenderPending: false, ensureAssistantMsg() {}, scrollToBottom() {},
@@ -59,3 +60,15 @@ for (const timeout of [0, -1, 'invalid', Infinity]) {
     assert.equal(context.toolCalls.invalid.div.querySelector('.tc-bar'), null);
 }
 console.log('Chat script syntax and OpenCode/Kiro tool progress lifecycle passed');
+
+for (const title of ['fernando-tools_call_tool', 'Running: @fernando-tools/call_tool', 'mcp__fernando-tools__call_tool']) {
+    context.addToolCall(title, title, 'pending', {}, 120);
+    context.updateToolCall(title, 'in_progress', [], null, {name: 'system.run_command', arguments: {command: 'sleep 1', timeout: 10}}, null, 120);
+    const card = context.toolCalls[title];
+    assert.equal(card.title, 'run_command');
+    assert.equal(card.rawInput.command, 'sleep 1');
+    assert.equal(card._bar.style.getPropertyValue('--tc-timeout'), '10s');
+    context.updateToolCall(title, 'completed', [], null, null, null, 121);
+    assert.equal(card.title, 'run_command');
+    assert.equal(card._bar, null);
+}

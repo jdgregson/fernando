@@ -39,15 +39,22 @@ def notify_web_mutation(phase):
 
 
 def restart(mode, force):
-    if mode == 'all':
-        if not force:
+    if mode in {'all', 'tools'}:
+        if mode == 'all' and not force:
             raise SystemExit('Full restart denied: mode=all requires force=true, even when agents are idle.')
         root = Path(__file__).resolve().parents[1]
-        subprocess.run([sys.executable, str(root / 'scripts/restart_guard.py'), '--force'], check=True, capture_output=True, text=True, timeout=15)
-        descriptor = os.open('/tmp/fernando-mutate.log', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        if mode == 'all':
+            subprocess.run([sys.executable, str(root / 'scripts/restart_guard.py'), '--force'], check=True, capture_output=True, text=True, timeout=15)
+        else:
+            result = subprocess.run(['systemctl', 'show', 'fernando-tools.service', '--property=LoadState', '--value'], check=True, capture_output=True, text=True, timeout=5)
+            if result.stdout.strip() != 'loaded':
+                raise SystemExit('Shared tools service is not installed. No services were restarted.')
+        target = 'fernando' if mode == 'all' else 'fernando-tools'
+        logfile = '/tmp/fernando-mutate.log' if mode == 'all' else '/tmp/fernando-tools-restart.log'
+        descriptor = os.open(logfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         with os.fdopen(descriptor, 'w') as log:
             subprocess.Popen(
-                ['bash', '-c', 'sleep 2; exec sudo -n /bin/systemctl restart fernando'],
+                ['bash', '-c', f'sleep 2; exec sudo -n /bin/systemctl restart {target}'],
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=log,
@@ -74,7 +81,7 @@ def restart(mode, force):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--mode', choices=['flask', 'all'], default='flask')
+    parser.add_argument('--mode', choices=['flask', 'tools', 'all'], default='flask')
     parser.add_argument('--force', action='store_true')
     parser.add_argument('--check-ready', action='store_true')
     args = parser.parse_args()

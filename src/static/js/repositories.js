@@ -3,6 +3,7 @@
     let signature = '';
     let polling = false;
     let active = null;
+    let editingRepository = null;
     const offered = new Set();
     const area = () => document.getElementById('repositoryList');
     const node = (tag, text, className) => {
@@ -231,7 +232,16 @@
         fields.append(node('p', repository.name, 'repository-description'));
         fields.append(node('p', 'Add this public key in the repository’s deploy key settings. Enable Allow write access if you want to push changes.', 'repository-description'));
         fields.append(node('pre', repository.public_key, 'repository-key'));
-        fields.append(keyControls(repository));
+        detail(fields, 'Fingerprint', repository.fingerprint, 'repository-fingerprint');
+        const keyActions = keyControls(repository);
+        if (repository.unlocked) {
+            const verified = node('span', '', 'repository-copy-status');
+            keyActions.append(button('Verify access', async () => {
+                await api('verify', {repository_id: repository.id});
+                verified.textContent = 'Read access verified.';
+            }), verified);
+        }
+        fields.append(keyActions);
         const actions = node('div', undefined, 'repository-actions template-form-actions');
         actions.append(button('Done', cancelDialog), button('Clone repository', () => cloneForm(repository), 'repository-primary'));
         fields.append(actions);
@@ -308,65 +318,130 @@
         card.append(row);
     }
     function statusText(repository) {
-        if (!repository.public_key) return 'Key setup required';
-        if (!repository.unlocked) return 'Locked';
-        return 'Unlocked · ' + Math.max(0, Math.ceil((repository.expires_at * 1000 - Date.now()) / 60000)) + ' min';
+        if (!repository.unlocked) return '';
+        return Math.max(0, Math.ceil((repository.expires_at * 1000 - Date.now()) / 60000)) + ' min remaining';
+    }
+    function iconButton(title, handler, remove = false) {
+        const element = button('', handler, remove ? 'icon-btn sa-btn-danger' : 'icon-btn');
+        element.classList.remove('modal-close');
+        element.title = title;
+        element.setAttribute('aria-label', title);
+        element.innerHTML = remove
+            ? '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>'
+            : '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>';
+        return element;
+    }
+    function renderRepositoryEditor(repository) {
+        const existing = area().querySelector('.repository-edit');
+        const clone = state.clones.find(item => item.repository_id === repository.id);
+        const updateClone = container => {
+            container.replaceChildren();
+            if (clone) {
+                detail(container, 'Local folder', clone.destination);
+                detail(container, 'Clone status', clone.status);
+                if (clone.error) container.append(node('p', clone.error, 'repository-error'));
+            }
+        };
+        if (existing) {
+            existing.querySelector('[data-repository-key]').textContent = repository.public_key ? 'Deploy key' : 'Create key';
+            existing.querySelector('[data-repository-clone]').disabled = !repository.public_key || clone?.status === 'running';
+            updateClone(existing.querySelector('.repository-clone-details'));
+            return;
+        }
+        area().replaceChildren();
+        const fields = node('form', undefined, 'template-form repository-form repository-edit');
+        const name = field(fields, 'Repository Name');
+        name.value = repository.name;
+        name.required = true;
+        const remote = field(fields, 'SSH Remote URL');
+        remote.value = repository.remote;
+        remote.required = true;
+        fields.append(node('p', 'Changing the remote locks the key. Add its public key to the destination repository in GitHub; existing checkouts are not rewritten.', 'repository-description'));
+        const cloneDetails = node('div', undefined, 'repository-clone-details');
+        updateClone(cloneDetails);
+        fields.append(cloneDetails);
+        const current = () => state.repositories.find(item => item.id === repository.id);
+        const requireSaved = () => {
+            const saved = current();
+            if (name.value.trim() !== saved.name || remote.value.trim() !== saved.remote) throw new Error('Save your changes first.');
+            return saved;
+        };
+        const actions = node('div', undefined, 'repository-actions repository-edit-tools');
+        const key = button(repository.public_key ? 'Deploy key' : 'Create key', () => {
+            const saved = requireSaved();
+            if (saved.public_key) exchangeForm(saved);
+            else keyForm(saved);
+        });
+        key.dataset.repositoryKey = repository.id;
+        const cloneButton = button('Clone', () => cloneForm(requireSaved()));
+        cloneButton.dataset.repositoryClone = repository.id;
+        cloneButton.disabled = !repository.public_key || clone?.status === 'running';
+        actions.append(key, cloneButton);
+        fields.append(actions);
+        const controls = node('div', undefined, 'template-form-actions');
+        const cancel = button('Cancel', () => { editingRepository = null; render(); });
+        cancel.className = 'template-btn';
+        const save = node('button', 'Save', 'auth-add-btn');
+        save.type = 'submit';
+        controls.append(cancel, save);
+        fields.append(controls);
+        fields.addEventListener('submit', async event => {
+            event.preventDefault();
+            save.disabled = cancel.disabled = true;
+            message('', null);
+            try {
+                await api('update', {repository_id: repository.id, name: name.value.trim(), remote: remote.value.trim()});
+                editingRepository = null;
+                await refresh();
+                render();
+            } catch (error) {
+                message(error.message, null);
+            } finally {
+                save.disabled = cancel.disabled = false;
+            }
+        });
+        area().append(fields);
+        requestAnimationFrame(() => name.focus({preventScroll: true}));
     }
     function render() {
-        const expanded = new Set([...area().querySelectorAll('details[open]')].map(item => item.dataset.repository));
+        if (editingRepository) {
+            const repository = state.repositories.find(item => item.id === editingRepository);
+            if (repository) return renderRepositoryEditor(repository);
+            editingRepository = null;
+        }
         area().replaceChildren();
+        if (state.repositories.length) {
+            const header = node('div', undefined, 'context-list-header repository-header');
+            header.append(node('span', 'Repository', 'context-col-name'), node('span', '', 'context-col-meta'), node('span', '', 'context-col-actions repository-controls'));
+            area().append(header);
+        }
         for (const repository of state.repositories) {
-            const card = node('section', undefined, 'auth-card repository-card');
-            const header = node('div', undefined, 'auth-card-header');
-            const badge = node('span', statusText(repository), 'sa-badge' + (repository.unlocked ? ' running' : ''));
-            badge.dataset.repositoryStatus = repository.id;
-            header.append(node('h3', repository.name, 'auth-card-name'), badge);
-            card.append(header);
-            detail(card, 'Remote', repository.remote, 'repository-remote');
+            const row = node('div', undefined, 'context-list-row repository-row');
+            const name = node('div', undefined, 'context-col-name');
+            name.append(node('div', repository.name, 'context-item-name'), node('div', repository.remote, 'context-item-desc repository-remote'));
             const clone = state.clones.find(item => item.repository_id === repository.id);
-            if (clone) {
-                detail(card, 'Local folder', clone.destination);
-                detail(card, 'Clone status', clone.status === 'running' ? 'Cloning…' : clone.status === 'completed' ? 'Cloned' : clone.status === 'interrupted' ? 'Interrupted' : 'Failed');
-                if (clone.error) card.append(node('p', clone.error, 'repository-error'));
-            }
-            const controls = node('div', undefined, 'repository-actions');
-            if (!repository.public_key) controls.append(button('Create key', () => keyForm(repository)));
-            else {
-                controls.append(button(repository.unlocked ? 'Lock' : 'Unlock', async () => {
-                    if (!repository.unlocked) return keyForm(repository);
-                    await api('lock', {repository_id: repository.id});
-                    await refresh();
-                }));
-                const cloneButton = button(clone?.status === 'running' ? 'Cloning…' : 'Clone', () => cloneForm(repository));
-                cloneButton.disabled = clone?.status === 'running';
-                controls.append(cloneButton);
-            }
-            const remove = button('Delete', () => deleteForm(repository), 'sa-btn-danger');
+            if (clone?.status === 'running') name.append(node('div', 'Cloning…', 'context-item-desc'));
+            const access = node('span', statusText(repository), 'context-col-meta repository-remaining');
+            access.dataset.repositoryStatus = repository.id;
+            const toggle = button(!repository.public_key ? 'Set up key' : repository.unlocked ? 'Lock' : 'Unlock', async () => {
+                if (!repository.public_key || !repository.unlocked) return keyForm(repository);
+                await api('lock', {repository_id: repository.id});
+                await refresh();
+            });
+            toggle.className = 'icon-btn repository-lock';
+            toggle.title = repository.unlocked ? 'Lock · ' + statusText(repository) : toggle.textContent;
+            const controls = node('span', undefined, 'context-col-actions repository-controls');
+            controls.append(toggle);
+            controls.append(iconButton('Edit', () => { editingRepository = repository.id; render(); }));
+            const remove = iconButton('Delete', () => deleteForm(repository), true);
             remove.disabled = clone?.status === 'running';
             if (remove.disabled) remove.title = 'Wait for cloning to finish';
             controls.append(remove);
-            card.append(controls);
-            if (repository.public_key) {
-                const key = node('details', undefined, 'repository-key-details');
-                key.dataset.repository = repository.id;
-                key.open = expanded.has(repository.id);
-                key.append(node('summary', 'Deploy key'));
-                detail(key, 'Fingerprint', repository.fingerprint, 'repository-fingerprint');
-                key.append(node('pre', repository.public_key, 'repository-key'));
-                const actions = keyControls(repository);
-                if (repository.unlocked) actions.append(button('Verify access', async () => {
-                    await api('verify', {repository_id: repository.id});
-                    message('Repository read access verified.', null);
-                }));
-                key.append(actions);
-                card.append(key);
-            }
             for (const request of state.requests.filter(item => item.repository_id === repository.id)) {
-                const row = node('div', undefined, 'repository-request');
-                row.append(node('span', 'Unlock requested'), button('Review', () => keyForm(repository, request)));
-                card.append(row);
+                name.append(button('Unlock requested', () => keyForm(repository, request), 'repository-review'));
             }
-            area().append(card);
+            row.append(name, access, controls);
+            area().append(row);
         }
         if (!state.repositories.length) area().append(node('p', 'No repositories added.', 'repository-description'));
         const addRow = node('div', undefined, 'settings-add-row');
@@ -385,7 +460,11 @@
         } else {
             for (const repository of state.repositories) {
                 const badge = area().querySelector('[data-repository-status="' + repository.id + '"]');
-                if (badge) badge.textContent = statusText(repository);
+                if (badge) {
+                    badge.textContent = statusText(repository);
+                    const toggle = badge.parentElement.querySelector('.repository-lock');
+                    if (toggle && repository.unlocked) toggle.title = 'Lock · ' + statusText(repository);
+                }
             }
         }
         if (active?.request && !active.busy && !state.requests.some(item => item.id === active.request.id)) closeDialog();

@@ -20,7 +20,7 @@ def unit_files(root, username, home):
 Description=Fernando infrastructure
 After=network-online.target docker.service
 Requires=docker.service
-Wants=network-online.target fernando-runtime.service fernando-web.service
+Wants=network-online.target fernando-runtime.service fernando-web.service fernando-tools.service
 
 [Service]
 Type=oneshot
@@ -70,6 +70,23 @@ StandardOutput=journal
 StandardError=journal
 UMask=0077
 ''',
+        'fernando-tools.service': f'''[Unit]
+Description=Fernando shared MCP tools
+Requires=fernando.service
+After=fernando.service fernando-runtime.service
+PartOf=fernando.service
+
+[Service]
+Type=simple
+{common}ExecStart="{root}/venv/bin/python" -u "{root}/mcp_servers/tools_service.py"
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+''',
     }
 
 
@@ -89,7 +106,7 @@ def main():
     files = unit_files(ROOT, owner.pw_name, owner.pw_dir)
     for name, content in files.items():
         (args.output / name).write_text(content)
-    sudoers = f'{owner.pw_name} ALL=(root) NOPASSWD: /bin/systemctl restart fernando-web\n'
+    sudoers = f'{owner.pw_name} ALL=(root) NOPASSWD: /bin/systemctl restart fernando-web, /bin/systemctl restart fernando-tools\n'
     (args.output / 'fernando-web.sudoers').write_text(sudoers)
     subprocess.run(['systemd-analyze', 'verify', *[str(args.output / name) for name in files]], check=True, timeout=30)
     if not args.activate and not args.install:
@@ -117,8 +134,8 @@ def main():
     subprocess.run(['systemctl', 'daemon-reload'], check=True, timeout=30)
     subprocess.run(['systemctl', 'enable', 'fernando.service'], check=True, timeout=30)
     if args.activate:
-        subprocess.run(['systemctl', 'start', 'fernando.service', 'fernando-runtime.service', 'fernando-web.service'], check=True, timeout=360)
-        subprocess.run(['systemctl', 'is-active', '--quiet', 'fernando-runtime.service', 'fernando-web.service'], check=True, timeout=10)
+        subprocess.run(['systemctl', 'start', 'fernando.service', 'fernando-runtime.service', 'fernando-web.service', 'fernando-tools.service'], check=True, timeout=360)
+        subprocess.run(['systemctl', 'is-active', '--quiet', 'fernando-runtime.service', 'fernando-web.service', 'fernando-tools.service'], check=True, timeout=10)
         subprocess.run([str(ROOT / 'venv/bin/python'), str(ROOT / 'scripts/restart_service.py'), '--check-ready'], check=True, timeout=40)
     print(f'Installed split services. Previous units saved in {backup}.')
 

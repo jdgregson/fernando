@@ -8,7 +8,7 @@ management, and host-control behavior so it can be isolated (and, if flagged by
 endpoint security, allowlisted) independently of the other Fernando tools.
 """
 import _mcp_common  # noqa: F401  (activates venv + sys.path)
-from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, save_continuation
+from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, save_continuation, concurrent_tool
 
 import asyncio
 import json
@@ -24,6 +24,7 @@ import urllib.request
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 import repository_tools
+from src.services.service_boundary import runtime_url
 
 app = Server("system")
 
@@ -43,15 +44,13 @@ def _step_progress_emit(api_key, session_id, pipeline_id, steps, results, runnin
         "results": results,
         "running_index": running_index,
     }).encode()
-    try:
-        req = urllib.request.Request(
-            "http://localhost:5000/api/step_progress",
-            data=payload,
-            headers={"Content-Type": "application/json", "X-API-Key": api_key},
-        )
-        urllib.request.urlopen(req, timeout=5)
-    except Exception:
-        pass
+    req = urllib.request.Request(
+        runtime_url() + '/api/step_progress',
+        data=payload,
+        headers={'Content-Type': 'application/json', 'X-API-Key': api_key},
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
+        response.read()
 
 
 # --- Authorization system ---
@@ -70,7 +69,7 @@ def _load_auth_config():
 
 def _authorization_state(session_id):
     request = urllib.request.Request(
-        'http://localhost:5000/api/authorization/state?' + urllib.parse.urlencode({'session_id': session_id}),
+        runtime_url() + '/api/authorization/state?' + urllib.parse.urlencode({'session_id': session_id}),
         headers={'X-API-Key': read_api_key()},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
@@ -100,7 +99,7 @@ def _consume_authorization(cmd, session_id, directory=PROJECT_ROOT):
             if auth_name in {'commit', 'push'} and repository_tools.checkout_repository(directory):
                 continue
             request = urllib.request.Request(
-                'http://localhost:5000/api/authorization/consume',
+                runtime_url() + '/api/authorization/consume',
                 data=json.dumps({'session_id': session_id, 'action': auth_name}).encode(),
                 headers={'Content-Type': 'application/json', 'X-API-Key': read_api_key()},
             )
@@ -299,15 +298,15 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="mutate",
-            description="Restart Fernando: flask (default) preserves agents/MCP/terminals/desktop/Jupyter/chat connections and returns normally. Socket.IO session handlers, agent or MCP changes require all with force=true; otherwise full restart is denied. Full restart kills this agent: supply continuation and stop responding after success. Restart standalone CLIs separately for MCP changes.",
+            description="Restart Fernando: flask (default) restarts only the web process. tools schedules a shared backend restart and preserves agent connections; confirm the changed PID with service_status. Runtime or bridge changes require all with force=true. Full restart kills this agent: supply continuation and stop responding after success. Standalone CLIs require separate reloads for bridge changes.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "mode": {
                         "type": "string",
-                        "enum": ["flask", "all"],
+                        "enum": ["flask", "tools", "all"],
                         "default": "flask",
-                        "description": "Restart only the web process, or explicitly request a full restart.",
+                        "description": "Restart the web process, shared tools service, or the full application.",
                     },
                     "force": {
                         "type": "boolean",
@@ -350,7 +349,7 @@ async def list_tools() -> list[Tool]:
     ] + repository_tools.TOOLS
 
 
-@app.call_tool()
+@concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name in {tool.name for tool in repository_tools.TOOLS}:
         result = await asyncio.to_thread(repository_tools.call, name, arguments)
@@ -369,43 +368,9 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 "authorization_needed": needed_auth,
             }, indent=2))]
 
-        def _exec():
-            start_t = time.time()
-            cmd_pid_path = f"/tmp/fernando-cmd-{os.getpid()}.pid"
-            try:
-                proc = subprocess.Popen(
-                    ["bash", "-c", cmd],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    text=True, cwd=cwd, start_new_session=True,
-                )
-                try:
-                    with open(cmd_pid_path, "w") as pf:
-                        pf.write(str(proc.pid))
-                except OSError:
-                    pass
-                try:
-                    stdout, stderr = proc.communicate(timeout=timeout_secs)
-                except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(proc.pid, 9)
-                    except OSError:
-                        pass
-                    proc.wait()
-                    try:
-                        os.unlink(cmd_pid_path)
-                    except OSError:
-                        pass
-                    return {"status": "timeout", "exit_code": -1, "stdout": "", "stderr": f"Killed: exceeded {timeout_secs}s timeout", "duration": round(time.time() - start_t, 1)}
-                try:
-                    os.unlink(cmd_pid_path)
-                except OSError:
-                    pass
-                duration = round(time.time() - start_t, 1)
-                return {"exit_code": proc.returncode, "stdout": stdout or "", "stderr": stderr or "", "duration": duration}
-            except Exception as e:
-                return {"exit_code": -1, "stdout": "", "stderr": str(e), "duration": round(time.time() - start_t, 1)}
-
-        result = await asyncio.to_thread(_exec)
+        from command_execution import execute
+        cmd_pid_path = f"/tmp/fernando-cmd-{session_id}-{secrets.token_hex(8)}.pid"
+        result = await asyncio.to_thread(execute, cmd, timeout_secs, cwd, cmd_pid_path)
         # Consume authorization on successful execution
         if result.get("exit_code", -1) == 0:
             _consume_authorization(cmd, session_id, cwd)
@@ -434,7 +399,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     }).encode()
                     try:
                         req = urllib.request.Request(
-                            "http://localhost:5000/api/authorization/request",
+                            runtime_url() + '/api/authorization/request',
                             data=req_data,
                             headers={"Content-Type": "application/json", "X-API-Key": api_key},
                         )
@@ -512,68 +477,22 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             for i, step in enumerate(steps):
                 # Mark step as running
                 _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                start_t = time.time()
+                from command_execution import execute
                 try:
-                    timeout = step.get("timeout", 30)
-                    proc = subprocess.Popen(
-                        ["bash", "-c", step["command"]],
-                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                        text=True, start_new_session=True,
-                    )
-                    # Write PID file so the Flask cancel endpoint can SIGTERM this process group
-                    try:
-                        with open(pid_path, "w") as pf:
-                            pf.write(str(proc.pid))
-                    except OSError:
-                        pass
-                    try:
-                        stdout, stderr = proc.communicate(timeout=timeout)
-                    except subprocess.TimeoutExpired:
-                        # Kill the entire process group on timeout
-                        try:
-                            os.killpg(proc.pid, signal.SIGTERM)
-                        except OSError:
-                            pass
-                        # Give processes a moment to exit gracefully, then force kill
-                        try:
-                            proc.wait(timeout=3)
-                        except subprocess.TimeoutExpired:
-                            try:
-                                os.killpg(proc.pid, signal.SIGKILL)
-                            except OSError:
-                                pass
-                            proc.wait()
-                        duration = round(time.time() - start_t, 1)
-                        results.append({"label": step["label"], "status": "failed", "exit_code": -1, "stdout": "", "stderr": f"Timed out after {timeout}s", "duration": duration})
-                        _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                        for j in range(i + 1, len(steps)):
-                            results.append({"label": steps[j]["label"], "status": "skipped", "exit_code": None, "stdout": "", "stderr": "", "duration": 0})
-                        _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                        break
-                    # Remove PID file now that step finished
-                    try:
-                        os.unlink(pid_path)
-                    except OSError:
-                        pass
-                    duration = round(time.time() - start_t, 1)
-                    # Process killed by SIGKILL = cancelled by user (Flask cancel endpoint)
-                    if proc.returncode == -signal.SIGKILL:
-                        cancelled = True
-                        results.append({"label": step["label"], "status": "cancelled", "exit_code": proc.returncode, "stdout": "", "stderr": "Cancelled by user", "duration": duration})
-                        _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                        for j in range(i + 1, len(steps)):
-                            results.append({"label": steps[j]["label"], "status": "cancelled", "exit_code": None, "stdout": "", "stderr": "", "duration": 0})
-                        break
-                    status = "succeeded" if proc.returncode == 0 else "failed"
-                    results.append({"label": step["label"], "status": status, "exit_code": proc.returncode, "stdout": stdout or "", "stderr": stderr or "", "duration": duration})
-                except Exception as e:
-                    duration = round(time.time() - start_t, 1)
-                    results.append({"label": step["label"], "status": "failed", "exit_code": -1, "stdout": "", "stderr": str(e), "duration": duration})
+                    execution = await asyncio.to_thread(execute, step['command'], step.get('timeout', 30), PROJECT_ROOT, pid_path)
+                except asyncio.CancelledError:
+                    for pending in steps[i:]:
+                        results.append({'label': pending['label'], 'status': 'cancelled', 'exit_code': None, 'stdout': '', 'stderr': 'Caller cancelled', 'duration': 0})
+                    _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
+                    raise
+                cancelled = execution['exit_code'] == -signal.SIGKILL
+                status = 'cancelled' if cancelled else 'succeeded' if execution['exit_code'] == 0 else 'failed'
+                results.append({**execution, 'label': step['label'], 'status': status})
                 _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
                 # Stop on failure
-                if results[-1]["status"] == "failed":
+                if results[-1]["status"] in {'failed', 'cancelled'}:
                     for j in range(i + 1, len(steps)):
-                        results.append({"label": steps[j]["label"], "status": "skipped", "exit_code": None, "stdout": "", "stderr": "", "duration": 0})
+                        results.append({"label": steps[j]["label"], "status": 'cancelled' if cancelled else 'skipped', "exit_code": None, "stdout": "", "stderr": "", "duration": 0})
                     _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
                     break
             # Clean up PID file if it still exists
@@ -592,8 +511,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         if type(arguments.get("force", False)) is not bool:
             return [TextContent(type="text", text="force must be a boolean")]
         mode = arguments.get('mode', 'flask')
-        if mode not in {'flask', 'all'}:
-            return [TextContent(type='text', text='mode must be flask or all')]
+        if mode not in {'flask', 'tools', 'all'}:
+            return [TextContent(type='text', text='mode must be flask, tools or all')]
         if mode == 'all' and not arguments.get('force', False):
             return [TextContent(type='text', text=json.dumps({'status': 'blocked', 'message': 'Full restart requires force=true.'}))]
         command = ["bash", os.path.join(PROJECT_ROOT, "scripts", "mutate.sh"), '--mode', mode]

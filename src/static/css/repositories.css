@@ -1,10 +1,11 @@
 .repository-actions .modal-close, .repository-request .modal-close { margin: 0; }
 .repository-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.repository-card .auth-card-header { gap: 12px; flex-wrap: wrap; }
-.repository-card .auth-card-name { overflow-wrap: anywhere; min-width: 0; }
-.repository-card .sa-badge { margin: 0; white-space: nowrap; }
-.repository-card .auth-card-row { align-items: baseline; }
-#settingsModal .repository-card .auth-card-row { margin-bottom: 5px; }
+#settingsModal .settings-table .repository-controls { flex: 0 0 170px; width: 170px; }
+#settingsModal .settings-table .repository-lock { width: 46px; height: 33px; flex: 0 0 60px; padding: 0; margin: 0; font-size: 12px; line-height: 12px; }
+#settingsModal .repository-edit .settings-input { width: 100%; box-sizing: border-box; text-align: left; }
+#settingsModal .repository-edit .auth-card-row { margin-bottom: 5px; align-items: baseline; }
+.repository-edit-tools { padding-top: 14px; border-top: 1px solid #1c3552; }
+.repository-edit .template-form-actions { margin-top: 20px; }
 .repository-value { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; font-family: 'SF Mono', Menlo, Consolas, monospace; }
 .repository-remote, .repository-fingerprint, .repository-key { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
 .repository-key-details { margin-top: 16px; border-top: 1px solid #1c3552; padding-top: 12px; }
@@ -33,9 +34,11 @@
 .repository-dialog .template-form-actions { justify-content: flex-end; border-top: 1px solid #283d5b; padding-top: 16px; margin-top: 20px; }
 .repository-dialog button:disabled { opacity: 0.55; cursor: default; }
 @media (max-width: 600px) {
+    #settingsModal .repository-header .context-col-meta,
+    #settingsModal .repository-row .repository-remaining { display: none; }
     .repository-dialog .modal-content { width: calc(100vw - 24px); max-height: 90dvh; padding: 16px; }
     .repository-dialog .settings-input { font-size: 16px; }
-    #settingsModal .repository-card .auth-card-row { display: block; }
-    #settingsModal .repository-card .auth-card-label { display: block; margin-bottom: 4px; }
-    .repository-card .repository-value { display: block; }
+    #settingsModal .repository-edit .auth-card-row { display: block; }
+    #settingsModal .repository-edit .auth-card-label { display: block; margin-bottom: 4px; }
+    .repository-edit .repository-value { display: block; }
 }

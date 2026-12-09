@@ -43,6 +43,8 @@ class RepositoryTests(unittest.TestCase):
         if command[0] == 'ssh-agent' and '-s' in command:
             import re
             self.agents.append(psutil.Process(int(re.search(r'SSH_AGENT_PID=(\d+);', result.stdout)[1])))
+        if command[0] == 'systemctl' and '--property=MainPID' in command:
+            self.agents.append(psutil.Process(int(result.stdout.strip())))
         return result
 
     def tearDown(self):
@@ -77,6 +79,11 @@ class RepositoryTests(unittest.TestCase):
         unlocked = self.unlock(row, duration=2, request_id=request1['request_id'])
         self.assertTrue(unlocked['unlocked'])
         self.assertEqual(self.agents[0].uids().real, os.getuid())
+        if sys.platform == 'linux':
+            cgroup = Path('/proc', str(self.agents[0].pid), 'cgroup').read_text()
+            self.assertIn('/user.slice/', cgroup)
+            self.assertNotIn('fernando-web.service', cgroup)
+            self.assertNotIn('fernando-runtime.service', cgroup)
         self.assertEqual(repositories.call('list')['requests'], [])
         self.assertEqual(repositories.agent_keys(row['id']).returncode, 0)
         message = self.root / 'message'
@@ -104,6 +111,23 @@ class RepositoryTests(unittest.TestCase):
         self.assertTrue(self.unlock(row)['unlocked'])
         self.assertEqual(len(self.agents), 1)
         self.assertEqual(self.agents[0].pid, pid)
+
+    def test_edit_preserves_key_and_locks_only_when_remote_changes(self):
+        row = self.create()
+        unlocked = self.unlock(row)
+        key = self.root / row['id'] / 'id_ed25519'
+        before = key.read_bytes()
+        renamed = repositories.call('update', {'repository_id': row['id'], 'name': 'Renamed', 'remote': row['remote']})
+        self.assertEqual(renamed['name'], 'Renamed')
+        self.assertEqual(renamed['expires_at'], unlocked['expires_at'])
+        self.assertTrue(renamed['unlocked'])
+        with self.assertRaises(repositories.RepositoryError):
+            repositories.call('update', {'repository_id': row['id'], 'remote': 'https://invalid.example/repo'})
+        changed = repositories.call('update', {'repository_id': row['id'], 'name': 'New remote', 'remote': 'git@github.com:example/changed.git'})
+        self.assertFalse(changed['unlocked'])
+        self.assertEqual(changed['public_key'], row['public_key'])
+        self.assertEqual(key.read_bytes(), before)
+        self.assertEqual(repositories.agent_keys(row['id']).returncode, 1)
 
     def test_passwordless_and_checkout_configuration(self):
         row = self.create(password='')

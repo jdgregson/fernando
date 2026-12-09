@@ -25,6 +25,30 @@ if PROJECT_ROOT not in sys.path:
 
 import json
 import urllib.request
+from contextvars import ContextVar
+import threading
+
+
+tool_cancelled = ContextVar('tool_cancelled', default=None)
+
+
+def concurrent_tool(app):
+    import asyncio
+
+    def register(handler):
+        async def dispatch(name, arguments):
+            cancelled = threading.Event()
+            token = tool_cancelled.set(cancelled)
+            try:
+                return await asyncio.to_thread(lambda: asyncio.run(handler(name, arguments)))
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            finally:
+                tool_cancelled.reset(token)
+        app.call_tool()(dispatch)
+        return handler
+    return register
 
 
 def read_api_key():
@@ -35,33 +59,22 @@ def read_api_key():
         return ""
 
 
-def find_my_session_id():
-    """Walk the PID tree to find which ACP chat session owns this process."""
-    try:
-        with open(os.path.join(PROJECT_ROOT, "data", "acp_pid_map.json")) as f:
-            pid_map = json.load(f)
-        pid = str(os.getpid())
-        for _ in range(5):
-            try:
-                pid = subprocess.check_output(
-                    ["ps", "-o", "ppid=", "-p", pid],
-                    text=True, stderr=subprocess.DEVNULL
-                ).strip()
-            except subprocess.CalledProcessError:
-                break
-            if not pid:
-                break
-            session_id = pid_map.get(pid)
-            if session_id:
-                return session_id
-    except Exception:
-        pass
-    return None
+def find_my_session_id(*, require_acp=False):
+    from mcp.server.lowlevel.server import request_ctx
+    context = request_ctx.get()
+    metadata = context.meta.model_dump() if context.meta else {}
+    caller = metadata.get('fernando/caller', {})
+    session_id = caller.get('session_id')
+    if not isinstance(session_id, str) or not session_id:
+        raise PermissionError('Missing authenticated Fernando caller identity')
+    if require_acp and caller.get('kind') != 'acp':
+        raise PermissionError('This tool requires a Fernando ACP chat')
+    return session_id
 
 
 def save_continuation(continuation):
     """Save a continuation message for the calling chat session."""
-    session_id = find_my_session_id()
+    session_id = find_my_session_id(require_acp=True)
     if not session_id:
         raise RuntimeError('Cannot identify the calling chat for restart continuation')
     with open(os.path.join(PROJECT_ROOT, "data", "pending_continuation.json"), "w") as f:

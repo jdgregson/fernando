@@ -4,7 +4,7 @@
 Tools: spawn_subagent, get_subagent_status, list_subagents, terminate_subagent
 """
 import _mcp_common  # noqa: F401  (activates venv + sys.path)
-from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id
+from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, concurrent_tool
 
 import asyncio
 import json
@@ -377,7 +377,7 @@ async def list_tools() -> list[Tool]:
     ]
 
 
-@app.call_tool()
+@concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "spawn_subagent":
         # Check if caller is a subagent and if spawning is allowed

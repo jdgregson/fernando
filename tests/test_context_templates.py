@@ -54,7 +54,6 @@ class ContextFixture:
                 "dev": {
                     "name": "Development",
                     "documents": ["rules"],
-                    "servers": ["extra"],
                 }
             },
         }
@@ -63,6 +62,32 @@ class ContextFixture:
 
 
 class ContextTests(ContextFixture, unittest.TestCase):
+    def test_template_migration_and_server_removal_preserve_context(self):
+        legacy = copy.deepcopy(self.config)
+        legacy['templates']['dev']['servers'] = ['extra', 'already-deleted']
+        context._write(context.STORE, legacy)
+        migrated = context.get_config()
+        self.assertNotIn('servers', migrated['templates']['dev'])
+        self.assertEqual(migrated['templates']['dev']['documents'], ['rules'])
+        self.assertEqual(migrated['revision'], legacy['revision'] + 1)
+        del migrated['servers']['extra']
+        saved = context.save_config(migrated)
+        self.assertNotIn('extra', saved['servers'])
+        self.assertEqual(context.resolve(self.group['id'], 'kiro')['documents'][0]['content'], 'Only the chosen context.')
+
+    def test_managed_memory_context_excludes_history_and_metadata(self):
+        from src.services.memory import encode, record
+
+        self.doc.write_bytes(encode([
+            record("Active preference", "chat:original"),
+            record("Old deployment", "chat:older", status="historical"),
+        ]))
+        snapshot = context.resolve(None, "kiro")
+        content = snapshot["documents"][0]["content"]
+        self.assertIn("Active preference", content)
+        self.assertNotIn("Old deployment", content)
+        self.assertNotIn("Metadata:", content)
+
     def test_shell_launch_clears_only_fernando_context_overrides(self):
         from src.services.pty_service import PTYSession
 
@@ -103,7 +128,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         terminal = PTYSession()
         homes = set()
         for session_type in ("kiro", "kiro-unchained"):
-            for group_id, expected in ((None, {"base"}), (self.group["id"], {"base", "extra"})):
+            for group_id, expected in ((None, {"fernando-tools"}), (self.group["id"], {"fernando-tools"})):
                 with (
                     patch.dict(os.environ, {"KIRO_HOME": "/wrong/chat/home"}),
                     patch("subprocess.Popen") as popen,
@@ -156,14 +181,14 @@ class ContextTests(ContextFixture, unittest.TestCase):
                     src.create_app()
             kiro = context.read_jsonc(kiro_path)
             opencode = context.read_jsonc(opencode_path)
-            self.assertEqual(set(kiro["mcpServers"]), {"base"})
-            self.assertEqual(set(opencode["mcp"]), {"base"})
-            self.assertTrue(opencode["mcp"]["base"]["enabled"])
+            self.assertEqual(set(kiro["mcpServers"]), {"fernando-tools"})
+            self.assertEqual(set(opencode["mcp"]), {"fernando-tools"})
+            self.assertTrue(opencode["mcp"]["fernando-tools"]["enabled"])
             self.assertEqual(kiro["other"], 1)
             self.assertEqual(opencode["model"], "test/model")
             self.assertEqual(context.STORE.read_bytes(), original)
             for backend in ("kiro", "opencode"):
-                self.assertEqual(set(context.resolve(self.group["id"], backend)["servers"]), {"base", "extra"})
+                self.assertEqual(set(context.resolve(self.group["id"], backend)["servers"]), {"fernando-tools"})
 
     def test_save_replaces_global_selection_and_supports_empty_selection(self):
         self.config["servers"]["base"]["global"] = False
@@ -174,15 +199,13 @@ class ContextTests(ContextFixture, unittest.TestCase):
         saved = context.save_config(self.config)
         kiro_path = context.HOME / ".kiro/settings/mcp.json"
         opencode_path = context.HOME / ".config/opencode/opencode.jsonc"
-        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], {
-            "extra": {"command": "python3", "args": ["extra.py"], "env": {}}
-        })
-        self.assertEqual(set(context.read_jsonc(opencode_path)["mcp"]), {"extra"})
-        self.assertTrue(context.read_jsonc(opencode_path)["mcp"]["extra"]["enabled"])
+        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers('kiro'))
+        self.assertEqual(set(context.read_jsonc(opencode_path)["mcp"]), {"fernando-tools"})
+        self.assertTrue(context.read_jsonc(opencode_path)["mcp"]["fernando-tools"]["enabled"])
         saved["servers"]["extra"]["global"] = False
         context.save_config(saved)
-        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], {})
-        self.assertEqual(context.read_jsonc(opencode_path)["mcp"], {})
+        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers('kiro'))
+        self.assertEqual(context.read_jsonc(opencode_path)["mcp"], context.bridge_servers('opencode'))
         self.assertEqual(set(context.get_config()["servers"]), {"base", "extra"})
 
     def test_initial_prompts_validate_persist_and_follow_template_order(self):
@@ -350,7 +373,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, "launch boundary"):
                             session._spawn_and_init()
                         self.assertEqual(
-                            set(session.context_snapshot["servers"]), {"base", "extra"}
+                            set(session.context_snapshot["servers"]), {"fernando-tools"}
                         )
                         groups.move_session_to_group("chat:aaaaaaaa", None)
                         current = context.get_config()
@@ -361,7 +384,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, "launch boundary"):
                             session._spawn_and_init()
                     self.assertEqual(
-                        set(session.context_snapshot["servers"]), {"extra"}
+                        set(session.context_snapshot["servers"]), {"fernando-tools"}
                     )
                     self.assertIsNone(session.context_snapshot["group_id"])
                     self.assertEqual(
@@ -401,9 +424,9 @@ class ContextTests(ContextFixture, unittest.TestCase):
                         "context_save",
                         "group_set_templates",
                         "acp_apply_context",
-                        "acp_set_mcp_server",
                     ):
                         self.assertIn("error", handlers[event]({"csrf_token": "wrong"}))
+                    self.assertNotIn('acp_set_mcp_server', handlers)
                     saved = handlers["context_save"](
                         {"csrf_token": "valid", "config": self.config}
                     )
@@ -443,11 +466,11 @@ class ContextTests(ContextFixture, unittest.TestCase):
     def test_selection_deduplication_and_immutable_snapshot(self):
         selected = context.resolve(self.group["id"], "opencode")
         plain = context.resolve(None, "kiro")
-        self.assertEqual(list(selected["servers"]), ["base", "extra"])
-        self.assertEqual(list(plain["servers"]), ["base"])
+        self.assertEqual(list(selected["servers"]), ["fernando-tools"])
+        self.assertEqual(list(plain["servers"]), ["fernando-tools"])
         self.assertEqual(len(selected["documents"]), 1)
         self.assertEqual(
-            selected["servers"]["extra"]["command"], ["python3", "extra.py"]
+            selected["servers"]["fernando-tools"]["command"], [str(context.ROOT / 'venv/bin/python'), str(context.ROOT / 'mcp_servers/tools_bridge.py')]
         )
         self.doc.write_text("Updated rules")
         self.config["servers"]["extra"]["kiro"]["args"] = ["changed.py"]
@@ -455,7 +478,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(
             selected["documents"][0]["content"], "Only the chosen context."
         )
-        self.assertEqual(selected["servers"]["extra"]["command"][-1], "extra.py")
+        self.assertEqual(selected["servers"]["fernando-tools"]["command"][-1], str(context.ROOT / 'mcp_servers/tools_bridge.py'))
         self.assertEqual(
             context.resolve(None, "kiro")["documents"][0]["content"], "Updated rules"
         )
@@ -464,7 +487,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         from src.services import mcp_client
 
         mcp_client.set_server_enabled("base", False)
-        self.assertIn("base", mcp_client._load_server_configs())
+        self.assertIn("base", mcp_client.list_servers())
         self.assertNotIn("base", context.resolve(None, "kiro")["servers"])
         with self.assertRaisesRegex(ValueError, "changed elsewhere"):
             context.save_config(self.config)
@@ -508,8 +531,11 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertNotEqual(env_a["XDG_CONFIG_HOME"], env_b["XDG_CONFIG_HOME"])
         config_a = context.read_jsonc(env_a["OPENCODE_CONFIG"])
         config_b = context.read_jsonc(env_b["OPENCODE_CONFIG"])
-        self.assertEqual(set(config_a["mcp"]), {"base", "extra"})
-        self.assertEqual(set(config_b["mcp"]), {"base"})
+        steering = (context.RUNTIME / 'aaaaaaaa' / 'steering.md').read_text()
+        self.assertTrue(steering.startswith('# MCP servers\nmcp_servers: base, extra\n\n'))
+        self.assertEqual(steering.count('mcp_servers:'), 1)
+        self.assertEqual(set(config_a["mcp"]), {"fernando-tools"})
+        self.assertEqual(set(config_b["mcp"]), {"fernando-tools"})
         self.assertNotIn("/unwanted.md", config_a["instructions"])
         self.assertEqual(config_a["permission"], "allow")
         self.assertEqual(shared.read_bytes(), original)
@@ -538,7 +564,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
                     groups.get_session_groups()["chat:" + session.id], self.group["id"]
                 )
                 self.assertEqual(
-                    list(session.context_snapshot["servers"]), ["base", "extra"]
+                    list(session.context_snapshot["servers"]), ["fernando-tools"]
                 )
 
             thread.return_value.start.side_effect = start
@@ -552,6 +578,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         session = acp.ACPSession("aaaaaaaa", backend="opencode")
         session.acp_session_id = "ses_fixture"
         session.context_snapshot = context.resolve(self.group["id"], "opencode")
+        session.context_snapshot['servers'] = {'legacy-server': {'type': 'local', 'command': ['python3', 'legacy.py']}}
         manager.sessions[session.id] = session
         manager._save()
         original = copy.deepcopy(session.context_snapshot)
@@ -575,6 +602,8 @@ class ContextTests(ContextFixture, unittest.TestCase):
         ):
             manager.restore_session(restored.id)
         self.assertEqual(manager.sessions[restored.id].context_snapshot, original)
+        self.assertEqual(manager.sessions[restored.id].acp_session_id, 'ses_fixture')
+        self.assertFalse(hasattr(manager.sessions[restored.id], 'mcp_overrides'))
 
 
 @unittest.skipUnless(

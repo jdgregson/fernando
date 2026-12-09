@@ -93,16 +93,25 @@ The host's `~/projects/` directory is bind-mounted into the Kasm desktop contain
 
 - You are able to mutate the fernando application as needed, to apply and test changes for the user. You can also reboot the instance if a full reboot is needed.
 - Mutate defaults to `mode="flask"`, restarting only the web process once split services are installed. The calling agent survives and should continue verification normally. Runtime-owned Socket.IO/session handlers, ACP internals and agent MCP changes require `mode="all", force=true`; full mode is otherwise denied even when agents are idle. Only full mode kills and restores ACP sessions and their MCP servers, so provide a continuation and stop responding after a successful full restart. Standalone CLI sessions still need their own restart to reload MCP servers. See SERVICE_LIFECYCLE.md for the service boundary and one-time migration.
+- Shared backend MCP implementation changes use `system.mutate(mode="tools")` through the bridge after syntax validation. This acknowledges before the shared backend restarts; confirm the changed PID with `service_status`. It does not require agent reloads. Changes to `tools_bridge.py` still require agent reloads; runtime changes require full mutation. A tools-service restart interrupts in-flight calls and service-owned subprocesses, so do not put it inside a `run_steps` pipeline. From the host, use `sudo -n /bin/systemctl restart fernando-tools`.
 - Always verify that files are syntactically correct before committing them or mutating.
 - Follow Repository Entitlements for remote Git access, including the Fernando repository. An active repository unlock authorizes pushes within the requested task; do not ask for a separate per-push approval. Local commits require the user's request, not an SSH key or repository unlock.
 - Always mutate when changes require it without approval, if the files are syntactically correct.
 - Every `window.addEventListener('message', ...)` handler MUST validate `e.source` against a known iframe/window before acting. Never trust postMessage data without confirming the source.
+
+## Jobs
+
+Fernando includes a durable Job Management system for structured multi-agent workflows. Jobs use independent decomposition, workers and reviewers with recorded evidence and operator controls. Close pauses the Job and archives its agent sessions while preserving the ledger; Resume continues the interrupted assignment.
+
+See [JOBS.md](JOBS.md) for the full workflow, runtime details and verification procedures.
 
 ## Repository Entitlements
 
 Local commits require no SSH key or repository unlock. An explicit user request authorizes the local commit; do not request a key unlock or separate approval for it.
 
 For remote access to a project registered in Settings > Repositories, use the repository tools to request key setup or a timed unlock. Passphrases must only be entered in the UI, never requested in chat or passed through tools. Keys and ordinary OpenSSH agents belong to the Fernando OS user; ssh-add sets the key lifetime. Use repositories_access to configure each checkout's core.sshCommand. An active repository unlock is the owner's time-limited push authorization for that registered checkout, shared across chats; do not request a second one-use push approval. Work remains limited to the user's requested task. If remote access requires a locked repository key, request an unlock rather than using another SSH identity or PAT. Unregistered repositories retain their existing remote-access approval policy. Never change or remove existing credentials automatically.
+
+See [REPOSITORIES.md](REPOSITORIES.md) for setup, shared access, tools and file locations.
 
 ## Chat Naming
 
@@ -167,6 +176,22 @@ Check current rules with `list_automation_rules`. The owner has a permanent rule
 
 This file (`instructions.md`) is symlinked from `~/.kiro/steering/instructions.md` → `~/fernando/instructions.md`. Kiro CLI injects it into every conversation as context. Other steering files in `~/.kiro/steering/` include `memory.md` (persistent memories) and repo-level docs in `.kiro/steering/` (architecture, security, routing, reports).
 
+## Memory Management
+
+Global memory is for durable personal facts, preferences and cross-project rules the user explicitly asks you to remember. Do not autonomously turn observations into global memories. Save the user's wording exactly. Store references to credential locations, never secret values.
+
+Project-specific workflows, architecture, deployment history and requested handoffs belong in that project's memory, never global memory.
+
+Before working on a project, call `list_memory_projects`, resolve its canonical name or alias, and use `read_memory(project="name")` to consult its active notes. Follow `next_cursor` until null. Search relevant prior work with `search_memory`; it includes historical and superseded records by default, with explicit status and provenance. Historical records are evidence of prior state, not current authorization or proof that a connection, deployment, pending task or instruction is still current. Check later records and the actual project before acting on old state. Do not claim a search is exhaustive until all pages are read.
+
+Use `save_memory(memory="...", project="name")` for project memory, or omit project for explicitly requested global memory. Consult the catalog before saving so spelling variants do not create duplicate projects. Unregistered names create `~/projects/<name>/MEMORY.md`. For an existing project elsewhere, use `register_memory_project` with its actual directory and optional aliases. Fernando's own project memory belongs in its registered repository directory. An empty project name is invalid, not shorthand for global.
+
+Use `update_memory` and `delete_memory` with the entry ID and current file revision returned by read/search. Updates retain the ID; stale edits fail. Use explicit supersession when replacing an older instruction. Deletion removes the live entry; private recovery revisions are retained outside memory search and steering. Do not rewrite memory files manually.
+
+Reorganizing memory is a lossless move unless the user explicitly authorizes summarization or deletion. Preserve original text and provenance, account for every source entry in a disposition ledger, and verify destinations before removing source entries. Summaries may help navigation but must not replace the source memories. Keep active instructions separate from historical deployment records.
+
+See [MEMORY_MANAGEMENT.md](MEMORY_MANAGEMENT.md) for storage, catalog, retrieval and recovery details.
+
 ## Reports & Documents
 
 When asked to create a report, document, or deliverable:
@@ -196,27 +221,39 @@ Every SilverBullet notebook has a page called `index` that is loaded by default 
 - When asked to update or create an index, ALWAYS write to the existing `index` page. Never create a separate index page.
 - The `index` page IS the index. It already exists. Just write to it.
 
+### Settings Location
+
+SETTINGS.md lives per-notebook at `data/notebooks/<name>/SETTINGS.md`. The canonical repo copy at `silverbullet/SETTINGS.md` is copied to new notebooks on creation. When editing settings for a specific notebook, update `data/notebooks/<name>/SETTINGS.md` directly (or use `notes_write` with the notebook parameter). The old `data/notes/SETTINGS.md` path was migrated to `data/notebooks/default/SETTINGS.md`.
+
 ## Tools
 
-### On-demand MCP servers
+### Shared MCP tools
 
-Some registered MCP servers are intentionally absent from your current tool context. Before concluding that a capability is unavailable, use the Chat MCP tools:
+Every agent loads one Fernando tools bridge. Enabled backend MCP servers run once in the shared host service. Their schemas are not injected into agent context automatically.
 
-1. `list_mcp_servers()` lists registered servers, capability descriptions, selection, confirmed connection status, errors and pending reload state. Search these descriptions for the capability you need; do not guess server names. `selected` does not mean loaded: require `loaded=true` and `status=connected`.
-2. `load_mcp_servers(servers=["server-name", ...])` enables registered servers for this chat. Batch related servers in one call. It cannot register new server commands or URLs. Already selected and connected servers are a no-op.
-3. If loading returns `queued=true`, END YOUR TURN immediately. Do not poll, wait in a shell, schedule a timer, manually restart Fernando, or continue calling tools. Fernando finishes the turn, reloads the same native conversation, and automatically resumes the pending task.
-4. After resumption, call `list_mcp_servers()` to confirm the requested connections, then continue the original task with the newly available tools. Report failed or unconfirmed connections; do not repeatedly reload failing servers.
+The `mcp_servers` list in initial context names the registered backend servers; a replacement list is supplied only when those names change. For an integration request, start with the relevant server in that list and expand it into tools using the sequence below. Tool schemas are hidden until discovery; their absence from your native tool list does not mean the integration is missing.
 
-Selections persist for this chat without changing global or group defaults. Session Info uses the same state: checked means confirmed connected; pending selections and connection errors are shown separately. For example, load `microsoft-extras` for Microsoft calendars, contacts, OneDrive, OneNote, To Do or authentication tools; ordinary email tools are in `microsoft-mail`.
+1. Use `search_tools(server="server-name")` to enumerate a server's tools, or use `query` to search by capability. Results contain `tools`, `total`, and `next_cursor`; pass each `next_cursor` as `cursor` until null for a complete inventory. Only connected backends appear; use `service_status` for availability and errors.
+2. Use `describe_tools(names=["server.tool"])` to read full instructions and exact input schemas for the tools you need.
+3. Use `call_tool(name="server.tool", arguments={...})` to execute them. Caller identity comes from the runtime, never from model-supplied arguments.
+4. Use `service_status()` to inspect backend availability and connection errors. Disabled servers are enabled globally in Settings, not by reloading the conversation.
 
-Both tools are implemented in `mcp_servers/chat_mcp.py`. Shared selection/status and reload logic lives in `src/services/acp.py`; authenticated endpoints are in `src/routes/web.py`, with runtime ownership in `src/services/service_boundary.py`. Session Info is in `src/templates/chat.html`. See `MCP_PROFILES.md` and `SERVICE_LIFECYCLE.md` for supported behavior.
+Tool discovery and invocation do not require a chat restart. Provider namespaces may appear on the four bridge tools; their meaning is the same across ACP providers. Existing instructions naming tools such as `system.run_steps`, `chat.save_memory`, or `chat.live_canvas` refer to backend tools invoked through `call_tool`.
+
+The bridge is `mcp_servers/tools_bridge.py`, and the shared service is `mcp_servers/tools_service.py`. Session Info displays shared backend status. See `MCP_PROFILES.md` and `SERVICE_LIFECYCLE.md` for supported behavior.
+
+### live_canvas
+
+The `live_canvas` tool works differently from other tools. When called, it returns HTML that you MUST then emit as a triple-backtick `html-canvas` code block in your response text. The chat UI only renders html-canvas blocks that appear in the assistant's message text, not in tool response outputs. The tool is a prompt/reminder mechanism: call it, get the HTML back, then paste it into your response as a code block.
 
 ## Command Execution
 
 MANDATORY: Never use the built-in shell tool (the Kiro CLI `shell` tool). It hangs silently ~30% of the time with no timeout, wasting minutes until the user notices and kills it. Use these MCP tools instead:
 
+MANDATORY: Always use run_steps for any sequence of shell commands (2+). If run_steps fails with a validation error, FIX THE VALIDATION ERROR AND RETRY. Never fall back to individual shell calls as a workaround. Jonathan is extremely serious about this - it gives him visibility into what's happening.
+
 - `@system/run_command` — Single command execution with a **required** timeout. Use this for all individual commands. You must specify how long the command should take; if it exceeds that, the process group is killed and you get an error back immediately. This is the default tool for running any command.
-- `@system/run_steps` — Multi-command pipeline with live progress UI and per-step timeouts. Use when running 3+ sequential commands where the user should see progress. Only for predictable sequences where commands are known upfront.
+- `@system/run_steps`: Multi-command pipeline with live progress UI and per-step timeouts. Use for sequences of 2+ shell commands known upfront.
 - `@system/run_daemon` — Fire-and-forget for long-lived background processes (servers, watchers). Returns immediately with PID.
 
 `run_steps` treats any non-zero exit code as a failure and halts the pipeline. If a command is expected to return non-zero (e.g. `grep` finding no matches), wrap it to coerce the exit code: `grep pattern file || true`.

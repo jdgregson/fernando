@@ -1,4 +1,6 @@
 import threading
+import io
+import json
 import unittest
 from unittest.mock import Mock, patch
 
@@ -6,6 +8,12 @@ from src.services import acp
 
 
 class InitialPromptContextTests(unittest.TestCase):
+    def setUp(self):
+        self.config = {'servers': {'web': {'description': 'Do not inject descriptions'}, 'govee': {'global': False}, 'fernando-tools': {}}}
+        patcher = patch('src.services.context_templates.get_config', return_value=self.config)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_initial_turn_includes_live_group_context_without_panes(self):
         manager = object.__new__(acp.ACPManager)
         manager._lock = threading.Lock()
@@ -55,3 +63,35 @@ class InitialPromptContextTests(unittest.TestCase):
             patch.object(acp, 'count_unread_child_messages', return_value=0),
         ):
             self.assertEqual(manager._initial_prompt_context('self'), '[Pane context: chat_id: self]')
+            self.config['servers']['notes'] = {'description': 'Do not inject schemas or descriptions', 'kiro': {'env': {'TOKEN': 'not-for-context'}}}
+            self.assertEqual(manager._initial_prompt_context('self'), '[Pane context: chat_id: self]')
+
+    def test_server_list_updates_only_after_names_change(self):
+        session = acp.ACPSession('fixture')
+        session.proc = Mock(stdin=io.BytesIO())
+        session._mcp_server_names = ('govee', 'web')
+        prompt = {'method': 'session/prompt', 'params': {'sessionId': 'native', 'prompt': [{'type': 'text', 'text': 'Hello'}]}}
+        session._send(prompt)
+        session._send(prompt)
+        self.config['servers']['notes'] = {'description': 'not-for-context'}
+        session._send(prompt)
+        session._send(prompt)
+        self.config['servers']['govee']['global'] = True
+        session._send(prompt)
+        del self.config['servers']['notes']
+        session._send(prompt)
+        session._send(prompt)
+        sent = [json.loads(line)['params']['prompt'] for line in session.proc.stdin.getvalue().splitlines()]
+        self.assertEqual([len(blocks) for blocks in sent], [1, 1, 2, 1, 1, 2, 1])
+        self.assertEqual(sent[2][0]['text'], '[MCP server list updated]\nmcp_servers: govee, notes, web')
+        self.assertEqual(sent[5][0]['text'], '[MCP server list updated]\nmcp_servers: govee, web')
+        self.assertEqual(prompt['params']['prompt'], [{'type': 'text', 'text': 'Hello'}])
+
+    def test_failed_transport_does_not_acknowledge_context_update(self):
+        session = acp.ACPSession('fixture')
+        session._mcp_server_names = ('web',)
+        session.proc = Mock()
+        session.proc.stdin.flush.side_effect = BrokenPipeError('closed')
+        with self.assertRaises(BrokenPipeError):
+            session._send({'method': 'session/prompt', 'params': {'prompt': []}}, strict=True)
+        self.assertEqual(session._mcp_server_names, ('web',))

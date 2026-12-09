@@ -1,6 +1,8 @@
 """Fernando-owned context selection, global harness settings, and launch snapshots."""
 
 import copy
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -16,6 +18,23 @@ STORE = ROOT / "data" / "context_templates.json"
 RUNTIME = ROOT / "data" / "agent_context"
 HOME = Path.home()
 _lock = threading.RLock()
+_lock_state = threading.local()
+
+
+@contextmanager
+def _config_lock():
+    with _lock:
+        if getattr(_lock_state, 'held', False):
+            yield
+            return
+        STORE.parent.mkdir(parents=True, exist_ok=True)
+        with STORE.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            _lock_state.held = True
+            try:
+                yield
+            finally:
+                _lock_state.held = False
 
 
 def read_jsonc(path):
@@ -76,7 +95,7 @@ def _initial():
         name: {
             "description": info["description"],
             "kiro": {"command": info["command"], "args": info["args"]},
-            "global": False,
+            "global": info['default_enabled'],
         }
         for name, info in BUNDLED_SERVERS.items()
     }
@@ -88,7 +107,7 @@ def _initial():
             item[provider.id] = definition
             item['global_enabled'] = enabled
     for item in servers.values():
-        item["global"] = item.pop("global_enabled", False)
+        item["global"] = item.pop("global_enabled", item.get('global', False))
     if 'microsoft' in imported_servers:
         for name in ('microsoft-mail', 'microsoft-extras'):
             if name not in imported_servers:
@@ -102,11 +121,16 @@ def _initial():
 
 
 def get_config():
-    with _lock:
+    with _config_lock():
         if not STORE.exists():
             _write(STORE, _initial())
         config = read_jsonc(STORE)
-        if migrate_microsoft_profiles(config):
+        migrated = migrate_microsoft_profiles(config)
+        for template in config['templates'].values():
+            if 'servers' in template:
+                del template['servers']
+                migrated = True
+        if migrated:
             config['revision'] += 1
             _write(STORE, config)
             _push_to_harnesses(config)
@@ -141,12 +165,6 @@ def migrate_microsoft_profiles(config):
         replacements[name] = item
     del config['servers']['microsoft']
     config['servers'].update(replacements)
-    for template in config['templates'].values():
-        template['servers'] = list(dict.fromkeys(
-            replacement
-            for name in template.get('servers', [])
-            for replacement in (('microsoft-mail', 'microsoft-extras') if name == 'microsoft' else (name,))
-        ))
     return True
 
 
@@ -203,8 +221,8 @@ def save_config(data):
         item["documents"] = _ids(
             item.get("documents", []), data["documents"], "steering"
         )
-        item["servers"] = _ids(item.get("servers", []), data["servers"], "MCP")
-    with _lock:
+        item.pop('servers', None)
+    with _config_lock():
         current = get_config()
         if data.get("revision") != current["revision"]:
             raise ValueError(
@@ -220,16 +238,18 @@ def _push_to_harnesses(data):
     """Push Fernando's MCP server config to Kiro and OpenCode configs."""
     for provider in providers():
         path, config, key = provider.global_mcp(sys.modules[__name__])
-        config[key] = {
-            name: server_config(item, provider.id)
-            for name, item in data['servers'].items() if item.get('global')
-        }
+        config[key] = bridge_servers(provider.id)
         _write(path, config)
 
 
 def sync_harness_settings():
-    with _lock:
+    with _config_lock():
         _push_to_harnesses(get_config())
+
+
+def bridge_servers(backend):
+    item = {'kiro': {'command': str(ROOT / 'venv' / 'bin' / 'python'), 'args': [str(ROOT / 'mcp_servers' / 'tools_bridge.py')]}}
+    return {'fernando-tools': server_config(item, backend)}
 
 
 def server_config(item, backend):
@@ -267,6 +287,10 @@ def server_config(item, backend):
     return provider.encode_server(shared)
 
 
+def registered_server_names():
+    return sorted(name for name in get_config()['servers'] if name != 'fernando-tools')
+
+
 def resolve(group_id, backend):
     from src.services import groups
     get_provider(backend)
@@ -276,7 +300,6 @@ def resolve(group_id, backend):
         raise ValueError("Group does not exist")
     template_ids = (group or {}).get("template_ids", [])
     docs = [key for key, item in config["documents"].items() if item.get("global")]
-    servers = [key for key, item in config["servers"].items() if item.get("global")]
     templates = []
     initial_prompts = []
     for key in template_ids:
@@ -284,7 +307,6 @@ def resolve(group_id, backend):
         if template:
             templates.append({"id": key, "name": template["name"]})
             docs.extend(template["documents"])
-            servers.extend(template["servers"])
             prompt = template.get("initial_prompt", "")
             if prompt.strip():
                 initial_prompts.append(prompt)
@@ -296,7 +318,8 @@ def resolve(group_id, backend):
         if path in paths:
             continue
         paths.add(path)
-        content = path.read_text()
+        from src.services.memory import context_text
+        content = context_text(path.read_text())
         documents.append(
             {
                 "id": key,
@@ -312,24 +335,9 @@ def resolve(group_id, backend):
         "templates": templates,
         "initial_prompt": "\n\n".join(initial_prompts),
         "documents": documents,
-        "servers": {
-            key: server_config(config["servers"][key], backend)
-            for key in dict.fromkeys(servers)
-        },
+        "servers": bridge_servers(backend),
+        "mcp_server_names": sorted(name for name in config['servers'] if name != 'fernando-tools'),
     }
-
-
-def apply_server_overrides(snapshot, backend, overrides):
-    config = get_config()
-    if 'microsoft' in overrides:
-        selected = overrides.pop('microsoft')
-        for name in ('microsoft-mail', 'microsoft-extras'):
-            overrides.setdefault(name, selected)
-    for name, enabled in overrides.items():
-        if not enabled:
-            snapshot['servers'].pop(name, None)
-        elif name in config['servers']:
-            snapshot['servers'][name] = server_config(config['servers'][name], backend)
 
 
 def clear_inherited_context(env):
@@ -344,7 +352,7 @@ def prepare(session_id, snapshot, backend):
     directory.chmod(0o700)
     instructions = directory / "steering.md"
     instructions.write_text(
-        "\n\n".join(
+        '# MCP servers\nmcp_servers: ' + ', '.join(snapshot['mcp_server_names']) + '\n\n' + "\n\n".join(
             f"# {d['name']}\nSource: {d['path']}\n\n{d['content']}"
             for d in snapshot["documents"]
         )

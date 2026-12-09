@@ -19,3 +19,4 @@ config
 nginx.conf
 docker-compose.override.yml
 .wrangler/
+/MEMORY.md

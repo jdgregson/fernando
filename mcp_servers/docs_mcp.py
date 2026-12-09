@@ -46,7 +46,7 @@ async def list_tools() -> list[Tool]:
     ]
 
 
-@app.call_tool()
+@_mcp_common.concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "create_pdf":
         from docgen import create_pdf

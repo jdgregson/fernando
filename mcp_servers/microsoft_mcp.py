@@ -1551,6 +1551,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
 
 async def create_app(profile):
+    from mcp_servers._mcp_common import concurrent_tool
     if profile not in ('mail', 'extras'):
         raise ValueError('Microsoft profile must be mail or extras')
     tools = [tool for tool in await list_tools() if (tool.name in MAIL_TOOLS) == (profile == 'mail')]
@@ -1561,7 +1562,7 @@ async def create_app(profile):
     async def exposed_tools():
         return tools
 
-    @app.call_tool()
+    @concurrent_tool(app)
     async def exposed_call(name, arguments):
         if name not in names:
             raise ValueError(f'Tool unavailable in microsoft-{profile}: {name}')
