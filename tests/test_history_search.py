@@ -363,6 +363,10 @@ class HistorySearchTests(unittest.TestCase):
         manager = Mock()
         session = SimpleNamespace(history=events, mark_read=Mock(), is_loaded=True, ready=True, _reloading=False, _is_prompting=False, _retry_pending=False, model='test', backend='opencode', provider=Mock(metadata=Mock(return_value={})), mcp_startup=Mock(snapshot=Mock(return_value={})))
         emitted = Mock()
+        def subscribe(register, offset):
+            register()
+            return {'history': events[offset:], 'sync_seq': len(events)}
+        session.subscribe = subscribe
         scope = {'validate_csrf': lambda data: True, 'logger': Mock(), 'request': SimpleNamespace(sid='socket'), 'acp_manager': manager, 'acp_subscribers': {}, 'acp_event_seq': {}, 'emit': emitted, 'replay_events': chat_history.replay_events, 'project_images': project_images, 'time': SimpleNamespace(time=lambda: 0)}
         tree = ast.parse(Path('src/routes/websocket.py').read_text())
         node = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'acp_subscribe')
@@ -380,7 +384,7 @@ class HistorySearchTests(unittest.TestCase):
                 self.assertEqual(merged['params']['update']['content']['text'], 'my-test-1')
                 self.assertTrue(any(event.get('type') == 'fork_boundary' for event in batch['events']))
 
-    def test_live_events_use_persisted_indices_and_ignore_transient_events(self):
+    def test_live_broadcast_preserves_published_indices_and_transient_events(self):
         event = chunk('needle')
         session = SimpleNamespace(history=[{'type': 'user_prompt'}, event, chunk('later')], _lock=threading.RLock())
         manager = Mock()
@@ -390,9 +394,11 @@ class HistorySearchTests(unittest.TestCase):
         tree = ast.parse(Path('src/routes/websocket.py').read_text())
         node = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == 'acp_on_event')
         exec(compile(ast.Module(body=[node], type_ignores=[]), '<handler>', 'exec'), scope)
-        scope['acp_on_event']('aaaaaaaa', event)
+        scope['broadcast_sessions_list'] = Mock()
+        scope['acp_on_event']('aaaaaaaa', {**event, 'sequence': 1, 'history_start': 1, 'history_end': 1})
         sent = socket.emit.call_args.args[1]['event']
+        self.assertEqual(socket.emit.call_args.args[1]['seq'], 1)
         self.assertEqual((sent['history_start'], sent['history_end']), (1, 1))
         self.assertNotIn('history_start', event)
-        scope['acp_on_event']('aaaaaaaa', {'type': 'session_ready'})
+        scope['acp_on_event']('aaaaaaaa', {'type': 'session_ready', 'sequence': 2})
         self.assertNotIn('history_start', socket.emit.call_args.args[1]['event'])

@@ -1,5 +1,6 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -81,7 +82,14 @@ class EmailDispatchTests(unittest.TestCase):
 
     def test_invalid_provider_is_rejected(self):
         rule = {**self.rule, 'trigger': {'type': 'inbound', 'from': 'frank@example.com'}, 'backend': 'invalid'}
-        self.assertEqual(automation.validate_rule(rule), (False, 'Agent provider must be kiro or opencode'))
+        self.assertEqual(automation.validate_rule(rule), (False, 'Unknown agent provider'))
+
+    def test_registered_providers_are_accepted(self):
+        from src.services.providers import provider_ids
+        for backend in provider_ids():
+            with self.subTest(backend=backend):
+                rule = {**self.rule, 'trigger': {'type': 'inbound', 'from': 'frank@example.com'}, 'backend': backend}
+                self.assertEqual(automation.validate_rule(rule), (True, None))
 
     def test_owner_opt_in_routes_to_existing_busy_chat_without_new_agent(self):
         sid = self.create_session()
@@ -177,6 +185,8 @@ class EmailDispatchTests(unittest.TestCase):
         session = self.sessions[sid]
         session.start = Mock(side_effect=lambda: self.ready(session))
         manager = acp.ACPManager.__new__(acp.ACPManager)
+        manager._lock = threading.RLock()
+        manager.sessions = self.sessions
         manager._save = Mock()
         manager._save_pid_map = Mock()
         manager._start_new(sid, session)

@@ -60,6 +60,8 @@ assert.equal(requests[0][1].csrf_token, 'csrf');
 assert.equal(requests[0][1].action, 'cancel');
 assert.equal(requests[0][1].session_id, row.session_id);
 requests[0][2](null, {schedule: {...row, status: 'canceled'}});
+assert.ok(message.textContent.startsWith('Scheduled to resume'));
+sandbox.addScheduledResume({...row, status: 'canceled'});
 assert.equal(messages.children.length, 1);
 assert.ok(message.textContent.startsWith('Resume canceled'));
 assert.equal(body.children.at(-1).querySelectorAll('button').length, 0);

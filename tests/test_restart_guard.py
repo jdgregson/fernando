@@ -100,7 +100,7 @@ class RestartGuardTests(unittest.TestCase):
         process.run.return_value = SimpleNamespace(returncode=1, stderr="Restart blocked: 2 agents are currently working", stdout="")
         save = Mock()
         import os
-        scope = {"subprocess": process, "os": os, "PROJECT_ROOT": str(ROOT), "json": json, "TextContent": SimpleNamespace, "save_continuation": save}
+        scope = {"subprocess": process, "os": os, "PROJECT_ROOT": str(ROOT), "json": json, "TextContent": SimpleNamespace, "save_continuation": save, "repository_tools": SimpleNamespace(TOOLS=[])}
         exec(compile(ast.Module(body=[function], type_ignores=[]), "system_mcp.py", "exec"), scope)
         for name in ("mutate", "reboot"):
             for force in (False, True):

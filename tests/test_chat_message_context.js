@@ -38,7 +38,7 @@ for (const collapsed of [false, true]) {
     assert.equal(message.dataset.promptContext, prefix);
     if (collapsed) assert.equal(message.children[2].textContent, 'Read the notebook.');
     else assert.equal(message.renderedBody, 'Read the notebook.');
-    sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest() { return message; }});
+    sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest(selector) { return selector === '.msg' ? message : null; }});
     body.children.at(-1).children[0].onclick();
     const modal = body.children.at(-1).children[0];
     assert.equal(modal.children[0].children[0].textContent, 'Message Context');
@@ -48,7 +48,7 @@ for (const collapsed of [false, true]) {
 const plain = sandbox.addUserMessage('No prefix', false);
 assert.equal(plain.dataset.promptContext, '');
 assert.equal(plain.renderedBody, 'No prefix');
-sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest() { return plain; }});
+sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest(selector) { return selector === '.msg' ? plain : null; }});
 body.children.at(-1).children[0].onclick();
 assert.equal(body.children.at(-1).children[0].children[1].textContent, 'No context was attached to this message.');
 console.log('Per-message context hiding, menu, and safe modal rendering passed');
@@ -57,14 +57,14 @@ let toggled = null;
 sandbox.messagePins.toggle = message => { toggled = message; };
 plain.dataset.pinKey = 'user:1:0';
 for (const role of ['user', 'assistant']) {
-    sandbox.showMsgContextMenu(10, 10, 1, role, {closest() { return plain; }});
+    sandbox.showMsgContextMenu(10, 10, 1, role, {closest(selector) { return selector === '.msg' ? plain : null; }});
     const menu = body.children.at(-1);
-    assert.equal(menu.children.length, role === 'user' ? 3 : 1);
+    assert.equal(menu.children.length, 3);
     const pin = menu.children.at(-1);
     assert.equal(pin.children[0].textContent, 'Pin message');
     pin.onclick();
     assert.equal(toggled, plain);
 }
 sandbox.messagePins.pins.add(plain.dataset.pinKey);
-sandbox.showMsgContextMenu(10, 10, 1, 'assistant', {closest() { return plain; }});
-assert.equal(body.children.at(-1).children[0].children[0].textContent, 'Unpin message');
+sandbox.showMsgContextMenu(10, 10, 1, 'assistant', {closest(selector) { return selector === '.msg' ? plain : null; }});
+assert.equal(body.children.at(-1).children.at(-1).children[0].textContent, 'Unpin message');

@@ -22,7 +22,8 @@ function fixture(t) {
         bottom: () => { messages.scrollTop = 1700; },
         save: (key, value, done) => {
             if (value) stored.add(key); else stored.delete(key);
-            done([...stored]);
+            pins.receive([...stored]);
+            done();
         },
     });
     function add(role, turn, top, height = 100) {

@@ -18,6 +18,7 @@ function fixture(t) {
         searchNavigation: {reset() {}, loaded() {}},
         resetStallTimer() {}, resetTaskBar() {}, scrollToBottom() {}, updateHeaderStats() {},
         _activateCanvases() {}, collapseCodeBlocks() {}, highlightDiffs() {},
+        renderMcpAlert() {}, refreshSessionMcp() {},
     });
     vm.runInContext(`
         let sessionId = 'aaaaaaaa', csrfToken = 'test', _historyReplayPending = false, _historyReplayEvents = [];

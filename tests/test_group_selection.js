@@ -49,7 +49,7 @@ test('right clicks bubble from the message body to its message menu', () => {
         assert.equal(target, label);
         calls++;
     };
-    win.addMsgContextMenu(message, label, 4, 'assistant');
+    win.addMsgContextMenu(label, 4, 'assistant');
     for (const target of [message, label, message.querySelector('pre')]) {
         const event = new win.MouseEvent('contextmenu', {bubbles: true, cancelable: true});
         target.dispatchEvent(event);

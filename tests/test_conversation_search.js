@@ -166,6 +166,7 @@ test('group menu inserts a scoped query and progressive replies accumulate witho
     win.dismissContextMenus = () => win.document.querySelectorAll('.group-context-menu').forEach(menu => menu.remove());
     win.trackContextMenu = () => {};
     win.appendPageTitleAction = () => {};
+    win._cachedGroups = [{id: 'a5055f9f', name: 'Group 0'}];
     const input = win.document.getElementById('archiveSearch');
     input.value = '"needle phrase"';
     win.showGroupContextMenu('a5055f9f', 10, 10, 1);

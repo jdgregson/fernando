@@ -76,6 +76,8 @@ for (const draft of ['', 'Existing draft']) {
         assert.equal(edit.disabled, true);
         acknowledge({text: 'first\n\nsecond'});
         assert.equal(input.value, 'first\n\nsecond' + (draft ? '\n\n' + draft : ''));
+        assert.ok(win.document.querySelector('[data-queue-id]'));
+        win.removeQueuedAgentMessage('queued');
         assert.equal(win.document.querySelector('[data-queue-id]'), null);
         assert.equal(win.document.activeElement, input);
         assert.equal(inputEvents, 1);
@@ -90,7 +92,7 @@ test('failed queue edit does not restore text or change draft', t => {
     const errors = [];
     Object.assign(win, {
         csrfToken: 'csrf', sessionId: 'recipient',
-        addSystemMessage: text => errors.push(text),
+        showAlert: text => errors.push(text),
         socket: {emit: (name, data, callback) => callback({error: 'Message is no longer queued'})}
     });
     const source = fs.readFileSync('src/templates/chat.html', 'utf8');
@@ -146,7 +148,8 @@ test('Send appears beside Stop only with text and queues without disturbing the 
     });
     const source = fs.readFileSync('src/templates/chat.html', 'utf8');
     win.eval(source.slice(source.indexOf('    function updateQueueSendButton('), source.indexOf('    function setStatus(')));
-    win.eval(source.slice(source.indexOf('    function sendMessage('), source.indexOf("    socket.on('acp_session_slept'")));
+    const sendStart = source.indexOf('    function sendMessage(');
+    win.eval(source.slice(sendStart, source.indexOf('\n    }', sendStart) + 6));
     const input = win.document.getElementById('chat-message');
     const send = win.document.getElementById('queueSendBtn');
     win.updateQueueSendButton();
@@ -186,7 +189,8 @@ for (const initialState of ['connecting', 'sleeping']) {
         });
         const source = fs.readFileSync('src/templates/chat.html', 'utf8');
         win.eval(source.slice(source.indexOf('    function updateQueueSendButton('), source.indexOf('    function updateHeaderStats(')));
-        win.eval(source.slice(source.indexOf('    function sendMessage('), source.indexOf("    socket.on('acp_session_slept'")));
+        const sendStart = source.indexOf('    function sendMessage(');
+        win.eval(source.slice(sendStart, source.indexOf('\n    }', sendStart) + 6));
         const input = win.document.getElementById('chat-message');
         const button = win.document.getElementById('queueSendBtn');
         button.onclick = win.sendMessage;

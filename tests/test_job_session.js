@@ -176,7 +176,7 @@ test('job agents are contiguous beneath their collapsible owner', t => {
     assert.ok(keys().includes('chat:33333333'));
 });
 
-test('archived subagents default hidden but checkbox and matching searches reveal them', t => {
+test('archived subagents default visible and can be hidden or revealed by search', t => {
     const w = workspace();
     t.after(() => w.win.close());
     w.win.switchToArchived();
@@ -188,13 +188,13 @@ test('archived subagents default hidden but checkbox and matching searches revea
     ]});
     const visible = id => w.win.document.querySelector('[data-session="chat:' + id + '"]').style.display !== 'none';
     assert.equal(visible('11111111'), true);
+    assert.equal(visible('22222222'), true);
+    assert.equal(visible('33333333'), true);
+    assert.equal(visible('44444444'), true);
+    w.win.document.getElementById('includeArchivedSubagents').checked = false;
+    w.win.filterArchivedEntries('');
     assert.equal(visible('22222222'), false);
     assert.equal(visible('33333333'), false);
-    assert.equal(visible('44444444'), true);
-    w.win.document.getElementById('includeArchivedSubagents').checked = true;
-    w.win.filterArchivedEntries('');
-    assert.equal(visible('22222222'), true);
-    w.win.document.getElementById('includeArchivedSubagents').checked = false;
     w.win.document.getElementById('archiveSearch').value = 'hidden evidence';
     w.win.filterArchived();
     const requestId = vm.runInContext('conversationSearchRequest', w.context);

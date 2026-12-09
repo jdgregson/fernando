@@ -22,15 +22,19 @@ function workspace() {
             hidden: false,
             addEventListener: (event, callback) => { listeners[event] = callback; },
             getElementById: id => {
-                if (!elements.has(id)) elements.set(id, {style: {}, classList: {add() {}, remove() {}}, querySelector: () => null});
+                if (!elements.has(id)) elements.set(id, {style: {}, classList: {add() {}, remove() {}}, querySelector: () => null, setAttribute() {}});
                 return elements.get(id);
             }
         },
         socket: {connected: false, on: (event, callback) => { events[event] = callback; }, io: {on() {}}},
-        fetch: (url, options) => new Promise(resolve => requests.push({url, options, resolve})),
+        AbortSignal,
+        fetch: (url, options) => url === '/api/agents/working'
+            ? Promise.resolve({ok: true, json: async () => ({working_count: 0})})
+            : new Promise(resolve => requests.push({url, options, resolve})),
         setTimeout: callback => timers.push(callback),
-        setInterval: callback => intervals.push(callback),
+        setInterval: callback => { if (callback.name !== 'refreshWorkingAgentCount') intervals.push(callback); },
         clearInterval() {},
+        clearTimeout() {},
         startMutateHelix: () => state.animationStarts++,
         stopMutateHelix: () => state.animationStops++,
         healthModalOpen: false,

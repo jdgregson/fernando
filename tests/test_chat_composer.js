@@ -52,6 +52,7 @@ for (const userAgent of ['iPhone', 'Desktop']) {
             clearTimeout() {},
             setTimeout(callback) { timers.push(callback); return timers.length; },
             sendMessage() { sent++; },
+            updateQueueSendButton() {},
         });
         vm.runInContext(inputCode, sandbox);
         assert.equal(input.value, saved);

@@ -52,8 +52,7 @@ async function main() {
         const row = section.children[2];
         const checkbox = row.children[1];
         assert.equal(checkbox.checked, state.loaded);
-        assert.equal(checkbox.indeterminate, (state.pending || state.reloading) && state.selected !== state.loaded);
-        assert.equal(checkbox.disabled, state.reloading);
+        assert.equal(checkbox.disabled, true);
         assert(row.children[0].title.includes('Optional capability'));
         if (state.status === 'failed') assert(row.children[0].title.includes('Connection failed'));
     }
@@ -63,11 +62,11 @@ async function main() {
     opened = true;
     await sandbox.refresh();
     assert.equal(fetches, 6);
-    for (const event of ['mcp_status', 'mcp_selection', 'session_ready', 'session_loading']) {
+    for (const event of ['mcp_status', 'session_ready', 'session_loading']) {
         const handler = source.slice(source.indexOf(`if (evt.type === '${event}')`));
         assert(handler.slice(0, 180).includes('refreshSessionMcp();'), event);
     }
-    console.log('MCP modal: pending/loaded/failed, reopen refresh and event synchronization passed');
+    console.log('MCP modal: read-only shared status, reopen refresh and event synchronization passed');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
