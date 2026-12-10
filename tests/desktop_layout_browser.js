@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE);
+
+const root = path.resolve(__dirname, '..');
+const bootstrap = `
+window.fixtureEvents = new Map();
+window.fixtureEmitted = [];
+window.socket = {connected: true, on: (name, handler) => fixtureEvents.set(name, handler), emit: (name, data) => fixtureEmitted.push({name, data}), timeout() {return this;}, io: {on() {}}};
+window.io = () => window.socket;
+window.emitWithCsrf = (name, data) => fixtureEmitted.push({name, data});
+window.applyProviderSettings = () => {};
+window.FERNANDO_API_KEY = 'fixture';
+window.showConfirm = () => Promise.resolve(true);
+`;
+const hostScripts = ['modal', 'panes', 'session-adapters', 'file-session', 'terminal', 'desktop-layout', 'sessions', 'chat', 'mobile'];
+const server = http.createServer((request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    if (url.pathname === '/') {
+        let html = fs.readFileSync(path.join(root, 'src/templates/index.html'), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+        html = html.replace(/\{%[\s\S]*?%\}/g, '').replace(/\{\{[\s\S]*?\}\}/g, '');
+        const scripts = '<script>' + bootstrap + '</script><script src="/static/vendor/wterm/wterm.bundle.js"></script>' + hostScripts.map(name => `<script src="/static/js/${name}.js"></script>`).join('');
+        response.setHeader('Content-Type', 'text/html');
+        response.end(html.replace('</body>', scripts + '<script>paneController.installBridge();paneController.installFocusPolicy();window.fixtureReady=true;</script></body>'));
+        return;
+    }
+    if (url.pathname.startsWith('/chat/')) {
+        let html = fs.readFileSync(path.join(root, 'src/templates/chat.html'), 'utf8');
+        html = html.replaceAll('{{ acp_session_id }}', url.pathname.split('/')[2]).replaceAll('{{ api_key }}', 'fixture').replaceAll('{{ home_dir }}', '/home/fixture').replaceAll('{{ agent_cwd }}', '/home/fixture');
+        html = html.replace(/<script[^>]+socket.io-client[^>]*><\/script>/, '');
+        response.setHeader('Content-Type', 'text/html');
+        response.end(html.replace('<head>', '<head><script>' + bootstrap + '</script>'));
+        return;
+    }
+    if (url.pathname.startsWith('/api/')) {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({prompts: [], servers: [], enabled: false, authorized: false}));
+        return;
+    }
+    const file = path.resolve(root, 'src', '.' + url.pathname);
+    if (!file.startsWith(path.join(root, 'src/static') + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        response.writeHead(404).end();
+        return;
+    }
+    const types = {'.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml'};
+    response.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
+    response.end(fs.readFileSync(file));
+});
+
+(async () => {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH, headless: true, args: ['--no-sandbox']});
+    const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const address = `http://127.0.0.1:${server.address().port}`;
+    await page.goto(address);
+    await page.waitForFunction(() => window.fixtureReady);
+    await page.evaluate(async () => {
+        await paneController.open('chat:first');
+        window.fixtureFirstFrame = document.querySelector('#browser1 iframe');
+        toggleSplit();
+        await paneController.open('chat:second');
+        desktopLayout.split(1, 'right', 'chat:third');
+        desktopLayout.split(2, 'right', 'chat:fourth');
+        window._urlParamsProcessed = true;
+        syncUrlParams();
+    });
+    await page.frameLocator('#browser4 iframe').locator('#chat-message').waitFor();
+    const boxes = await page.evaluate(() => desktopLayout.ids().map(id => {
+        const rect = paneController.elements(id).container.getBoundingClientRect();
+        return {id, x: rect.x, y: rect.y, width: rect.width, height: rect.height};
+    }));
+    assert.equal(boxes.length, 4);
+    assert.ok(boxes.every(box => box.width >= 240 && box.height >= 160));
+    assert.ok(boxes.every(box => box.x + box.width <= 1441 && box.y + box.height <= 1001));
+    assert.equal(boxes[0].x, boxes[2].x);
+    assert.equal(boxes[1].x, boxes[3].x);
+    assert.equal(await page.evaluate(() => fixtureFirstFrame === document.querySelector('#browser1 iframe')), true);
+    await page.frameLocator('#browser3 iframe').locator('#chat-message').fill('retained draft in third pane');
+    await page.frameLocator('#browser3 iframe').locator('#chat-message').click();
+    await page.waitForFunction(() => activeTerminal === 3);
+    const divider = page.locator('.pane-divider-x').first();
+    const box = await divider.boundingBox();
+    await page.mouse.move(box.x + 3, box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 83, box.y + 30);
+    await page.mouse.up();
+    assert.equal(await page.frameLocator('#browser3 iframe').locator('#chat-message').inputValue(), 'retained draft in third pane');
+    assert.equal(await page.evaluate(() => fixtureFirstFrame === document.querySelector('#browser1 iframe')), true);
+    await page.evaluate(() => {
+        const adapter = paneController.sessionTypes.get('terminal');
+        document.getElementById('sessionList').replaceChildren(paneController.sidebarItem({key: 'Shell-fixture', name: 'Shell-fixture', adapter}));
+    });
+    await page.locator('.session-item[data-session="Shell-fixture"]').dragTo(page.locator('.terminals-wrapper'), {targetPosition: {x: 100, y: 465}});
+    await page.waitForFunction(() => desktopLayout.ids().length === 5 && termInstances['Shell-fixture']?.ready);
+    assert.equal(await page.evaluate(() => paneController.get(5).terminalSession), 'Shell-fixture');
+    await page.locator('#terminal5 .wterm').click();
+    await page.keyboard.type('echo routing');
+    assert.equal(await page.evaluate(() => fixtureEmitted.some(event => event.name === 'input' && event.data.terminal === 5)), true);
+    const saved = await page.evaluate(() => desktopLayout.serialize());
+    await page.reload();
+    await page.waitForFunction(() => window.fixtureReady);
+    await page.evaluate(() => paneController.restore());
+    assert.equal(await page.evaluate(() => desktopLayout.serialize()), saved);
+    await page.frameLocator('#browser4 iframe').locator('#chat-message').click();
+    await page.waitForFunction(() => activeTerminal === 4);
+    const phone = await browser.newPage({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'});
+    await phone.goto(address + '/?session=chat:phone1&session2=chat:phone2&split=1');
+    await phone.waitForFunction(() => window.fixtureReady);
+    await phone.evaluate(() => paneController.restore());
+    assert.equal(await phone.evaluate(() => desktopLayout.enabled), false);
+    assert.equal(await phone.locator('.pane-layout-controls').count(), 0);
+    assert.equal(await phone.locator('.terminals-wrapper > .terminal-container').count(), 2);
+    assert.equal(await phone.locator('#terminal1-container').evaluate(element => element.style.width), '');
+    console.log(JSON.stringify({boxes, browserErrors: errors, phoneLegacyLayout: true, actualComposerActivation: true, draftSurvivedResize: true, restoration: true, nativeSidebarDrag: true, fifthPaneTerminalInput: true}, null, 2));
+    assert.deepEqual(errors, []);
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+})().catch(error => { console.error(error); process.exit(1); });

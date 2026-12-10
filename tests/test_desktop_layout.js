@@ -1,0 +1,178 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {test} = require('node:test');
+const {JSDOM} = require('jsdom');
+
+function workspace({phone = false, search = ''} = {}) {
+    const dom = new JSDOM(fs.readFileSync('src/templates/index.html', 'utf8'), {url: 'https://fernando.test/' + search, runScripts: 'outside-only', pretendToBeVisual: true});
+    const win = dom.window;
+    const context = dom.getInternalVMContext();
+    const emitted = [];
+    const events = new Map();
+    if (phone) {
+        Object.defineProperty(win.navigator, 'userAgent', {value: 'iPhone'});
+        win.innerWidth = 390;
+    }
+    win.socket = {on: (name, handler) => events.set(name, handler), connected: true};
+    win.emitWithCsrf = (name, data) => emitted.push({name, data});
+    win.doFit = win.scrollBy = win.applyProviderSettings = () => {};
+    win.showConfirm = () => Promise.resolve(true);
+    win.showAlert = message => { win.fixtureAlert = message; };
+    win.FERNANDO_API_KEY = 'fixture';
+    win._paneSession = {1: null, 2: null};
+    win.term1 = win.term2 = {focus() {}};
+    win.getTermForPane = () => null;
+    win.showTermInPane = () => ({ready: true, firstAttach: false, wterm: {focus() {}}});
+    win.ResizeObserver = class {observe() {}};
+    const host = win.document.querySelector('.terminals-wrapper');
+    Object.defineProperty(host, 'clientWidth', {value: 1200});
+    Object.defineProperty(host, 'clientHeight', {value: 800});
+    host.getBoundingClientRect = () => ({left: 0, top: 0, width: 1200, height: 800});
+    for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'desktop-layout', 'sessions', 'chat', 'mobile']) {
+        vm.runInContext(fs.readFileSync('src/static/js/' + name + '.js', 'utf8'), context);
+    }
+    const controller = vm.runInContext('paneController', context);
+    const layout = vm.runInContext('desktopLayout', context);
+    controller.installBridge();
+    return {dom, win, context, controller, layout, host, emitted, events};
+}
+
+test('desktop makes a four-pane grid without replacing existing documents and restores every location', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    await w.controller.open('chat:first');
+    const frame = w.controller.elements(1).browser.firstChild;
+    w.layout.toggle();
+    await w.controller.open('chat:second');
+    assert.equal(w.layout.split(1, 'right', 'chat:third'), true);
+    assert.equal(w.layout.split(2, 'right', 'chat:fourth'), true);
+    assert.deepEqual(Array.from(w.layout.ids()), [1, 3, 2, 4]);
+    assert.equal(w.controller.elements(1).browser.firstChild, frame);
+    assert.equal(w.layout.rectangles.get(3).top, 0);
+    assert.equal(w.layout.rectangles.get(4).left, w.layout.rectangles.get(3).left);
+    assert.equal(w.layout.rectangles.get(4).top, w.layout.rectangles.get(2).top);
+    const value = w.layout.serialize();
+    const restored = workspace({search: '?layout=' + encodeURIComponent(value)});
+    t.after(() => restored.win.close());
+    restored.controller.restore();
+    assert.equal(restored.layout.serialize(), value);
+    assert.equal(restored.controller.fullContext(4).pane4.type, 'chat');
+    const active = restored.emitted.filter(event => event.name === 'acp_set_active_panes').at(-1);
+    assert.deepEqual(Array.from(active.data.session_ids).sort(), ['first', 'fourth', 'second', 'third']);
+});
+
+test('phone leaves markup and styles untouched and retains legacy restoration and toggle', t => {
+    const w = workspace({phone: true, search: '?session=chat:first&session2=chat:second&split=1&active=1'});
+    t.after(() => w.win.close());
+    assert.equal(w.layout.enabled, false);
+    assert.equal(w.host.className, 'terminals-wrapper');
+    assert.equal(w.host.children.length, 2);
+    assert.equal(w.win.document.querySelector('.pane-layout-controls'), null);
+    w.controller.restore();
+    assert.equal(w.controller.sessionKey(1), 'chat:first');
+    assert.equal(w.controller.sessionKey(2), 'chat:second');
+    assert.equal(vm.runInContext('activeTerminal', w.context), 1);
+    w.controller.toggleSplit();
+    assert.equal(w.controller.elements(2).container.classList.contains('hidden'), true);
+    w.controller.toggleSplit();
+    assert.equal(w.controller.elements(2).container.classList.contains('hidden'), false);
+    for (const id of [1, 2]) assert.equal(w.controller.elements(id).container.style.width, '');
+    assert.equal(new URL(w.win.location.href).searchParams.has('layout'), false);
+});
+
+test('dragging a real sidebar item previews, splits on drop, and cancels without changing layout', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    await w.controller.open('chat:first');
+    const adapter = w.controller.sessionTypes.get('chat');
+    const item = w.controller.sidebarItem({key: 'chat:second', id: 'second', name: 'Second', adapter});
+    w.win.document.getElementById('sessionList').appendChild(item);
+    const data = new Map();
+    const transfer = {setData: (key, value) => data.set(key, value), getData: key => data.get(key), types: ['application/x-session-key']};
+    const dispatch = (element, name, x = 1100, y = 400) => {
+        const event = new w.win.Event(name, {bubbles: true, cancelable: true});
+        Object.assign(event, {dataTransfer: transfer, clientX: x, clientY: y});
+        element.dispatchEvent(event);
+    };
+    dispatch(item, 'dragstart');
+    assert.ok(w.layout.dropLayer);
+    dispatch(w.layout.dropLayer, 'dragover');
+    assert.equal(w.layout.dropLayer.firstChild.textContent, 'Split right');
+    assert.equal(w.layout.dropLayer.firstChild.hidden, false);
+    assert.equal(w.layout.ids().length, 1);
+    dispatch(w.layout.dropLayer, 'drop');
+    assert.equal(w.layout.ids().length, 2);
+    assert.equal(w.controller.sessionKey(3), 'chat:second');
+    assert.equal(w.layout.dropLayer, null);
+    dispatch(item, 'dragstart');
+    dispatch(item, 'dragend');
+    assert.equal(w.layout.dropLayer, null);
+    assert.equal(w.layout.ids().length, 2);
+});
+
+test('resize respects minimum size and closing a pane preserves sessions and rejects stale frame activation', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    await w.controller.open('chat:first');
+    w.layout.split(1, 'right', 'chat:second');
+    const oldFrame = w.controller.elements(3).browser.firstChild;
+    const oldWindow = oldFrame.contentWindow;
+    const before = w.layout.rectangles.get(1).width;
+    w.layout.dividers[0].dispatchEvent(new w.win.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    assert.equal(w.layout.rectangles.get(1).width, before + 20);
+    assert.equal(w.controller.elements(3).browser.firstChild, oldFrame);
+    for (let count = 0; count < 60; count++) w.layout.dividers[0].dispatchEvent(new w.win.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    assert.equal(w.layout.rectangles.get(3).width, 240);
+    assert.equal(w.layout.split(3, 'right', 'chat:third'), false);
+    await w.layout.close(3);
+    assert.deepEqual(Array.from(w.layout.ids()), [1]);
+    assert.equal(w.controller.iframePane(oldWindow), null);
+    assert.equal(w.emitted.some(event => event.name === 'acp_close'), false);
+    assert.equal(vm.runInContext('activeTerminal', w.context), 1);
+});
+
+test('malformed persisted trees are rejected before creating panes', t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    const params = new URLSearchParams({layout: JSON.stringify({version: 1, tree: {axis: 'x', ratio: .5, first: 1, second: 1}, sessions: {}, active: 1})});
+    assert.throws(() => w.layout.restore(params), /Duplicate pane/);
+    assert.equal(w.controller.panes.size, 2);
+});
+
+test('pane closure waits for document saving and keeps a changed document open', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.split(1, 'right', 'jupyter:fixture');
+    const frame = w.controller.elements(3).browser.firstChild;
+    let finish;
+    let version = 1;
+    const notebook = {dirty: true, toJSON: () => ({version}), set_dirty(value) {this.dirty = value;}, save_notebook: () => new Promise(resolve => {finish = resolve;})};
+    frame.contentWindow.Jupyter = {notebook};
+    const closing = w.layout.close(3);
+    assert.equal(w.layout.ids().length, 2);
+    version = 2;
+    notebook.dirty = false;
+    finish();
+    await closing;
+    assert.equal(w.layout.ids().length, 2);
+    assert.equal(w.controller.elements(3).browser.firstChild, frame);
+    assert.equal(notebook.dirty, true);
+    assert.match(w.win.fixtureAlert, /unsaved changes/);
+});
+
+test('moving terminals among extra panes detaches stale viewers and reconnect restores the visible viewer', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.split(1, 'right', 'Shell-fixture');
+    w.layout.split(1, 'bottom', 'Shell-fixture');
+    assert.equal(w.controller.get(3).terminalSession, null);
+    assert.equal(w.controller.get(4).terminalSession, 'Shell-fixture');
+    assert.equal(w.win._paneSession[3], null);
+    assert.equal(w.win._paneSession[4], 'Shell-fixture');
+    assert.ok(w.emitted.some(event => event.name === 'detach_viewer' && event.data.terminal === 3));
+    w.emitted.length = 0;
+    w.win._doForeground();
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.ok(w.emitted.some(event => event.name === 'attach_session' && event.data.terminal === 4 && event.data.session === 'Shell-fixture'));
+});

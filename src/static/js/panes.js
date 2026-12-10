@@ -18,6 +18,14 @@ const paneController = {
         return this.panes.get(id);
     },
 
+    visibleIds() {
+        return [...this.panes.keys()].filter(id => !this.elements(id).container.classList.contains('hidden'));
+    },
+
+    contextIds() {
+        return typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? this.visibleIds() : [...this.panes.keys()];
+    },
+
     register(type, adapter) {
         if (this.sessionTypes.has(type)) throw new Error('Duplicate pane session type: ' + type);
         for (const method of ['matches', 'mount', 'context', 'sessions', 'sidebar']) {
@@ -202,7 +210,7 @@ const paneController = {
         } : null;
         item.addEventListener('click', event => this.select(key, event, item, rename));
         this.bindContextMenu(item, (event, x, y) => showSessionContextMenu(key, x, y, rename, close, view.sleep, view.clone, view.collapse));
-        if (!session.pinned && view.draggable !== false) {
+        if ((!session.pinned || (typeof desktopLayout !== 'undefined' && desktopLayout.enabled)) && view.draggable !== false) {
             makeSessionDraggable(item, key);
         }
         return item;
@@ -215,7 +223,7 @@ const paneController = {
             return;
         }
         if (!adapter.skipSelectionHighlight) highlightSidebarItem(key);
-        const existing = adapter.activateExisting && [...this.panes.keys()].find(pane => this.get(pane).contentKey === key);
+        const existing = adapter.activateExisting && this.contextIds().find(pane => this.get(pane).contentKey === key);
         if (existing) setActiveTerminal(existing, true);
         else this.open(adapter.selectionKey ? adapter.selectionKey(key) : key);
         if (window.innerWidth <= 500) document.getElementById('sidebar').classList.remove('open');
@@ -224,6 +232,7 @@ const paneController = {
     restore(sessions = null) {
         if (window._urlParamsProcessed || this.get(1).terminalSession || this.get(1).surface === 'browser') return false;
         const params = new URLSearchParams(window.location.search);
+        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled && params.has('layout')) return desktopLayout.restore(params, sessions);
         const first = params.get('session');
         const second = params.get('session2');
         const available = key => {
@@ -260,6 +269,10 @@ const paneController = {
     showBrowser(id, contentKey) {
         const state = this.get(id);
         const elements = this.elements(id);
+        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled && state.surface === 'terminal' && state.terminalSession) {
+            emitWithCsrf('detach_viewer', {terminal: id});
+            _paneSession[id] = null;
+        }
         if (state.contentKey !== contentKey) this.release(id);
         state.surface = 'browser';
         state.contentKey = contentKey;
@@ -280,8 +293,9 @@ const paneController = {
         if (!adapter?.ready) throw new Error('Session has no ready lifecycle: ' + key);
         for (const pane of this.panes.keys()) {
             if (this.get(pane).surface !== 'browser' || this.get(pane).contentKey !== key) continue;
+            if (adapter.firstReadyOnly && typeof desktopLayout !== 'undefined' && desktopLayout.enabled && this.elements(pane).browser.querySelector('iframe')) continue;
             adapter.ready({ pane, key, browser: this.elements(pane).browser });
-            if (adapter.firstReadyOnly) break;
+            if (adapter.firstReadyOnly && !(typeof desktopLayout !== 'undefined' && desktopLayout.enabled)) break;
         }
         refreshSidebarHighlights();
         syncUrlParams();
@@ -357,7 +371,7 @@ const paneController = {
             document.title = override;
             return;
         }
-        const pane = isSplit ? 1 : activeTerminal;
+        const pane = typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? desktopLayout.ids()[0] : (isSplit ? 1 : activeTerminal);
         const key = this.sessionKey(pane);
         const groupId = key && _cachedSessionGroups[key];
         const group = groupId && _cachedGroups.find(group => group.id === groupId);
@@ -407,6 +421,14 @@ const paneController = {
             if (Date.now() - _lastDirectPaneTouch < 2000 && _lastDirectPaneTarget !== termNum) return;
         }
         activeTerminal = termNum;
+        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
+            desktopLayout.activate(termNum);
+            updateKbdBtn();
+            updateMobileControls();
+            syncUrlParams();
+            broadcastPaneActive();
+            return;
+        }
         const otherPane = termNum === 1 ? 2 : 1;
         const otherTerm = otherPane === 1 ? (typeof term1 !== 'undefined' ? term1 : null) : (typeof term2 !== 'undefined' ? term2 : null);
         if (otherTerm && otherTerm.element) {
@@ -433,6 +455,10 @@ const paneController = {
     },
 
     toggleSplit() {
+        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
+            desktopLayout.toggle();
+            return;
+        }
         isSplit = !isSplit;
         if (isSplit) {
             document.getElementById('terminal1-container').classList.remove('hidden');
@@ -453,7 +479,7 @@ const paneController = {
     },
 
     iframePane(source) {
-        for (const id of this.panes.keys()) {
+        for (const id of this.contextIds()) {
             const iframe = this.elements(id).browser.querySelector('iframe');
             if (iframe && iframe.contentWindow === source) return id;
         }
@@ -468,7 +494,8 @@ const paneController = {
 
     fullContext(requestingPane) {
         const context = { split: isSplit };
-        for (const pane of this.panes.keys()) context['pane' + pane] = this.context(pane);
+        const ids = typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? this.visibleIds() : this.panes.keys();
+        for (const pane of ids) context['pane' + pane] = this.context(pane);
         const key = this.get(requestingPane).contentKey;
         const groupId = key && _cachedSessionGroups[key];
         const group = groupId && _cachedGroups.find(group => group.id === groupId);
@@ -509,7 +536,7 @@ const paneController = {
             if (message.event === 'ready') this.broadcastState();
         } else if (message.event === 'activate') {
             if (this.get(pane).surface !== 'browser') return;
-            if (pane === 1 || isSplit || !adapter?.dismissSidebarOnActivate) setActiveTerminal(pane, true);
+            if ((typeof desktopLayout !== 'undefined' && desktopLayout.enabled) || pane === 1 || isSplit || !adapter?.dismissSidebarOnActivate) setActiveTerminal(pane, true);
             if (adapter?.dismissSidebarOnActivate && window.innerWidth <= 500) document.getElementById('sidebar').classList.remove('open');
         } else if (message.event === 'navigate' && adapter?.navigate) {
             const location = message.payload;

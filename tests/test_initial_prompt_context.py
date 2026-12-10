@@ -8,6 +8,19 @@ from src.services import acp
 
 
 class InitialPromptContextTests(unittest.TestCase):
+    def test_pane_context_accepts_multiple_panes_and_rejects_invalid_keys(self):
+        manager = object.__new__(acp.ACPManager)
+        manager._lock = threading.Lock()
+        manager._pane_contexts = {}
+        manager.set_pane_context('browser', ['chat'], {
+            'pane1': 'first', 'pane3': 'third', 'pane4': 'fourth', 'pane17': 'later',
+            'pane0': 'invalid', 'pane01': 'invalid', 'pane1000000': 'invalid',
+            'pane5': 123, 'pane6': 'x' * 2049, 'group_name': 'invalid',
+        })
+        self.assertEqual(manager._pane_contexts['browser'], ({'chat'}, {
+            'pane1': 'first', 'pane3': 'third', 'pane4': 'fourth', 'pane17': 'later',
+        }))
+
     def setUp(self):
         self.config = {'servers': {'web': {'description': 'Do not inject descriptions'}, 'govee': {'global': False}, 'fernando-tools': {}}}
         patcher = patch('src.services.context_templates.get_config', return_value=self.config)

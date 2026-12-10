@@ -159,13 +159,18 @@ WTerm.prototype.scrollToBottom = function() {
 function doFit() {
     if (document.hidden) return;
     for (const entry of Object.values(termInstances)) fitTerminal(entry);
-    if (paneController.get(1).surface === 'terminal') {
+    if (paneController.get(1).surface === 'terminal' && (!(typeof desktopLayout !== 'undefined' && desktopLayout.enabled) || !document.getElementById('terminal1-container').classList.contains('hidden'))) {
         const t = getTermForPane(1);
         if (t) emitWithCsrf('resize', { terminal: 1, rows: t.rows, cols: t.cols });
     }
     if (paneController.get(2).surface === 'terminal' && !document.getElementById('terminal2-container').classList.contains('hidden')) {
         const t = getTermForPane(2);
         if (t) emitWithCsrf('resize', { terminal: 2, rows: t.rows, cols: t.cols });
+    }
+    for (const pane of paneController.panes.keys()) {
+        if (pane <= 2 || paneController.get(pane).surface !== 'terminal' || paneController.elements(pane).container.classList.contains('hidden')) continue;
+        const term = getTermForPane(pane);
+        if (term) emitWithCsrf('resize', {terminal: pane, rows: term.rows, cols: term.cols});
     }
 }
 
@@ -300,6 +305,7 @@ function setupFocusScroll(entry) {
     entry.positionInputLine = positionInputLine;
     const position = () => {
         if (document.activeElement !== textarea) return;
+        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) return;
         const selection = window.getSelection();
         if (selection && !selection.isCollapsed) return;
         if (typeof isSplit !== 'undefined' && isSplit) {

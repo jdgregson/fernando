@@ -2969,7 +2969,7 @@
             group_members: 'Group members', subagent_messages: 'Child messages',
         };
         const content = text.replace(/^\[Pane context: /, '').replace(/\]$/, '');
-        const fields = [...content.matchAll(/(?:^|, )(pane1|pane2|group_name|group_id|group_color|group_members|subagent_messages): /g)];
+        const fields = [...content.matchAll(/(?:^|, )(pane[1-9][0-9]*|group_name|group_id|group_color|group_members|subagent_messages): /g)];
         return fields.map((field, index) => {
             const key = field[1];
             const value = content.slice(field.index + field[0].length, fields[index + 1]?.index ?? content.length);
@@ -2984,7 +2984,7 @@
                 });
                 return labels[key] + '\n' + members.join('\n');
             }
-            return labels[key] + ': ' + (key === 'group_name' ? value.replace(/^"|"$/g, '') : value);
+            return (key.startsWith('pane') ? 'Pane ' + key.slice(4) : labels[key]) + ': ' + (key === 'group_name' ? value.replace(/^"|"$/g, '') : value);
         }).join('\n\n');
     }
 

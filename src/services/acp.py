@@ -1126,7 +1126,7 @@ class ACPManager:
             if session_ids:
                 self._pane_contexts[socket_id] = (set(session_ids), {
                     key: value for key, value in panes.items()
-                    if key in ('pane1', 'pane2') and isinstance(value, str) and len(value) <= 2048
+                    if isinstance(key, str) and re.fullmatch(r'pane[1-9][0-9]{0,5}', key) and isinstance(value, str) and len(value) <= 2048
                 })
 
     def _idle_reaper_loop(self):

@@ -4,7 +4,7 @@
 
 `src/static/js/panes.js` owns tab-local pane records, the session registry, opening/dismissal, restoration, sidebar construction and gestures, activation, split transitions, and the validated parent bridge. `src/static/js/session-adapters.js` registers desktop, Jupyter, SilverBullet, terminal, and chat integrations. Both load before the application-specific integrations.
 
-The records replace the separate `paneTypes`, `currentSession1`, `currentSession2`, `paneNotebook`, and `_jupyterPaths` globals. `activeTerminal` and `isSplit` are the existing tab-local layout state, declared in this module. Nothing persists a shared layout on the server or in localStorage.
+The records replace the separate `paneTypes`, `currentSession1`, `currentSession2`, `paneNotebook`, and `_jupyterPaths` globals. `activeTerminal` and `isSplit` are tab-local compatibility state, declared in this module. Desktop layout is owned by `desktop-layout.js`; mobile retains its existing two-pane layout and iOS persistence. There is no server-shared layout.
 
 ## Integration boundary
 
@@ -74,7 +74,7 @@ The public `setActiveTerminal` and `toggleSplit` functions delegate to the contr
 
 ## Compatibility boundaries
 
-This release preserves the current DOM, styles, two-pane arrangement, URL format, restoration entry points, timing, and focus rules. The pane container markup and CSS are unchanged. Mobile viewport/keyboard positioning is unchanged. A subsequent user-reported terminal bug fix makes focus and scrolling resolve the terminal's current pane after a move, preserving the existing 300 ms delay and scroll offsets.
+The shared-host refactor preserved the DOM, styles, two-pane arrangement, URL format, restoration entry points, timing, and focus rules. Desktop layout extensions are described below. Mobile viewport/keyboard positioning remains unchanged. A subsequent terminal bug fix makes focus and scrolling resolve the terminal's current pane after a move, preserving the existing 300 ms delay and scroll offsets.
 
 The existing URL decoder behavior, retained hidden iframe behavior, identifier compatibility rules, close-path metadata retention, and service-specific restart/error handling are intentionally preserved. They are not normalized into new behavior during this refactor. Changing those semantics requires a separately approved change.
 
@@ -88,7 +88,23 @@ The earlier `test_pane_compatibility.js` is a first-refactor characterization ha
 
 This is a behavior characterization suite, not a physical iPhone rendering test. Hardware-specific rendering remains subject to Jonathan's validation.
 
-Desktop four-pane layouts, resizing, and drag-to-split are a later release. They are not part of this refactor.
+## Desktop split layouts
+
+`desktop-layout.js` represents the desktop layout as a binary tree. Leaves are stable positive pane IDs. Branches store `axis` (`x` for left/right, `y` for top/bottom), `ratio`, `first`, and `second`. Pane DOM containers remain children of the existing host; geometry changes never reparent embedded documents. The controller's pane registry continues to own session state and adapter lifecycles.
+
+Hovering a pane exposes split left/right, split top/bottom, and close-pane controls in its bottom-right corner. A split affects only that pane. Split controls open the session picker for the new pane. Closing a pane closes its view, not its underlying session; document saves must finish before closure. The original header split toggle switches between one pane and two top/bottom panes, retaining hidden views in the current tab.
+
+Sidebar session drags show a placement preview over the content area. Left/right/top/bottom edge drops split the target pane; center drops open in place. Changes occur only on drop, and cancellation removes the preview. Sidebar group drops keep their existing behavior. Iframe-covering drop and resize surfaces exist only during desktop interactions. Incoming external drag data cannot create a session placement without a matching locally started sidebar drag.
+
+Dividers support pointer dragging and arrow-key resizing. Splits require at least 240 pixels per leaf horizontally and 160 pixels vertically, plus a 6-pixel divider. Larger layouts scroll if the browser becomes smaller than their aggregate minimum size. There is no four-pane ceiling; minimum dimensions govern further splits.
+
+The versioned `layout` URL parameter stores the tree, each visible session's serialized location, and the active pane. Restoration validates identities, branch axes, ratios, depth, and active-pane membership before creating containers. Legacy session parameters accompany desktop URLs for mobile presentation. Mobile ignores the desktop tree, uses the original two slots, and removes the desktop parameter when synchronizing its URL. Backend pane context and chat context presentation accept additional pane IDs.
+
+### Mobile compatibility boundary
+
+Desktop layout initialization is disabled on iOS/iPadOS, Android, and windows no wider than 500 pixels at page load. These pages receive no new layout controls, containers, positioning styles, dividers, or drop surfaces. Their split toggle, native focus policy, keyboard handling, scroll timing, and scroll offsets continue through the existing paths. Desktop layout mode is selected at page initialization, not by keyboard-driven viewport resize events.
+
+Run `node --test tests/test_desktop_layout.js` for layout, restoration, native drag-event wiring, cancellation, minimum-size, stale-frame, and mobile DOM compatibility checks. `tests/desktop_layout_browser.js` exercises real chat templates, their shared bridge, native sidebar drag/drop, resizing, terminal input routing, and restoration in Chromium with fixture transports. Set `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` to installed verification dependencies. Physical phone keyboard/scroll acceptance remains required for release approval.
 
 ## Native focus-scroll follow-up
 

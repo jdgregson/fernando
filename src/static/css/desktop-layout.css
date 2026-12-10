@@ -1,0 +1,78 @@
+.desktop-pane-layout {
+    position: relative;
+    overflow: auto;
+    min-height: 0;
+    min-width: 0;
+}
+.desktop-pane-layout > .terminal-container {
+    position: absolute;
+    box-sizing: border-box;
+    border-radius: 0 !important;
+}
+.pane-layout-controls {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    display: flex;
+    gap: 2px;
+    z-index: 5;
+    background: #102d50;
+    border: 1px solid #3465a3;
+    border-radius: 4px;
+    opacity: 0;
+}
+.terminal-container:hover > .pane-layout-controls,
+.pane-layout-controls:focus-within {
+    opacity: 1;
+}
+.pane-layout-controls button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    color: #c9d9ec;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+.pane-layout-controls button:hover,
+.pane-layout-controls button:focus-visible {
+    background: #3465a3;
+}
+.pane-layout-controls button:disabled {
+    opacity: .35;
+    cursor: default;
+}
+.pane-divider {
+    position: absolute;
+    z-index: 6;
+    background: #143151;
+    touch-action: none;
+}
+.pane-divider:hover,
+.pane-divider:focus-visible {
+    background: #5294e0;
+}
+.pane-divider-x { cursor: col-resize; }
+.pane-divider-y { cursor: row-resize; }
+.pane-resize-shield {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+}
+.pane-drop-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+}
+.pane-drop-preview {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid #7cb4f5;
+    background: #3465a366;
+    color: white;
+    padding: 12px;
+    pointer-events: none;
+}

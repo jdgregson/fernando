@@ -216,7 +216,7 @@ setInterval(refreshWorkingAgentCount, 10000);
 socket.on('mutating', () => {
     isMutating = true;
     // Clear notes iframe to prevent stale auth alerts during restart
-    [1, 2].forEach(n => {
+    [...paneController.panes.keys()].forEach(n => {
         const b = document.getElementById('browser' + n);
         if (b) {
             const iframe = b.querySelector('iframe');
