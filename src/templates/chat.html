@@ -544,9 +544,9 @@
         const parts = [];
         const backend = window._sessionProvider?.name || 'Agent';
         parts.push(backend);
-        if (sessionEventCount > 0) {
-            parts.push(sessionEventCount.toLocaleString() + ' events');
-        }
+        parts.push(_sessionMetadata.contextTokens === undefined
+            ? 'Tokens unavailable'
+            : _sessionMetadata.contextTokens.toLocaleString() + ' tokens');
         const statsEl = document.getElementById('headerStats');
         statsEl.innerHTML = '';
         
@@ -609,48 +609,6 @@
         
         renderSessionMetaContent();
         overlay.classList.add('open');
-        refreshSessionMcp();
-    }
-
-    let sessionMcpRevision = 0;
-
-    async function refreshSessionMcp() {
-        const section = document.getElementById('sessionMcpServers');
-        if (!section || !document.getElementById('sessionMetaOverlay')?.classList.contains('open')) return;
-        const revision = ++sessionMcpRevision;
-        try {
-            const response = await fetch(`/api/chats/${sessionId}/context`, {headers: {'X-API-Key': apiKey}, cache: 'no-store'});
-            if (!response.ok) throw new Error('Unable to load MCP server status');
-            const data = await response.json();
-            if (revision !== sessionMcpRevision) return;
-            section.replaceChildren();
-            const title = document.createElement('div');
-            title.className = 'session-meta-section-title';
-            title.textContent = 'Shared MCP servers';
-            section.appendChild(title);
-            const status = document.createElement('div');
-            status.className = 'session-meta-label';
-            status.textContent = 'Available through the shared tools service. Manage servers in Settings.';
-            section.appendChild(status);
-            for (const server of data.mcp_servers) {
-                const row = document.createElement('label');
-                row.className = 'session-meta-row';
-                const name = document.createElement('span');
-                name.className = 'session-meta-label';
-                name.textContent = server.name + (server.status === 'failed' || server.status === 'unconfirmed' ? ` (${server.status})` : '');
-                name.title = [server.description, server.error || server.status].filter(Boolean).join('\n');
-                const checkbox = document.createElement('input');
-                checkbox.type = 'checkbox';
-                checkbox.checked = server.loaded;
-                checkbox.indeterminate = server.status === 'starting';
-                checkbox.disabled = true;
-                checkbox.setAttribute('aria-label', server.name);
-                row.append(name, checkbox);
-                section.appendChild(row);
-            }
-        } catch (error) {
-            section.textContent = error.message;
-        }
     }
     
     function renderSessionMetaContent() {
@@ -713,6 +671,12 @@
         statsSection.innerHTML = '<div class="session-meta-section-title">Statistics</div>';
         
         addMetaRow(statsSection, 'Events', sessionEventCount.toLocaleString());
+        addMetaRow(statsSection, 'Context Tokens', _sessionMetadata.contextTokens === undefined
+            ? 'Not reported by provider'
+            : _sessionMetadata.contextTokens.toLocaleString());
+        if (_sessionMetadata.contextLimit !== undefined) {
+            addMetaRow(statsSection, 'Context Window', _sessionMetadata.contextLimit.toLocaleString());
+        }
         
         if (sessionTotalCost > 0) {
             const costRow = document.createElement('div');
@@ -745,11 +709,6 @@
         }
         
         body.appendChild(statsSection);
-        const mcpSection = document.createElement('div');
-        mcpSection.id = 'sessionMcpServers';
-        mcpSection.className = 'session-meta-section';
-        mcpSection.textContent = 'Loading MCP servers…';
-        body.appendChild(mcpSection);
         
         // Context section (if we have working directory info)
         if (agentCwd) {
@@ -3731,7 +3690,6 @@
             return;
         }
         if (evt.type === 'session_slept') {
-            refreshSessionMcp();
             finishTurn();
             setStatus('sleeping', 'Sleeping');
             return;
@@ -3825,11 +3783,9 @@
 
         if (evt.type === 'mcp_status') {
             renderMcpAlert(evt);
-            refreshSessionMcp();
             return;
         }
         if (evt.type === 'mcp_selection') {
-            refreshSessionMcp();
             return;
         }
         if (evt.type === 'session_working') {
@@ -3838,7 +3794,6 @@
             return;
         }
         if (evt.type === 'session_ready') {
-            refreshSessionMcp();
             if (window._waitingForLoad) {
                 window._waitingForLoad = false;
                 socket.emit('acp_subscribe', {csrf_token: csrfToken, session_id: sessionId, history_offset: 0});
@@ -3848,7 +3803,6 @@
             return;
         }
         if (evt.type === 'session_loading') {
-            refreshSessionMcp();
             setStatus('connecting', evt.waking ? 'Waking...' : 'Loading session...');
             // Only set _waitingForLoad if we haven't already loaded history
             // (history batch clears this, but session_loading can come after)
@@ -3929,6 +3883,12 @@
                 handleTodoCall(update.toolCallId, update.rawInput);
             }
         } else if (su === 'usage_update') {
+            if (Number.isSafeInteger(update.used) && update.used >= 0) {
+                _sessionMetadata.contextTokens = update.used;
+            }
+            if (Number.isSafeInteger(update.size) && update.size > 0) {
+                _sessionMetadata.contextLimit = update.size;
+            }
             if (update.cost && update.cost.amount) {
                 sessionTotalCost = update.cost.amount;
             }
