@@ -680,6 +680,10 @@ def api_settings_set():
         return {'error': 'Defender integration setting must be a boolean'}, 400
     if key == 'auto_archive_sleeping_chats' and type(value) is not bool:
         return {'error': 'Automatic chat archival setting must be a boolean'}, 400
+    if key.startswith('cleanup_'):
+        from src.services.disk_cleanup import COMMANDS
+        if key not in COMMANDS or type(value) is not bool:
+            return {'error': 'Invalid disk cleanup setting'}, 400
     if key.startswith('health_defender_target_'):
         from src.services.defender import valid_target
         if not valid_target(key.removeprefix('health_defender_target_'), value):

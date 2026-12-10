@@ -326,6 +326,22 @@
                         <label class="settings-label" for="settingsAutoArchiveChats">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
                     </div>
                     </section>
+                    <section class="settings-section" aria-labelledby="settingsDiskCleanupHeading">
+                    <h3 class="settings-section-title" id="settingsDiskCleanupHeading">Disk cleanup</h3>
+                    <p class="mcp-server-desc">Selected cleanups run within a minute of enabling, then once every 24 hours. Cached downloads and build layers may need to be recreated.</p>
+                    <div class="settings-row settings-checkbox-row">
+                        <input type="checkbox" id="settingsCleanupDockerBuild" data-cleanup-setting="cleanup_docker_build_cache" onchange="saveCleanupSetting(this)">
+                        <label class="settings-label" for="settingsCleanupDockerBuild">Clear unused Docker build cache</label>
+                    </div>
+                    <div class="settings-row settings-checkbox-row">
+                        <input type="checkbox" id="settingsCleanupDockerImages" data-cleanup-setting="cleanup_docker_dangling_images" onchange="saveCleanupSetting(this)">
+                        <label class="settings-label" for="settingsCleanupDockerImages">Remove dangling Docker images (untagged and unused)</label>
+                    </div>
+                    <div class="settings-row settings-checkbox-row">
+                        <input type="checkbox" id="settingsCleanupPip" data-cleanup-setting="cleanup_pip_cache" onchange="saveCleanupSetting(this)">
+                        <label class="settings-label" for="settingsCleanupPip">Clear pip download and wheel cache</label>
+                    </div>
+                    </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">
                     {% for provider in provider_settings.providers %}

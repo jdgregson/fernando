@@ -1,12 +1,44 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 BACKUP_DIR="$HOME/.local/kiro-versions"
 BIN_DIR="$HOME/.local/bin"
+export PATH="$BIN_DIR:$PATH"
 BINARIES="kiro-cli kiro-cli-chat kiro-cli-term"
+mkdir -p "$BACKUP_DIR"
+exec 9>"$BACKUP_DIR/.update.lock"
+flock -n 9
+
+prune_kiro_backups() {
+    python3 - "$BACKUP_DIR" <<'PY'
+import pathlib
+import re
+import shutil
+import sys
+
+root = pathlib.Path(sys.argv[1])
+versions = sorted(
+    (path for path in root.iterdir() if not path.is_symlink() and path.is_dir()
+     and re.fullmatch(r'kiro-cli-\d+\.\d+\.\d+_\d{8}-\d{6}', path.name)),
+    key=lambda path: path.name.rsplit('_', 1)[1], reverse=True,
+)
+for path in versions[3:]:
+    shutil.rmtree(path)
+PY
+}
+
+kiro_version() {
+    local value
+    value=$("$BIN_DIR/kiro-cli" --version)
+    if [[ ! "$value" =~ ^kiro-cli[[:space:]][0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        printf 'Invalid Kiro version: %s\n' "$value" >&2
+        return 1
+    fi
+    printf '%s' "$value"
+}
 
 BASE_URL="https://prod.download.cli.kiro.dev/stable/latest"
 ARCH=$(uname -m)
@@ -17,7 +49,10 @@ esac
 ZIP_FILENAME="kirocli-${ARCH}-linux.zip"
 ZIP_URL="${BASE_URL}/${ZIP_FILENAME}"
 
-current_version=$(kiro-cli --version 2>&1 || echo 'not installed')
+current_version='not installed'
+if [[ -f "$BIN_DIR/kiro-cli" ]]; then
+    current_version=$(kiro_version)
+fi
 echo "Current version: $current_version"
 
 mkdir -p "$BACKUP_DIR"
@@ -37,7 +72,7 @@ if [[ "$current_version" != "not installed" && -f "$BIN_DIR/kiro-cli" ]]; then
     done
 
     echo "Pruning old backups (keeping last 3)..."
-    ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+    prune_kiro_backups
 fi
 
 echo "Removing existing binaries..."
@@ -45,7 +80,8 @@ for bin in $BINARIES; do
     rm -f "$BIN_DIR/$bin"
 done
 
-install_dir=$(mktemp -d)
+install_dir=$(mktemp -d "${TMPDIR:-/tmp}/fernando-kiro-update.XXXXXXXX")
+trap 'rm -rf -- "$install_dir"' EXIT
 cd "$install_dir"
 
 echo "Downloading $ZIP_URL..."
@@ -56,7 +92,7 @@ curl -fsSL https://cli.kiro.dev/install -o install.sh
 chmod +x install.sh
 ./install.sh --force
 
-new_version=$(kiro-cli --version 2>&1)
+new_version=$(kiro_version)
 echo "New version: $new_version"
 
 new_version_tag=$(echo "$new_version" | tr ' ' '-')
@@ -79,7 +115,7 @@ cd "$REPO_DIR"
 rm -rf "$install_dir"
 
 echo "Pruning old backups (keeping last 3)..."
-ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+prune_kiro_backups
 
 echo ""
 echo "Stored versions:"

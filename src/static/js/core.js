@@ -396,6 +396,9 @@ function loadSettings() {
             if (subagentsCanSpawn) subagentsCanSpawn.checked = data.subagents_can_spawn === true;
             const autoArchiveChats = document.getElementById('settingsAutoArchiveChats');
             if (autoArchiveChats) autoArchiveChats.checked = data.auto_archive_sleeping_chats === true;
+            document.querySelectorAll('[data-cleanup-setting]').forEach(input => {
+                input.checked = data[input.dataset.cleanupSetting] === true;
+            });
             // Load health thresholds
             document.getElementById('healthMemWarning').value = data.health_memory_warning ?? 65;
             document.getElementById('healthMemCritical').value = data.health_memory_critical ?? 80;
@@ -547,6 +550,24 @@ function saveFileBrowserSetting(key, value) {
     }).then(response => {
         if (!response.ok) throw new Error('Could not save file browser settings');
     }).catch(error => showAlert(error.message));
+}
+
+async function saveCleanupSetting(input) {
+    const value = input.checked;
+    input.disabled = true;
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-API-Key': window.FERNANDO_API_KEY},
+            body: JSON.stringify({key: input.dataset.cleanupSetting, value})
+        });
+        if (!response.ok) throw new Error('Could not save disk cleanup setting');
+    } catch (error) {
+        input.checked = !value;
+        showAlert(error.message);
+    } finally {
+        input.disabled = false;
+    }
 }
 
 function saveBoolSetting(key, value) {

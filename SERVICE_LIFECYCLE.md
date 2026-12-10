@@ -93,6 +93,14 @@ Parent, subagent, and fork families are evaluated together across all descendant
 
 Interaction time survives restarts in the active-session metadata. Viewing, renaming, waking, manually sleeping, changing group or MCP selection, pinning messages, and recorded conversation activity refresh it. Existing sessions derive their initial timestamp from recorded history; an empty history starts its clock when first restored. The normal archive lifecycle preserves history and native conversation identity and cancels scheduled resumes. Enabling the setting does not run a synchronous sweep; the next maintenance tick handles eligible chats.
 
+## Periodic disk cleanup
+
+Settings > General > Disk cleanup provides independent, disabled-by-default options for unused Docker build cache, dangling Docker images, and pip's download/wheel cache. The runtime's 60-second maintenance loop dispatches cleanup to a background worker so cache operations do not block idle-session maintenance. Each enabled action runs on its next eligible tick and at most once every 24 hours, with attempt times and bounded command results persisted in `data/disk_cleanup.json`. Failed attempts are logged and follow the same daily interval. Disabling an action prevents future attempts; it does not cancel an already running command.
+
+Build-cache cleanup uses Docker's unused-cache pruning. Image cleanup removes only untagged images not referenced by containers. Neither option prunes containers or volumes. pip cleanup removes cached downloads and wheels, not installed packages. Subsequent builds and installs may require downloads or rebuilding.
+
+The backend updater uses an absolute Kiro executable path, validates version names, serializes updates, retains three valid timestamped Kiro backups, and removes its temporary installation directory on exit, including failures.
+
 ## Scheduled chat resumes
 
 The Chat MCP server exposes `schedule_resume(delay_seconds, reason, continuation)` and `cancel_resume(schedule_id)` for the calling conversation. One pending resume is allowed per chat. A confirmed schedule is durable in `data/chat_resumes.json`; the agent can end its turn immediately. The runtime wakes the original conversation when due and waits for active turns and queued messages to finish before delivering the continuation. A user message does not cancel the schedule. Archiving or terminating the chat cancels it.

@@ -6,6 +6,9 @@ import os
 _SETTINGS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "settings.json")
 
 DEFAULTS = {
+    "cleanup_docker_build_cache": False,
+    "cleanup_docker_dangling_images": False,
+    "cleanup_pip_cache": False,
     "file_browser_view": "list",
     "file_browser_hidden": False,
     "auto_archive_sleeping_chats": False,

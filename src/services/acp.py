@@ -1135,6 +1135,8 @@ class ACPManager:
             time.sleep(self.REAPER_INTERVAL)
             self._reap_idle_sessions()
             self._archive_old_sleeping_chats()
+            from src.services.disk_cleanup import schedule
+            schedule()
 
     def _archive_old_sleeping_chats(self):
         from src.services.settings import get as get_setting
