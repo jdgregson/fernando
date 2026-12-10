@@ -511,13 +511,40 @@ const paneController = {
         return context;
     },
 
+    layoutControls(pane) {
+        if (!this.visibleIds().includes(pane)) return [];
+        const desktop = typeof desktopLayout !== 'undefined' && desktopLayout.enabled;
+        if (!isSplit) return [{action: 'split-rows', label: 'Split top/bottom'}];
+        if (!desktop) return [{action: 'unsplit', label: 'Unsplit: keep this chat'}];
+        const tree = desktopLayout.tree;
+        const row = tree.axis === 'y' ? (desktopLayout.ids(tree.first).includes(pane) ? tree.first : tree.second) : tree;
+        if (!Number.isInteger(row)) return [{action: 'close', label: 'Close pane'}];
+        return [
+            {action: 'split-columns', label: 'Split left/right', disabled: !desktopLayout.canSplit(pane, 'right')},
+            {action: 'unsplit', label: 'Unsplit: keep this chat'},
+        ];
+    },
+
+    async layoutAction(pane, action) {
+        const control = this.layoutControls(pane).find(item => item.action === action && !item.disabled);
+        if (!control) return;
+        setActiveTerminal(pane, true);
+        if (action === 'split-columns') desktopLayout.split(pane, 'right');
+        else if (action === 'close') await desktopLayout.close(pane);
+        else this.toggleSplit();
+    },
+
     broadcastState() {
         this.updateTitle();
+        const splitButton = document.getElementById('workspaceSplitButton');
+        if (splitButton) splitButton.hidden = this.sessionKey(activeTerminal)?.startsWith('chat:') === true;
         for (const pane of this.panes.keys()) {
             const key = this.get(pane).contentKey;
             const groupId = key && _cachedSessionGroups[key];
             const group = groupId && _cachedGroups.find(group => group.id === groupId);
-            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null });
+            const chat = this.sessionKey(pane)?.startsWith('chat:') === true;
+            this.elements(pane).container.classList.toggle('chat-layout-controls', chat);
+            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null, layoutControls: chat ? this.layoutControls(pane) : [] });
         }
     },
 
@@ -529,11 +556,14 @@ const paneController = {
         const message = event.data;
         if (!message || message.type !== 'fernando-pane' || message.version !== 1 || typeof message.event !== 'string') return;
         const adapter = this.adapter(this.sessionKey(pane));
-        if (message.event === 'repositories') {
+        if (message.event === 'layout-action') {
+            if (adapter?.type !== 'chat') return;
+            this.layoutAction(pane, message.payload?.action).catch(error => showAlert(error.message));
+        } else if (message.event === 'repositories') {
             openRepositories();
         } else if (message.event === 'ready' || message.event === 'context-request') {
             this.post(pane, 'context', this.fullContext(pane));
-            if (message.event === 'ready') this.broadcastState();
+            this.broadcastState();
         } else if (message.event === 'activate') {
             if (this.get(pane).surface !== 'browser') return;
             if ((typeof desktopLayout !== 'undefined' && desktopLayout.enabled) || pane === 1 || isSplit || !adapter?.dismissSidebarOnActivate) setActiveTerminal(pane, true);

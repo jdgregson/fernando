@@ -4,6 +4,7 @@ const desktopLayout = {
     nextId: 3,
     minWidth: 240,
     minHeight: 160,
+    dividerSize: 1,
     rectangles: new Map(),
     dividers: [],
     dragKey: null,
@@ -17,8 +18,8 @@ const desktopLayout = {
         const a = this.minimum(node.first);
         const b = this.minimum(node.second);
         return node.axis === 'x'
-            ? {width: a.width + b.width + 6, height: Math.max(a.height, b.height)}
-            : {width: Math.max(a.width, b.width), height: a.height + b.height + 6};
+            ? {width: a.width + b.width + this.dividerSize, height: Math.max(a.height, b.height)}
+            : {width: Math.max(a.width, b.width), height: a.height + b.height + this.dividerSize};
     },
 
     createPane(id) {
@@ -44,7 +45,6 @@ const desktopLayout = {
         bar.className = 'pane-layout-controls';
         const actions = [
             ['Split left/right', 'M10 2v16', () => this.split(id, 'right')],
-            ['Split top/bottom', 'M2 10h16', () => this.split(id, 'bottom')],
             ['Close pane', 'm6 6 8 8M14 6l-8 8', () => this.close(id).catch(error => showAlert(error.message))],
         ];
         for (const [label, path, action] of actions) {
@@ -70,16 +70,17 @@ const desktopLayout = {
 
     canSplit(id, side) {
         const rect = this.rectangles.get(id);
-        if (!rect) return false;
-        return side === 'left' || side === 'right' ? rect.width >= this.minWidth * 2 + 6 : rect.height >= this.minHeight * 2 + 6;
+        if (!rect || !['left', 'right'].includes(side)) return false;
+        const unsplitRow = this.tree === id || (this.tree.axis === 'y' && (this.tree.first === id || this.tree.second === id));
+        return unsplitRow && rect.width >= this.minWidth * 2 + this.dividerSize;
     },
 
     split(id, side, key = null) {
         if (!this.enabled || !this.canSplit(id, side)) return false;
         const next = this.nextId++;
         this.createPane(next);
-        const before = side === 'left' || side === 'top';
-        this.tree = this.replace(id, {axis: side === 'left' || side === 'right' ? 'x' : 'y', ratio: 0.5, first: before ? next : id, second: before ? id : next});
+        const before = side === 'left';
+        this.tree = this.replace(id, {axis: 'x', ratio: 0.5, first: before ? next : id, second: before ? id : next});
         this.render();
         setActiveTerminal(next, true);
         if (key) paneController.open(key);
@@ -193,17 +194,16 @@ const desktopLayout = {
             Object.assign(container.style, {left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px'});
             const buttons = container.querySelectorAll('.pane-layout-controls button');
             buttons[0].disabled = !this.canSplit(node, 'right');
-            buttons[1].disabled = !this.canSplit(node, 'bottom');
-            buttons[2].disabled = !isSplit;
+            buttons[1].disabled = !isSplit;
             return;
         }
         const horizontal = node.axis === 'x';
-        const span = (horizontal ? width : height) - 6;
+        const span = (horizontal ? width : height) - this.dividerSize;
         const firstMin = this.minimum(node.first)[horizontal ? 'width' : 'height'];
         const secondMin = this.minimum(node.second)[horizontal ? 'width' : 'height'];
         const size = Math.max(firstMin, Math.min(span - secondMin, span * node.ratio));
         this.place(node.first, left, top, horizontal ? size : width, horizontal ? height : size);
-        this.place(node.second, horizontal ? left + size + 6 : left, horizontal ? top : top + size + 6, horizontal ? span - size : width, horizontal ? height : span - size);
+        this.place(node.second, horizontal ? left + size + this.dividerSize : left, horizontal ? top : top + size + this.dividerSize, horizontal ? span - size : width, horizontal ? height : span - size);
         const divider = document.createElement('div');
         divider.className = 'pane-divider ' + (horizontal ? 'pane-divider-x' : 'pane-divider-y');
         divider.tabIndex = 0;
@@ -213,7 +213,7 @@ const desktopLayout = {
         divider.setAttribute('aria-valuenow', String(Math.round(size / span * 100)));
         divider.setAttribute('aria-valuemin', String(Math.ceil(firstMin / span * 100)));
         divider.setAttribute('aria-valuemax', String(Math.floor((span - secondMin) / span * 100)));
-        Object.assign(divider.style, {left: (horizontal ? left + size : left) + 'px', top: (horizontal ? top : top + size) + 'px', width: (horizontal ? 6 : width) + 'px', height: (horizontal ? height : 6) + 'px'});
+        Object.assign(divider.style, {left: (horizontal ? left + size : left) + 'px', top: (horizontal ? top : top + size) + 'px', width: (horizontal ? this.dividerSize : width) + 'px', height: (horizontal ? height : this.dividerSize) + 'px'});
         const setSize = value => { node.ratio = Math.max(firstMin, Math.min(span - secondMin, value)) / span; };
         divider.addEventListener('keydown', event => {
             const delta = horizontal ? {ArrowLeft: -20, ArrowRight: 20}[event.key] : {ArrowUp: -20, ArrowDown: 20}[event.key];
@@ -279,6 +279,12 @@ const desktopLayout = {
         if (value.version !== 1 || !value.sessions || typeof value.sessions !== 'object') throw new Error('Invalid pane layout version');
         validate(value.tree);
         if (!ids.has(value.active)) throw new Error('Invalid active pane');
+        const row = node => Number.isInteger(node) || (node.axis === 'x' && Number.isInteger(node.first) && Number.isInteger(node.second));
+        if (!(row(value.tree) || (value.tree.axis === 'y' && row(value.tree.first) && row(value.tree.second)))) {
+            showAlert('This saved layout exceeds the supported 2×2 grid. Use the Split button to start a new layout. Your sessions have not been closed.');
+            window._urlParamsProcessed = true;
+            return true;
+        }
         for (const id of ids) this.createPane(id);
         this.tree = value.tree;
         this.nextId = Math.max(2, ...ids) + 1;

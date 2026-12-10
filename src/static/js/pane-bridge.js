@@ -34,6 +34,7 @@
         navigate: location => send('navigate', location),
         requestContext: () => send('context-request'),
         openRepositories: () => send('repositories'),
+        layoutAction: action => send('layout-action', {action}),
         on(event, callback) {
             if (!listeners.has(event)) listeners.set(event, new Set());
             listeners.get(event).add(callback);

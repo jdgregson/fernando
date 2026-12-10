@@ -39,6 +39,12 @@ body { display: flex; flex-direction: column; }
 .chat-header .status.error { background: #f44747; }
 .chat-header #statusText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #aeb2b8; }
 .chat-header .header-stats { margin-left: auto; font-size: 12px; color: #aeb2b8; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.chat-layout-actions { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
+.chat-layout-actions[hidden] { display: none; }
+.chat-layout-actions button { display: flex; align-items: center; justify-content: center; width: 24px; height: 1em; padding: 0; font-size: inherit; border: 0; border-radius: 3px; background: transparent; color: #aeb2b8; cursor: pointer; touch-action: manipulation; }
+.chat-layout-actions button:hover { background: #143151; color: #fff; }
+.chat-layout-actions button:focus-visible { outline: 2px solid #5294e0; outline-offset: 1px; }
+.chat-layout-actions button:disabled { opacity: .35; cursor: default; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
 .quota-pill { display: inline-flex; height: 18px; border-radius: 9px; overflow: hidden; cursor: pointer; font-size: 11px; font-weight: 500; line-height: 18px; user-select: none; -webkit-user-select: none; transition: transform 0.1s, box-shadow 0.1s; }

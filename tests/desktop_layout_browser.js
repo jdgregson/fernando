@@ -61,10 +61,18 @@ const server = http.createServer((request, response) => {
     await page.evaluate(async () => {
         await paneController.open('chat:first');
         window.fixtureFirstFrame = document.querySelector('#browser1 iframe');
-        toggleSplit();
-        await paneController.open('chat:second');
-        desktopLayout.split(1, 'right', 'chat:third');
-        desktopLayout.split(2, 'right', 'chat:fourth');
+    });
+    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split top/bottom', exact: true}).click();
+    await page.waitForFunction(() => isSplit && activeTerminal === 2);
+    await page.evaluate(() => paneController.open('chat:second'));
+    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split left/right', exact: true}).click();
+    await page.waitForFunction(() => activeTerminal === 3);
+    await page.evaluate(async () => { closeNewSessionModal(); await paneController.open('chat:third'); });
+    await page.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split left/right', exact: true}).click();
+    await page.waitForFunction(() => activeTerminal === 4);
+    await page.evaluate(async () => {
+        closeNewSessionModal();
+        await paneController.open('chat:fourth');
         window._urlParamsProcessed = true;
         syncUrlParams();
     });
@@ -84,18 +92,24 @@ const server = http.createServer((request, response) => {
     await page.waitForFunction(() => activeTerminal === 3);
     const divider = page.locator('.pane-divider-x').first();
     const box = await divider.boundingBox();
-    await page.mouse.move(box.x + 3, box.y + 30);
+    await page.mouse.move(box.x + box.width / 2, box.y + 30);
     await page.mouse.down();
-    await page.mouse.move(box.x + 83, box.y + 30);
+    await page.mouse.move(box.x + box.width / 2 + 80, box.y + 30);
     await page.mouse.up();
     assert.equal(await page.frameLocator('#browser3 iframe').locator('#chat-message').inputValue(), 'retained draft in third pane');
     assert.equal(await page.evaluate(() => fixtureFirstFrame === document.querySelector('#browser1 iframe')), true);
+    assert.equal(await page.evaluate(() => desktopLayout.ids().every(id => !desktopLayout.canSplit(id, 'right') && !desktopLayout.canSplit(id, 'bottom'))), true);
+    assert.equal(await page.locator('[aria-label="Split top/bottom"]').count(), 0);
+    assert.equal(await page.frameLocator('#browser4 iframe').locator('#chatLayoutActions button').count(), 1);
+    await page.frameLocator('#browser4 iframe').getByRole('button', {name: 'Close pane', exact: true}).click();
+    await page.waitForFunction(() => desktopLayout.ids().length === 3);
+    await page.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split left/right', exact: true}).waitFor();
     await page.evaluate(() => {
         const adapter = paneController.sessionTypes.get('terminal');
         document.getElementById('sessionList').replaceChildren(paneController.sidebarItem({key: 'Shell-fixture', name: 'Shell-fixture', adapter}));
     });
-    await page.locator('.session-item[data-session="Shell-fixture"]').dragTo(page.locator('.terminals-wrapper'), {targetPosition: {x: 100, y: 465}});
-    await page.waitForFunction(() => desktopLayout.ids().length === 5 && termInstances['Shell-fixture']?.ready);
+    await page.locator('.session-item[data-session="Shell-fixture"]').dragTo(page.locator('.terminals-wrapper'), {targetPosition: {x: 1100, y: 700}});
+    await page.waitForFunction(() => desktopLayout.ids().length === 4 && termInstances['Shell-fixture']?.ready);
     assert.equal(await page.evaluate(() => paneController.get(5).terminalSession), 'Shell-fixture');
     await page.locator('#terminal5 .wterm').click();
     await page.keyboard.type('echo routing');
@@ -105,8 +119,8 @@ const server = http.createServer((request, response) => {
     await page.waitForFunction(() => window.fixtureReady);
     await page.evaluate(() => paneController.restore());
     assert.equal(await page.evaluate(() => desktopLayout.serialize()), saved);
-    await page.frameLocator('#browser4 iframe').locator('#chat-message').click();
-    await page.waitForFunction(() => activeTerminal === 4);
+    await page.frameLocator('#browser3 iframe').locator('#chat-message').click();
+    await page.waitForFunction(() => activeTerminal === 3);
     const phone = await browser.newPage({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'});
     await phone.goto(address + '/?session=chat:phone1&session2=chat:phone2&split=1');
     await phone.waitForFunction(() => window.fixtureReady);
@@ -115,7 +129,32 @@ const server = http.createServer((request, response) => {
     assert.equal(await phone.locator('.pane-layout-controls').count(), 0);
     assert.equal(await phone.locator('.terminals-wrapper > .terminal-container').count(), 2);
     assert.equal(await phone.locator('#terminal1-container').evaluate(element => element.style.width), '');
-    console.log(JSON.stringify({boxes, browserErrors: errors, phoneLegacyLayout: true, actualComposerActivation: true, draftSurvivedResize: true, restoration: true, nativeSidebarDrag: true, fifthPaneTerminalInput: true}, null, 2));
+    await phone.frameLocator('#browser2 iframe').getByRole('button', {name: 'Unsplit: keep this chat', exact: true}).tap();
+    await phone.waitForFunction(() => !isSplit && activeTerminal === 2);
+    assert.equal(await phone.locator('#terminal1-container').isVisible(), false);
+    const phoneSplit = phone.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split top/bottom', exact: true});
+    await phoneSplit.waitFor();
+    for (const frame of [phone.frameLocator('#browser2 iframe'), page.frameLocator('#browser1 iframe')]) {
+        const sizes = await frame.locator('#chatHeader').evaluate(header => {
+            const controls = header.querySelector('#chatLayoutActions');
+            const withControls = header.getBoundingClientRect().height;
+            controls.hidden = true;
+            const withoutControls = header.getBoundingClientRect().height;
+            controls.hidden = false;
+            return {withControls, withoutControls, padding: getComputedStyle(header).padding};
+        });
+        assert.equal(sizes.withControls, sizes.withoutControls);
+        assert.equal(sizes.padding, '8px 16px');
+    }
+    await phoneSplit.tap();
+    await phone.waitForFunction(() => isSplit);
+    assert.equal(await phone.frameLocator('#browser2 iframe').locator('#chatLayoutActions button').count(), 1);
+    await page.frameLocator('#browser3 iframe').getByRole('button', {name: 'Close pane', exact: true}).click();
+    await page.waitForFunction(() => desktopLayout.ids().length === 3);
+    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Unsplit: keep this chat', exact: true}).click();
+    await page.waitForFunction(() => desktopLayout.ids().length === 1 && activeTerminal === 1);
+    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split top/bottom', exact: true}).waitFor();
+    console.log(JSON.stringify({boxes, browserErrors: errors, phoneLegacyLayout: true, actualComposerActivation: true, draftSurvivedResize: true, restoration: true, nativeSidebarDrag: true, replacementPaneTerminalInput: true, gridLimit: true}, null, 2));
     assert.deepEqual(errors, []);
     await browser.close();
     await new Promise(resolve => server.close(resolve));

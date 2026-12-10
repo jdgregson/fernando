@@ -48,6 +48,7 @@
     opacity: .35;
     cursor: default;
 }
+.terminal-container.chat-layout-controls > .pane-layout-controls { display: none; }
 .pane-divider {
     position: absolute;
     z-index: 6;

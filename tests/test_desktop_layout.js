@@ -62,6 +62,35 @@ test('desktop makes a four-pane grid without replacing existing documents and re
     assert.deepEqual(Array.from(active.data.session_ids).sort(), ['first', 'fourth', 'second', 'third']);
 });
 
+test('chat header actions follow pane state and reject stale, foreign and disabled requests', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    await w.controller.open('chat:first');
+    const actions = id => Array.from(w.controller.layoutControls(id), item => item.action);
+    assert.deepEqual(actions(1), ['split-rows']);
+    const frame = w.controller.elements(1).browser.firstChild;
+    const request = {type: 'fernando-pane', version: 1, event: 'layout-action', payload: {action: 'split-rows'}};
+    w.controller.receive({source: w.win, origin: 'https://fernando.test', data: request});
+    w.controller.receive({source: frame.contentWindow, origin: 'https://attacker.test', data: request});
+    assert.equal(w.layout.ids().length, 1);
+    w.controller.receive({source: frame.contentWindow, origin: 'https://fernando.test', data: request});
+    assert.equal(w.layout.ids().length, 2);
+    assert.deepEqual(actions(1), ['split-columns', 'unsplit']);
+    await w.controller.layoutAction(1, 'split-columns');
+    assert.deepEqual(actions(1), ['close']);
+    assert.deepEqual(actions(3), ['close']);
+    await w.controller.layoutAction(1, 'split-columns');
+    assert.equal(w.layout.ids().length, 3);
+    await w.controller.layoutAction(3, 'close');
+    assert.deepEqual(actions(1), ['split-columns', 'unsplit']);
+    await w.controller.layoutAction(1, 'unsplit');
+    assert.deepEqual(Array.from(w.layout.ids()), [1]);
+    assert.equal(w.controller.elements(1).browser.firstChild, frame);
+    assert.deepEqual(actions(2), []);
+    await w.controller.layoutAction(2, 'split-rows');
+    assert.equal(w.layout.ids().length, 1);
+});
+
 test('phone leaves markup and styles untouched and retains legacy restoration and toggle', t => {
     const w = workspace({phone: true, search: '?session=chat:first&session2=chat:second&split=1&active=1'});
     t.after(() => w.win.close());
@@ -120,7 +149,7 @@ test('resize respects minimum size and closing a pane preserves sessions and rej
     const oldWindow = oldFrame.contentWindow;
     const before = w.layout.rectangles.get(1).width;
     w.layout.dividers[0].dispatchEvent(new w.win.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
-    assert.equal(w.layout.rectangles.get(1).width, before + 20);
+    assert.ok(Math.abs(w.layout.rectangles.get(1).width - (before + 20)) < 1e-9);
     assert.equal(w.controller.elements(3).browser.firstChild, oldFrame);
     for (let count = 0; count < 60; count++) w.layout.dividers[0].dispatchEvent(new w.win.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
     assert.equal(w.layout.rectangles.get(3).width, 240);
@@ -138,6 +167,40 @@ test('malformed persisted trees are rejected before creating panes', t => {
     const params = new URLSearchParams({layout: JSON.stringify({version: 1, tree: {axis: 'x', ratio: .5, first: 1, second: 1}, sessions: {}, active: 1})});
     assert.throws(() => w.layout.restore(params), /Duplicate pane/);
     assert.equal(w.controller.panes.size, 2);
+});
+
+test('each top/bottom row splits left/right only once, including after closure', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.toggle();
+    assert.equal(w.layout.split(1, 'bottom', 'chat:bad'), false);
+    assert.equal(w.layout.split(2, 'top', 'chat:bad'), false);
+    assert.equal(w.layout.split(1, 'left', 'chat:left'), true);
+    assert.equal(w.layout.split(1, 'right', 'chat:bad'), false);
+    assert.equal(w.layout.split(3, 'right', 'chat:bad'), false);
+    assert.equal(w.layout.split(2, 'right', 'chat:right'), true);
+    for (const id of w.layout.ids()) {
+        for (const side of ['left', 'right', 'top', 'bottom']) assert.equal(w.layout.split(id, side, 'chat:bad'), false);
+    }
+    assert.equal(w.layout.ids().length, 4);
+    assert.equal(w.win.document.querySelector('[aria-label="Split top/bottom"]'), null);
+    await w.layout.close(3);
+    assert.equal(w.layout.canSplit(1, 'right'), true);
+    assert.equal(w.layout.canSplit(4, 'right'), false);
+    assert.equal(w.layout.split(1, 'right', 'chat:replacement'), true);
+    assert.equal(w.layout.ids().length, 4);
+});
+
+test('unsupported saved recursive layouts display an error without discarding sessions or overwriting the URL', t => {
+    const tree = {axis: 'x', ratio: .5, first: 1, second: {axis: 'y', ratio: .5, first: 2, second: 3}};
+    const search = '?layout=' + encodeURIComponent(JSON.stringify({version: 1, tree, sessions: {1: 'chat:first', 2: 'chat:second', 3: 'chat:third'}, active: 1}));
+    const w = workspace({search});
+    t.after(() => w.win.close());
+    w.controller.restore();
+    assert.match(w.win.fixtureAlert, /supported 2×2/);
+    assert.equal(w.controller.panes.size, 2);
+    assert.equal(w.win.location.search, search);
+    assert.equal(w.emitted.some(event => event.name === 'acp_close'), false);
 });
 
 test('pane closure waits for document saving and keeps a changed document open', async t => {
@@ -164,8 +227,9 @@ test('pane closure waits for document saving and keeps a changed document open',
 test('moving terminals among extra panes detaches stale viewers and reconnect restores the visible viewer', async t => {
     const w = workspace();
     t.after(() => w.win.close());
+    w.layout.toggle();
     w.layout.split(1, 'right', 'Shell-fixture');
-    w.layout.split(1, 'bottom', 'Shell-fixture');
+    w.layout.split(2, 'right', 'Shell-fixture');
     assert.equal(w.controller.get(3).terminalSession, null);
     assert.equal(w.controller.get(4).terminalSession, 'Shell-fixture');
     assert.equal(w.win._paneSession[3], null);
