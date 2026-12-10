@@ -1,6 +1,6 @@
 const persistentLayoutEnabled = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const persistentLayoutKey = 'fernando_ios_layout_v1';
-const persistentLayoutParams = ['session', 'session2', 'split', 'active', 'collapsed'];
+const persistentLayoutParams = ['session', 'session2', 'split', 'active', 'collapsed', 'layout'];
 
 function persistIosLayout() {
     if (!persistentLayoutEnabled) return;
@@ -42,28 +42,12 @@ function handleForeground() {
 function _doForeground() {
     if (!socket.connected) { socket.connect(); return; }
     for (const pane of paneController.visibleIds()) {
-        if (pane <= 2 || paneController.get(pane).surface !== 'terminal' || !paneController.get(pane).terminalSession) continue;
+        if (paneController.get(pane).surface !== 'terminal' || !paneController.get(pane).terminalSession) continue;
         setTimeout(() => {
             const session = paneController.get(pane).terminalSession;
             _paneSession[pane] = session;
             showTermInPane(session, pane);
             emitWithCsrf('attach_session', {terminal: pane, session, skip_replay: true});
-            setTimeout(doFit, 100);
-        }, 200);
-    }
-    if (paneController.get(1).terminalSession && paneController.get(1).surface === 'terminal' && (!(typeof desktopLayout !== 'undefined' && desktopLayout.enabled) || paneController.visibleIds().includes(1))) {
-        setTimeout(() => {
-            _paneSession[1] = paneController.get(1).terminalSession;
-            showTermInPane(paneController.get(1).terminalSession, 1);
-            emitWithCsrf('attach_session', { terminal: 1, session: paneController.get(1).terminalSession, skip_replay: true });
-            setTimeout(doFit, 100);
-        }, 200);
-    }
-    if (paneController.get(2).terminalSession && paneController.get(2).surface === 'terminal' && (typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? paneController.visibleIds().includes(2) : isSplit)) {
-        setTimeout(() => {
-            _paneSession[2] = paneController.get(2).terminalSession;
-            showTermInPane(paneController.get(2).terminalSession, 2);
-            emitWithCsrf('attach_session', { terminal: 2, session: paneController.get(2).terminalSession, skip_replay: true });
             setTimeout(doFit, 100);
         }, 200);
     }
@@ -454,30 +438,10 @@ function highlightSidebarItem(sessionKey, isSecondary, fast = false) {
 
 // Refresh both active and secondary highlights for split mode
 function refreshSidebarHighlights() {
-    if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
-        const active = paneController.sessionKey(activeTerminal);
-        const secondary = new Set(paneController.visibleIds().filter(id => id !== activeTerminal).map(id => paneController.sessionKey(id)));
-        document.querySelectorAll('.session-item').forEach(item => {
-            item.classList.toggle('active', item.dataset.session === active);
-            item.classList.toggle('secondary', item.dataset.session !== active && secondary.has(item.dataset.session));
-        });
-        return;
-    }
-    const s1 = paneController.sessionKey(1);
-    const s2 = paneController.sessionKey(2);
-    
-    if (isSplit) {
-        if (activeTerminal === 1) {
-            if (s1) highlightSidebarItem(s1, false);
-            if (s2) highlightSidebarItem(s2, true);
-        } else {
-            if (s2) highlightSidebarItem(s2, false);
-            if (s1) highlightSidebarItem(s1, true);
-        }
-    } else {
-        const s = activeTerminal === 1 ? s1 : s2;
-        if (s) highlightSidebarItem(s, false);
-    }
+    const active = paneController.sessionKey(activeTerminal);
+    if (active) highlightSidebarItem(active, false);
+    const secondary = new Set(paneController.visibleIds().filter(id => id !== activeTerminal).map(id => paneController.sessionKey(id)));
+    document.querySelectorAll('.session-item').forEach(item => item.classList.toggle('secondary', item.dataset.session !== active && secondary.has(item.dataset.session)));
 }
 
 function updatePaneBorders() {
@@ -1529,7 +1493,7 @@ function makeSessionDraggable(item, sessionKey) {
         e.dataTransfer.setData('application/x-session-key', sessionKey);
         e.dataTransfer.effectAllowed = 'move';
         item.classList.add('dragging');
-        if (typeof desktopLayout !== 'undefined') desktopLayout.startDrag(sessionKey);
+        paneLayout.startDrag(sessionKey);
     });
     item.addEventListener('dragend', () => item.classList.remove('dragging'));
 }
@@ -1739,17 +1703,12 @@ function syncUrlParams() {
     params.delete('session2');
     params.delete('split');
     params.delete('active');
-    if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
-        params.set('layout', desktopLayout.serialize());
-    } else {
-        params.delete('layout');
-    }
-    const desktop = typeof desktopLayout !== 'undefined' && desktopLayout.enabled;
-    const visible = desktop ? desktopLayout.ids() : [1, 2];
+    params.set('layout', paneLayout.serialize());
+    const visible = paneLayout.ids();
     const s1 = paneController.locationKey(visible[0]);
     const s2 = visible.length > 1 ? paneController.locationKey(visible[1]) : null;
     if (s1) params.set('session', s1);
-    if (isSplit && s2) { params.set('session2', s2); params.set('split', '1'); params.set('active', String(desktop ? (activeTerminal === visible[1] ? 2 : 1) : activeTerminal)); }
+    if (isSplit && s2) { params.set('session2', s2); params.set('split', '1'); params.set('active', String(activeTerminal === visible[1] ? 2 : 1)); }
     const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
     try { history.replaceState(null, '', newUrl); } catch(e) {}
     persistIosLayout();

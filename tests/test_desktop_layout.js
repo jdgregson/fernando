@@ -29,11 +29,11 @@ function workspace({phone = false, search = ''} = {}) {
     Object.defineProperty(host, 'clientWidth', {value: 1200});
     Object.defineProperty(host, 'clientHeight', {value: 800});
     host.getBoundingClientRect = () => ({left: 0, top: 0, width: 1200, height: 800});
-    for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'desktop-layout', 'sessions', 'chat', 'mobile']) {
+    for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'pane-layout', 'sessions', 'chat', 'mobile']) {
         vm.runInContext(fs.readFileSync('src/static/js/' + name + '.js', 'utf8'), context);
     }
     const controller = vm.runInContext('paneController', context);
-    const layout = vm.runInContext('desktopLayout', context);
+    const layout = vm.runInContext('paneLayout', context);
     controller.installBridge();
     return {dom, win, context, controller, layout, host, emitted, events};
 }
@@ -91,13 +91,13 @@ test('chat header actions follow pane state and reject stale, foreign and disabl
     assert.equal(w.layout.ids().length, 1);
 });
 
-test('phone leaves markup and styles untouched and retains legacy restoration and toggle', t => {
+test('phone uses the shared controller with original flex rendering and legacy restoration', t => {
     const w = workspace({phone: true, search: '?session=chat:first&session2=chat:second&split=1&active=1'});
     t.after(() => w.win.close());
-    assert.equal(w.layout.enabled, false);
+    assert.equal(w.layout.columnsEnabled, false);
     assert.equal(w.host.className, 'terminals-wrapper');
     assert.equal(w.host.children.length, 2);
-    assert.equal(w.win.document.querySelector('.pane-layout-controls'), null);
+    assert.equal(w.win.document.querySelectorAll('.pane-layout-controls').length, 2);
     w.controller.restore();
     assert.equal(w.controller.sessionKey(1), 'chat:first');
     assert.equal(w.controller.sessionKey(2), 'chat:second');
@@ -107,7 +107,23 @@ test('phone leaves markup and styles untouched and retains legacy restoration an
     w.controller.toggleSplit();
     assert.equal(w.controller.elements(2).container.classList.contains('hidden'), false);
     for (const id of [1, 2]) assert.equal(w.controller.elements(id).container.style.width, '');
-    assert.equal(new URL(w.win.location.href).searchParams.has('layout'), false);
+    assert.equal(new URL(w.win.location.href).searchParams.has('layout'), true);
+});
+
+test('phone restores shared row identities in visual order and retains activation scroll timing', async t => {
+    const value = {version: 1, tree: {axis: 'y', ratio: .5, first: 3, second: 1}, sessions: {3: 'chat:upper', 1: 'chat:lower'}, active: 3};
+    const w = workspace({phone: true, search: '?layout=' + encodeURIComponent(JSON.stringify(value))});
+    t.after(() => w.win.close());
+    const calls = [];
+    w.win.scrollBy = options => calls.push(options);
+    w.controller.restore();
+    assert.deepEqual(Array.from(w.controller.visibleIds()), [3, 1]);
+    assert.equal(w.layout.columnsEnabled, false);
+    assert.equal(w.controller.elements(3).container.style.width, '');
+    assert.equal(calls.length, 0);
+    await new Promise(resolve => setTimeout(resolve, 320));
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(call => call.top === -2 && call.behavior === 'smooth'));
 });
 
 test('dragging a real sidebar item previews, splits on drop, and cancels without changing layout', async t => {
@@ -183,7 +199,7 @@ test('each top/bottom row splits left/right only once, including after closure',
         for (const side of ['left', 'right', 'top', 'bottom']) assert.equal(w.layout.split(id, side, 'chat:bad'), false);
     }
     assert.equal(w.layout.ids().length, 4);
-    assert.equal(w.win.document.querySelector('[aria-label="Split top/bottom"]'), null);
+    assert.equal(w.win.document.querySelector('[aria-label="Split top/bottom"]:not([hidden])'), null);
     await w.layout.close(3);
     assert.equal(w.layout.canSplit(1, 'right'), true);
     assert.equal(w.layout.canSplit(4, 'right'), false);

@@ -15,7 +15,8 @@
     <script src="/static/vendor/wterm/wterm.bundle.js?v=0.5.7-20261202"></script>
     <link rel="stylesheet" href="/static/vendor/wterm/wterm.css?v=0.5.7-20261202" />
     <link rel="stylesheet" href="/static/css/index.css">
-    <link rel="stylesheet" href="/static/css/desktop-layout.css">
+    <link rel="stylesheet" href="/static/css/pane-layout.css">
+    <link rel="stylesheet" href="/static/css/openai-usage.css">
     <link rel="stylesheet" href="/static/css/repositories.css">
     <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
@@ -54,7 +55,7 @@
         <div>
             <button id="kbdBtn" onclick="toggleKasmKeyboard(); this.blur()" aria-label="Toggle keyboard" title="Toggle keyboard"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg></button>
             <button id="resizeBtn" onclick="doFit(); this.blur()">⤢</button>
-            <button id="workspaceSplitButton" onclick="toggleSplit()">Split</button>
+            <div id="workspaceOpenAIUsage" hidden></div>
             <button id="settingsBtn" onclick="openSettings()">&#8203;<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1.08 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.08z"/></svg></button>
         </div>
     </div>
@@ -573,6 +574,7 @@
 
     <script>window.FERNANDO_API_KEY = '{{ api_key }}';</script>
     <script>window.agentProviders = {{ provider_settings.providers | tojson }};</script>
+    <script src="/static/js/openai-usage.js"></script>
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context.js"></script>
@@ -583,7 +585,7 @@
     <script src="/static/js/job-session.js"></script>
     <script src="/static/js/file-session.js"></script>
     <script src="/static/js/terminal.js?v=20261202"></script>
-    <script src="/static/js/desktop-layout.js"></script>
+    <script src="/static/js/pane-layout.js"></script>
     <script src="/static/js/sessions.js"></script>
     <script src="/static/js/automation.js"></script>
     <script src="/static/js/chat.js"></script>

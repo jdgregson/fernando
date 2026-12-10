@@ -1171,25 +1171,25 @@ button.notebook-delete-btn {
 
 /* Mac Chrome/Edge/Chromium: round bottom-right corner of bottom pane to match window chrome */
 @supports (-webkit-app-region: drag) {
-    .edge.mac #terminal2-container {
+    .edge.mac .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-right-radius: 16px;
     }
-    .chrome.mac #terminal2-container {
+    .chrome.mac .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-right-radius: 21px;
     }
     /* When sidebar is collapsed, also round bottom-left corner */
-    .edge.mac .content-wrapper:has(.sidebar.collapsed) #terminal2-container {
+    .edge.mac .content-wrapper:has(.sidebar.collapsed) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-left-radius: 16px;
     }
-    .chrome.mac .content-wrapper:has(.sidebar.collapsed) #terminal2-container {
+    .chrome.mac .content-wrapper:has(.sidebar.collapsed) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-left-radius: 21px;
     }
     /* Narrow layouts hide the sidebar without setting .collapsed. */
     @media (max-width: 500px) {
-        .edge.mac .content-wrapper:has(.sidebar:not(.open)) #terminal2-container {
+        .edge.mac .content-wrapper:has(.sidebar:not(.open)) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
             border-bottom-left-radius: 16px;
         }
-        .chrome.mac .content-wrapper:has(.sidebar:not(.open)) #terminal2-container {
+        .chrome.mac .content-wrapper:has(.sidebar:not(.open)) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
             border-bottom-left-radius: 21px;
         }
     }

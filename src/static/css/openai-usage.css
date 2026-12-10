@@ -1,0 +1,32 @@
+#workspaceOpenAIUsage { display: inline-flex; align-items: center; font-size: 11px; }
+#workspaceOpenAIUsage[hidden] { display: none; }
+#workspaceOpenAIUsage .quota-pill { display: inline-flex; height: 18px; padding: 0; border: 0; border-radius: 9px; overflow: hidden; cursor: pointer; font-size: 11px; font-weight: 500; line-height: 18px; user-select: none; }
+.quota-pill .qp-seg { display: inline-flex; align-items: center; padding: 0 8px; gap: 4px; color: #fff; }
+.quota-pill .qp-seg + .qp-seg { border-left: 1px solid rgba(0,0,0,.3); }
+.quota-pill .qp-label { opacity: .75; font-size: 10px; }
+.quota-pill .qp-val { font-weight: 600; }
+.quota-pill .qp-green { background: linear-gradient(135deg, #2d6b4f, #236140); }
+.quota-pill .qp-yellow { background: linear-gradient(135deg, #8a6d3b, #705a30); }
+.quota-pill .qp-red { background: linear-gradient(135deg, #a03030, #802525); }
+.quota-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 1000; display: none; align-items: center; justify-content: center; padding: 20px; }
+.quota-modal-overlay.open { display: flex; }
+.quota-modal { background: #1a2236; border: 1px solid #2a3a5c; border-radius: 10px; padding: 20px; width: 100%; max-width: 400px; box-sizing: border-box; box-shadow: 0 8px 32px rgba(0,0,0,.5); }
+.quota-modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.quota-modal-title { color: #c0caf5; font-size: 16px; font-weight: 600; }
+.quota-modal-close { cursor: pointer; color: #aaa; background: transparent; border: 0; }
+.quota-modal-close:hover { color: #f44747; }
+.quota-modal-plan { color: #888; font-size: 12px; margin-bottom: 16px; }
+.quota-window { background: #0d1a2e; border: 1px solid #283d5b; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+.quota-window:last-child { margin-bottom: 0; }
+.quota-window-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.quota-window-label { color: #aeb2b8; font-size: 13px; font-weight: 500; }
+.quota-window-percent { font-size: 18px; font-weight: 600; }
+.quota-window-percent.qw-green { color: #4ec9b0; }
+.quota-window-percent.qw-yellow { color: #dcdcaa; }
+.quota-window-percent.qw-red { color: #f44747; }
+.quota-progress-bar { height: 6px; background: #1e2d42; border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
+.quota-progress-fill { height: 100%; border-radius: 3px; }
+.quota-progress-fill.qw-green { background: linear-gradient(90deg, #2d6b4f, #4ec9b0); }
+.quota-progress-fill.qw-yellow { background: linear-gradient(90deg, #8a6d3b, #dcdcaa); }
+.quota-progress-fill.qw-red { background: linear-gradient(90deg, #802525, #f44747); }
+.quota-window-reset { color: #888; font-size: 11px; }

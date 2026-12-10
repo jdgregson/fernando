@@ -518,6 +518,7 @@ function setProviderEnabled(input) {
 
 function applyProviderSettings(data) {
     window.agentProviders = data.providers;
+    openAIUsage.configure(data.providers);
     for (const provider of data.providers) {
         const tile = document.querySelector('[data-provider="' + CSS.escape(provider.id) + '"]');
         if (!tile) continue;

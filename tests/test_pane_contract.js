@@ -19,8 +19,10 @@ function workspace(search = '') {
     win.FERNANDO_API_KEY = 'fixture';
     win._paneSession = {1: null, 2: null};
     win.term1 = win.term2 = {focus() {}};
+    win.getTermForPane = () => null;
+    win.ResizeObserver = class {observe() {}};
     win.showTermInPane = () => ({ready: true, firstAttach: false, wterm: {focus() {}}});
-    for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'sessions', 'chat', 'mobile']) {
+    for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'pane-layout', 'sessions', 'chat', 'mobile']) {
         vm.runInContext(fs.readFileSync('src/static/js/' + name + '.js', 'utf8'), context);
     }
     const controller = vm.runInContext('paneController', context);
@@ -239,7 +241,7 @@ test('existing adapters preserve reuse, terminal movement, sidebar actions, and 
     const frame = controller.elements(1).browser.querySelector('iframe');
     win.openChatPane('a');
     assert.equal(controller.elements(1).browser.querySelector('iframe'), frame);
-    vm.runInContext('activeTerminal = 2; isSplit = true', w.context);
+    controller.toggleSplit();
     win.openChatPane('a');
     assert.notEqual(controller.elements(2).browser.querySelector('iframe'), frame);
     win.attachSession('Shell');
@@ -263,7 +265,7 @@ test('file browser views retain independent locations in both panes and across r
     const {win, controller} = w;
     vm.runInContext('window._urlParamsProcessed = true', w.context);
     controller.open('files:fixture?path=%2Fhome%2Ffernando');
-    vm.runInContext('activeTerminal = 2; isSplit = true', w.context);
+    controller.toggleSplit();
     controller.open('files:fixture?path=%2Ftmp');
     const frame = controller.elements(2).browser.querySelector('iframe');
     win.dispatchEvent(new win.MessageEvent('message', {source: frame.contentWindow, origin: win.location.origin, data: {type:'fernando-pane', version:1, event:'navigate', payload:{name:'var',path:'/var'}}}));

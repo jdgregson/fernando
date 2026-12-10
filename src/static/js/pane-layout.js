@@ -1,5 +1,5 @@
-const desktopLayout = {
-    enabled: false,
+const paneLayout = {
+    columnsEnabled: false,
     tree: 1,
     nextId: 3,
     minWidth: 240,
@@ -36,6 +36,7 @@ const desktopLayout = {
         browser.id = 'browser' + id;
         container.append(terminal, browser);
         container.addEventListener('mousedown', () => setActiveTerminal(id, true));
+        container.addEventListener('touchstart', () => setActiveTerminal(id, true), {passive: true});
         this.host.appendChild(container);
         this.addControls(id);
     },
@@ -44,17 +45,20 @@ const desktopLayout = {
         const bar = document.createElement('div');
         bar.className = 'pane-layout-controls';
         const actions = [
-            ['Split left/right', 'M10 2v16', () => this.split(id, 'right')],
-            ['Close pane', 'm6 6 8 8M14 6l-8 8', () => this.close(id).catch(error => showAlert(error.message))],
+            ['Split top/bottom', 'M2 10h16', 'split-rows'],
+            ['Split left/right', 'M10 2v16', 'split-columns'],
+            ['Unsplit', 'm6 6 8 8M14 6l-8 8', 'unsplit'],
+            ['Close pane', 'm6 6 8 8M14 6l-8 8', 'close'],
         ];
         for (const [label, path, action] of actions) {
             const button = document.createElement('button');
             button.type = 'button';
             button.title = label;
             button.setAttribute('aria-label', label);
+            button.dataset.layoutAction = action;
             button.innerHTML = `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="${path}"/></svg>`;
             button.addEventListener('mousedown', event => event.stopPropagation());
-            button.addEventListener('click', async event => { event.stopPropagation(); await action(); });
+            button.addEventListener('click', event => { event.stopPropagation(); paneController.layoutAction(id, action).catch(error => showAlert(error.message)); });
             bar.appendChild(button);
         }
         paneController.elements(id).container.appendChild(bar);
@@ -70,13 +74,13 @@ const desktopLayout = {
 
     canSplit(id, side) {
         const rect = this.rectangles.get(id);
-        if (!rect || !['left', 'right'].includes(side)) return false;
+        if (!this.columnsEnabled || !rect || !['left', 'right'].includes(side)) return false;
         const unsplitRow = this.tree === id || (this.tree.axis === 'y' && (this.tree.first === id || this.tree.second === id));
         return unsplitRow && rect.width >= this.minWidth * 2 + this.dividerSize;
     },
 
     split(id, side, key = null) {
-        if (!this.enabled || !this.canSplit(id, side)) return false;
+        if (!this.canSplit(id, side)) return false;
         const next = this.nextId++;
         this.createPane(next);
         const before = side === 'left';
@@ -100,7 +104,7 @@ const desktopLayout = {
     },
 
     async close(id) {
-        if (!this.enabled || this.ids().length === 1) return;
+        if (this.ids().length === 1) return;
         const state = paneController.get(id);
         const key = state.contentKey;
         const request = state.openRequest;
@@ -139,8 +143,8 @@ const desktopLayout = {
 
     toggle() {
         if (this.ids().length === 1) {
-            const next = activeTerminal === 1 ? 2 : 1;
-            this.tree = {axis: 'y', ratio: 0.5, first: activeTerminal, second: next};
+            const next = activeTerminal <= 2 ? 2 : 1;
+            this.tree = {axis: 'y', ratio: 0.5, first: activeTerminal <= 2 ? 1 : activeTerminal, second: next};
             this.render();
             setActiveTerminal(next, true);
         } else {
@@ -151,7 +155,9 @@ const desktopLayout = {
             }
             this.tree = activeTerminal;
             this.render();
+            setActiveTerminal(activeTerminal, true);
         }
+        setTimeout(doFit, 100);
         this.changed();
     },
 
@@ -165,16 +171,21 @@ const desktopLayout = {
     },
 
     render() {
-        if (!this.enabled) return;
         const visible = new Set(this.ids());
+        const corner = (node, side) => Number.isInteger(node) ? node : corner(node.axis === 'y' || side === 'right' ? node.second : node.first, side);
+        const bottomLeft = corner(this.tree, 'left');
+        const bottomRight = corner(this.tree, 'right');
         isSplit = visible.size > 1;
         for (const id of paneController.panes.keys()) {
             const container = paneController.elements(id).container;
+            container.toggleAttribute('data-pane-bottom-left', id === bottomLeft);
+            container.toggleAttribute('data-pane-bottom-right', id === bottomRight);
+            if (!this.columnsEnabled) container.style.order = String(this.ids().indexOf(id));
             const newlyVisible = visible.has(id) && container.classList.contains('hidden');
             container.classList.toggle('hidden', !visible.has(id));
             const session = paneController.get(id).terminalSession;
-            if (session && typeof termInstances !== 'undefined') termInstances[session]?.wterm.setRenderingPaused(!visible.has(id));
-            if (newlyVisible && session && paneController.get(id).surface === 'terminal') {
+            if (this.columnsEnabled && session && typeof termInstances !== 'undefined') termInstances[session]?.wterm.setRenderingPaused(!visible.has(id));
+            if (this.columnsEnabled && newlyVisible && session && paneController.get(id).surface === 'terminal') {
                 _paneSession[id] = session;
                 emitWithCsrf('attach_session', {terminal: id, session, skip_replay: true});
             }
@@ -182,9 +193,23 @@ const desktopLayout = {
         this.dividers.forEach(divider => divider.remove());
         this.dividers = [];
         this.rectangles.clear();
-        const minimum = this.minimum(this.tree);
-        this.place(this.tree, 0, 0, Math.max(this.host.clientWidth, minimum.width), Math.max(this.host.clientHeight, minimum.height));
+        if (this.columnsEnabled) {
+            const minimum = this.minimum(this.tree);
+            this.place(this.tree, 0, 0, Math.max(this.host.clientWidth, minimum.width), Math.max(this.host.clientHeight, minimum.height));
+        }
         this.activate(activeTerminal);
+        this.refreshControls();
+    },
+
+    refreshControls() {
+        for (const id of paneController.panes.keys()) {
+            const actions = paneController.layoutControls(id);
+            for (const button of paneController.elements(id).container.querySelectorAll('[data-layout-action]')) {
+                const control = actions.find(control => control.action === button.dataset.layoutAction);
+                button.hidden = !control;
+                button.disabled = !!control?.disabled;
+            }
+        }
     },
 
     place(node, left, top, width, height) {
@@ -192,9 +217,6 @@ const desktopLayout = {
             this.rectangles.set(node, {left, top, width, height});
             const container = paneController.elements(node).container;
             Object.assign(container.style, {left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px'});
-            const buttons = container.querySelectorAll('.pane-layout-controls button');
-            buttons[0].disabled = !this.canSplit(node, 'right');
-            buttons[1].disabled = !isSplit;
             return;
         }
         const horizontal = node.axis === 'x';
@@ -251,7 +273,7 @@ const desktopLayout = {
     },
 
     changed() {
-        doFit();
+        if (this.columnsEnabled) doFit();
         syncUrlParams();
         refreshSidebarHighlights();
         updatePaneBorders();
@@ -285,6 +307,11 @@ const desktopLayout = {
             window._urlParamsProcessed = true;
             return true;
         }
+        if (!this.columnsEnabled && !Number.isInteger(value.tree) && !(value.tree.axis === 'y' && Number.isInteger(value.tree.first) && Number.isInteger(value.tree.second))) {
+            showAlert('This saved layout includes left/right splits, which require a desktop. Your sessions have not been closed.');
+            window._urlParamsProcessed = true;
+            return true;
+        }
         for (const id of ids) this.createPane(id);
         this.tree = value.tree;
         this.nextId = Math.max(2, ...ids) + 1;
@@ -304,7 +331,7 @@ const desktopLayout = {
     },
 
     startDrag(key) {
-        if (!this.enabled) return;
+        if (!this.columnsEnabled) return;
         this.dragKey = key;
         this.dropLayer = document.createElement('div');
         this.dropLayer.className = 'pane-drop-layer';
@@ -360,16 +387,15 @@ const desktopLayout = {
 
     init() {
         const phone = /iPad|iPhone|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        if (phone || window.innerWidth <= 500) return;
-        this.enabled = true;
+        this.columnsEnabled = !phone && window.innerWidth > 500;
         this.host = document.querySelector('.terminals-wrapper');
-        this.host.classList.add('desktop-pane-layout');
+        this.host.classList.toggle('desktop-pane-layout', this.columnsEnabled);
         for (const id of paneController.panes.keys()) this.addControls(id);
-        new ResizeObserver(() => this.render()).observe(this.host);
+        if (this.columnsEnabled) new ResizeObserver(() => this.render()).observe(this.host);
         document.addEventListener('dragend', () => this.endDrag());
         window.addEventListener('blur', () => this.endDrag());
         this.render();
     },
 };
 
-desktopLayout.init();
+paneLayout.init();

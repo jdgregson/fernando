@@ -7,7 +7,25 @@
 .desktop-pane-layout > .terminal-container {
     position: absolute;
     box-sizing: border-box;
-    border-radius: 0 !important;
+    border-radius: 0;
+}
+@supports (-webkit-app-region: drag) {
+    .edge.mac .desktop-pane-layout { --pane-window-radius: 16px; }
+    .chrome.mac .desktop-pane-layout { --pane-window-radius: 21px; }
+    .edge.mac .desktop-pane-layout > [data-pane-bottom-right],
+    .chrome.mac .desktop-pane-layout > [data-pane-bottom-right] {
+        border-bottom-right-radius: var(--pane-window-radius);
+    }
+    .edge.mac .content-wrapper:has(.sidebar.collapsed) .desktop-pane-layout > [data-pane-bottom-left],
+    .chrome.mac .content-wrapper:has(.sidebar.collapsed) .desktop-pane-layout > [data-pane-bottom-left] {
+        border-bottom-left-radius: var(--pane-window-radius);
+    }
+    @media (max-width: 500px) {
+        .edge.mac .content-wrapper:has(.sidebar:not(.open)) .desktop-pane-layout > [data-pane-bottom-left],
+        .chrome.mac .content-wrapper:has(.sidebar:not(.open)) .desktop-pane-layout > [data-pane-bottom-left] {
+            border-bottom-left-radius: var(--pane-window-radius);
+        }
+    }
 }
 .pane-layout-controls {
     position: absolute;
@@ -48,6 +66,7 @@
     opacity: .35;
     cursor: default;
 }
+.pane-layout-controls button[hidden] { display: none; }
 .terminal-container.chat-layout-controls > .pane-layout-controls { display: none; }
 .pane-divider {
     position: absolute;

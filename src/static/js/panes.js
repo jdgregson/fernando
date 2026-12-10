@@ -19,11 +19,11 @@ const paneController = {
     },
 
     visibleIds() {
-        return [...this.panes.keys()].filter(id => !this.elements(id).container.classList.contains('hidden'));
+        return [...this.panes.keys()].filter(id => !this.elements(id).container.classList.contains('hidden')).sort((a, b) => Number(this.elements(a).container.style.order) - Number(this.elements(b).container.style.order));
     },
 
     contextIds() {
-        return typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? this.visibleIds() : [...this.panes.keys()];
+        return this.visibleIds();
     },
 
     register(type, adapter) {
@@ -210,7 +210,7 @@ const paneController = {
         } : null;
         item.addEventListener('click', event => this.select(key, event, item, rename));
         this.bindContextMenu(item, (event, x, y) => showSessionContextMenu(key, x, y, rename, close, view.sleep, view.clone, view.collapse));
-        if ((!session.pinned || (typeof desktopLayout !== 'undefined' && desktopLayout.enabled)) && view.draggable !== false) {
+        if (view.draggable !== false) {
             makeSessionDraggable(item, key);
         }
         return item;
@@ -232,7 +232,7 @@ const paneController = {
     restore(sessions = null) {
         if (window._urlParamsProcessed || this.get(1).terminalSession || this.get(1).surface === 'browser') return false;
         const params = new URLSearchParams(window.location.search);
-        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled && params.has('layout')) return desktopLayout.restore(params, sessions);
+        if (params.has('layout')) return paneLayout.restore(params, sessions);
         const first = params.get('session');
         const second = params.get('session2');
         const available = key => {
@@ -269,7 +269,7 @@ const paneController = {
     showBrowser(id, contentKey) {
         const state = this.get(id);
         const elements = this.elements(id);
-        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled && state.surface === 'terminal' && state.terminalSession) {
+        if (state.surface === 'terminal' && state.terminalSession) {
             emitWithCsrf('detach_viewer', {terminal: id});
             _paneSession[id] = null;
         }
@@ -293,9 +293,8 @@ const paneController = {
         if (!adapter?.ready) throw new Error('Session has no ready lifecycle: ' + key);
         for (const pane of this.panes.keys()) {
             if (this.get(pane).surface !== 'browser' || this.get(pane).contentKey !== key) continue;
-            if (adapter.firstReadyOnly && typeof desktopLayout !== 'undefined' && desktopLayout.enabled && this.elements(pane).browser.querySelector('iframe')) continue;
+            if (adapter.firstReadyOnly && this.elements(pane).browser.querySelector('iframe')) continue;
             adapter.ready({ pane, key, browser: this.elements(pane).browser });
-            if (adapter.firstReadyOnly && !(typeof desktopLayout !== 'undefined' && desktopLayout.enabled)) break;
         }
         refreshSidebarHighlights();
         syncUrlParams();
@@ -371,7 +370,7 @@ const paneController = {
             document.title = override;
             return;
         }
-        const pane = typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? desktopLayout.ids()[0] : (isSplit ? 1 : activeTerminal);
+        const pane = paneLayout.ids()[0];
         const key = this.sessionKey(pane);
         const groupId = key && _cachedSessionGroups[key];
         const group = groupId && _cachedGroups.find(group => group.id === groupId);
@@ -421,27 +420,8 @@ const paneController = {
             if (Date.now() - _lastDirectPaneTouch < 2000 && _lastDirectPaneTarget !== termNum) return;
         }
         activeTerminal = termNum;
-        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
-            desktopLayout.activate(termNum);
-            updateKbdBtn();
-            updateMobileControls();
-            syncUrlParams();
-            broadcastPaneActive();
-            return;
-        }
-        const otherPane = termNum === 1 ? 2 : 1;
-        const otherTerm = otherPane === 1 ? (typeof term1 !== 'undefined' ? term1 : null) : (typeof term2 !== 'undefined' ? term2 : null);
-        if (otherTerm && otherTerm.element) {
-            const ta = otherTerm.element.querySelector('textarea');
-            if (ta) ta.blur();
-        }
-        const c1 = document.getElementById('terminal1-container');
-        const c2 = document.getElementById('terminal2-container');
-        c1.classList.toggle('active', termNum === 1);
-        c2.classList.toggle('active', termNum === 2);
-        if (isSplit) { c1.classList.add('split-mode'); c2.classList.add('split-mode'); }
-        else { c1.classList.remove('split-mode'); c2.classList.remove('split-mode'); }
-        if (direct && typeof isSplit !== 'undefined' && isSplit) {
+        paneLayout.activate(termNum);
+        if (direct && isSplit && !paneLayout.columnsEnabled) {
             setTimeout(() => {
                 const container = document.getElementById('terminal' + termNum + '-container');
                 const rect = container.getBoundingClientRect();
@@ -455,27 +435,7 @@ const paneController = {
     },
 
     toggleSplit() {
-        if (typeof desktopLayout !== 'undefined' && desktopLayout.enabled) {
-            desktopLayout.toggle();
-            return;
-        }
-        isSplit = !isSplit;
-        if (isSplit) {
-            document.getElementById('terminal1-container').classList.remove('hidden');
-            document.getElementById('terminal2-container').classList.remove('hidden');
-            setActiveTerminal(2, true);
-        } else {
-            const keep = activeTerminal;
-            const discard = keep === 1 ? 2 : 1;
-            document.getElementById(`terminal${discard}-container`).classList.add('hidden');
-            emitWithCsrf('detach_viewer', { terminal: discard });
-            _paneSession[discard] = null;
-            setActiveTerminal(keep, true);
-        }
-        setTimeout(doFit, 100);
-        syncUrlParams();
-        broadcastGroupColors();
-        refreshSidebarHighlights();
+        paneLayout.toggle();
     },
 
     iframePane(source) {
@@ -494,7 +454,7 @@ const paneController = {
 
     fullContext(requestingPane) {
         const context = { split: isSplit };
-        const ids = typeof desktopLayout !== 'undefined' && desktopLayout.enabled ? this.visibleIds() : this.panes.keys();
+        const ids = this.visibleIds();
         for (const pane of ids) context['pane' + pane] = this.context(pane);
         const key = this.get(requestingPane).contentKey;
         const groupId = key && _cachedSessionGroups[key];
@@ -513,14 +473,12 @@ const paneController = {
 
     layoutControls(pane) {
         if (!this.visibleIds().includes(pane)) return [];
-        const desktop = typeof desktopLayout !== 'undefined' && desktopLayout.enabled;
         if (!isSplit) return [{action: 'split-rows', label: 'Split top/bottom'}];
-        if (!desktop) return [{action: 'unsplit', label: 'Unsplit: keep this chat'}];
-        const tree = desktopLayout.tree;
-        const row = tree.axis === 'y' ? (desktopLayout.ids(tree.first).includes(pane) ? tree.first : tree.second) : tree;
+        const tree = paneLayout.tree;
+        const row = tree.axis === 'y' ? (paneLayout.ids(tree.first).includes(pane) ? tree.first : tree.second) : tree;
         if (!Number.isInteger(row)) return [{action: 'close', label: 'Close pane'}];
         return [
-            {action: 'split-columns', label: 'Split left/right', disabled: !desktopLayout.canSplit(pane, 'right')},
+            ...(paneLayout.columnsEnabled ? [{action: 'split-columns', label: 'Split left/right', disabled: !paneLayout.canSplit(pane, 'right')}] : []),
             {action: 'unsplit', label: 'Unsplit: keep this chat'},
         ];
     },
@@ -529,15 +487,13 @@ const paneController = {
         const control = this.layoutControls(pane).find(item => item.action === action && !item.disabled);
         if (!control) return;
         setActiveTerminal(pane, true);
-        if (action === 'split-columns') desktopLayout.split(pane, 'right');
-        else if (action === 'close') await desktopLayout.close(pane);
+        if (action === 'split-columns') paneLayout.split(pane, 'right');
+        else if (action === 'close') await paneLayout.close(pane);
         else this.toggleSplit();
     },
 
     broadcastState() {
         this.updateTitle();
-        const splitButton = document.getElementById('workspaceSplitButton');
-        if (splitButton) splitButton.hidden = this.sessionKey(activeTerminal)?.startsWith('chat:') === true;
         for (const pane of this.panes.keys()) {
             const key = this.get(pane).contentKey;
             const groupId = key && _cachedSessionGroups[key];
@@ -566,7 +522,7 @@ const paneController = {
             this.broadcastState();
         } else if (message.event === 'activate') {
             if (this.get(pane).surface !== 'browser') return;
-            if ((typeof desktopLayout !== 'undefined' && desktopLayout.enabled) || pane === 1 || isSplit || !adapter?.dismissSidebarOnActivate) setActiveTerminal(pane, true);
+            setActiveTerminal(pane, true);
             if (adapter?.dismissSidebarOnActivate && window.innerWidth <= 500) document.getElementById('sidebar').classList.remove('open');
         } else if (message.event === 'navigate' && adapter?.navigate) {
             const location = message.payload;
@@ -624,7 +580,7 @@ const paneController = {
     preserveInputFocus(input) {
         if (!this.isIOS() || !isSplit) return;
         const view = this.viewForElement(input);
-        if (!view || view.pane !== 1 || this.get(view.pane).surface !== view.surface) return;
+        if (!view || view.pane !== this.visibleIds()[0] || this.get(view.pane).surface !== view.surface) return;
         if (this.activeInput(input.ownerDocument) !== input) return;
         input.focus({ preventScroll: true });
     },
