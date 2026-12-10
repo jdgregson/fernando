@@ -35,7 +35,6 @@ def configure_groups(root, stack):
         config["templates"][name] = {
             "name": name,
             "documents": [name],
-            "servers": [name],
         }
     context._write(context.STORE, config)
     context._write(
@@ -58,46 +57,6 @@ def configure_groups(root, stack):
     os.environ.get("RUN_CONTEXT_INTEGRATION") == "1", "Explicit native ACP check"
 )
 class NativeACPContextTests(unittest.TestCase):
-    def test_per_chat_mcp_reload_preserves_native_conversation(self):
-        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
-            root = Path(directory)
-            configure_groups(root, stack)
-            stack.enter_context(patch.object(context, 'RUNTIME', root / 'runtime'))
-            stack.enter_context(patch.object(chat_history, 'HISTORY_DIR', root / 'history'))
-            stack.enter_context(patch.object(acp, 'HISTORY_DIR', str(root / 'history')))
-            stack.enter_context(patch.object(acp.ACPSession, '_index_rag_background'))
-            stack.enter_context(patch.dict(os.environ, {'KIRO_TEST_SESSIONS_DIR': str(root / 'sessions')}))
-            session = acp.ACPSession('cccccccc')
-            stack.callback(session.unload)
-            session.start()
-            session.ready = True
-            native_id = session.acp_session_id
-            manager = object.__new__(acp.ACPManager)
-            manager._lock = threading.Lock()
-            manager.sessions = {session.id: session}
-            manager._save = Mock()
-            manager._save_pid_map = Mock()
-            manager._broadcast_sessions_list = Mock()
-            stack.enter_context(patch.object(acp, 'acp_manager', manager))
-            for name, enabled, expected in [('beta', True, {'alpha', 'beta'}), ('alpha', False, {'beta'})]:
-                old_process = session.proc
-                self.assertFalse(manager.set_mcp_server(session.id, name, enabled)['queued'])
-                deadline = time.monotonic() + 30
-                while session._reloading and time.monotonic() < deadline:
-                    time.sleep(.1)
-                self.assertTrue(session.ready)
-                self.assertIsNotNone(old_process.poll())
-                self.assertEqual(session.acp_session_id, native_id)
-                self.assertEqual(set(session.context_snapshot['servers']), expected)
-                deadline = time.monotonic() + 15
-                while time.monotonic() < deadline:
-                    with session.mcp_startup.lock:
-                        loaded = {name for name, value in session.mcp_startup.servers.items() if value['status'] == 'connected'}
-                    if loaded == expected:
-                        break
-                    time.sleep(.1)
-                self.assertEqual(loaded, expected)
-
     def test_kiro_repeated_move_out_and_back(self):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             root = Path(directory)
@@ -141,12 +100,15 @@ class NativeACPContextTests(unittest.TestCase):
                     for g in response["data"]["breakdown"]["tools"]["groups"]
                     if g["source"].startswith("mcp:")
                 ]
-                self.assertEqual(mcp, ["alpha"] if destination else [])
+                self.assertEqual(mcp, ["fernando-tools"])
+                steering = (root / 'runtime/cccccccc/steering.md').read_text()
+                self.assertEqual('STEERING_MARKER_alpha' in steering, destination == 'alpha')
+                self.assertNotIn('STEERING_MARKER_beta', steering)
             self.assertFalse(
                 any(e.get("type") in ("session_ended", "session_error") for e in events)
             )
 
-    def test_two_opencode_chats_and_resume_have_distinct_tools_and_steering(self):
+    def test_two_opencode_chats_share_bridge_and_keep_distinct_steering_on_resume(self):
         received = []
 
         class Provider(BaseHTTPRequestHandler):
@@ -269,8 +231,8 @@ class NativeACPContextTests(unittest.TestCase):
                 (sessions[1], "beta", "alpha"),
             ]:
                 status = session.provider.request(session, "GET", "/mcp")
-                self.assertEqual(set(status), {name}, status)
-                self.assertEqual(status[name]["status"], "connected", status)
+                self.assertEqual(set(status), {'fernando-tools'}, status)
+                self.assertEqual(status['fernando-tools']["status"], "connected", status)
                 session.send_prompt("fixture-" + name)
                 deadline = time.time() + 30
                 while session._is_prompting and time.time() < deadline:
@@ -285,8 +247,11 @@ class NativeACPContextTests(unittest.TestCase):
                 payload = json.dumps(requests[-1])
                 self.assertIn("STEERING_MARKER_" + name, payload)
                 self.assertNotIn("STEERING_MARKER_" + excluded, payload)
-                self.assertIn(name + "_probe", payload)
-                self.assertNotIn(excluded + "_probe", payload)
+                tools = json.dumps(requests[-1].get('tools'))
+                for tool in ('search_tools', 'describe_tools', 'call_tool', 'service_status'):
+                    self.assertIn(tool, tools)
+                self.assertNotIn('alpha_probe', tools)
+                self.assertNotIn('beta_probe', tools)
             original_history = copy.deepcopy(sessions[0].history)
             native_id = sessions[0].acp_session_id
             native_messages = sessions[0].provider.request(sessions[0],
@@ -318,7 +283,7 @@ class NativeACPContextTests(unittest.TestCase):
                 [m["info"]["id"] for m in resumed_messages],
                 [m["info"]["id"] for m in native_messages],
             )
-            self.assertEqual(set(sessions[0].provider.request(sessions[0], "GET", "/mcp")), {"beta"})
+            self.assertEqual(set(sessions[0].provider.request(sessions[0], "GET", "/mcp")), {'fernando-tools'})
             sessions[0].ready = True
             sessions[0].send_prompt("after-group-move")
             deadline = time.time() + 30
@@ -334,14 +299,16 @@ class NativeACPContextTests(unittest.TestCase):
             self.assertIn("fixture answer", json.dumps(request["messages"]))
             self.assertIn("UPDATED_STEERING_beta", json.dumps(request["messages"]))
             tools = json.dumps(request.get("tools"))
-            self.assertIn("beta_probe", tools)
+            for tool in ('search_tools', 'describe_tools', 'call_tool', 'service_status'):
+                self.assertIn(tool, tools)
+            self.assertNotIn("beta_probe", tools)
             self.assertNotIn("alpha_probe", tools)
 
     @unittest.skipUnless(
         os.environ.get("RUN_KIRO_HISTORY_INTEGRATION") == "1",
         "Explicit live Kiro history check (one short model turn)",
     )
-    def test_kiro_profile_is_selected_and_shared_mcps_are_excluded(self):
+    def test_kiro_bridge_and_history_survive_resume_and_group_changes(self):
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             root = Path(directory)
             configure_groups(root, stack)
@@ -386,7 +353,8 @@ class NativeACPContextTests(unittest.TestCase):
             result = session.execute_command("mcp")
             self.assertTrue(result and result.get("success"), result)
             payload = json.dumps(result)
-            self.assertIn("alpha", payload)
+            self.assertIn("fernando-tools", payload)
+            self.assertNotIn("alpha_probe", payload)
             self.assertNotIn("microsoft", payload)
             self.assertNotIn("chat_mcp", payload)
             resources = session.execute_command("context")
@@ -401,7 +369,7 @@ class NativeACPContextTests(unittest.TestCase):
             self.assertEqual(session.history[: len(original_history)], original_history)
             resumed = session.execute_command("mcp")
             self.assertTrue(resumed and resumed.get("success"), resumed)
-            self.assertIn("alpha", json.dumps(resumed))
+            self.assertIn("fernando-tools", json.dumps(resumed))
             self.assertNotIn("chat_mcp", json.dumps(resumed))
             # Moving groups must override the saved profile on ordinary wake.
             stop()
@@ -424,4 +392,4 @@ class NativeACPContextTests(unittest.TestCase):
                 for g in changed["data"]["breakdown"]["tools"]["groups"]
                 if g["source"].startswith("mcp:")
             ]
-            self.assertEqual(mcp_groups, ["beta"])
+            self.assertEqual(mcp_groups, ["fernando-tools"])

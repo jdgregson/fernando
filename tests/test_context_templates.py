@@ -613,7 +613,6 @@ class ContextTests(ContextFixture, unittest.TestCase):
 class NativeContextTests(ContextFixture, unittest.TestCase):
     def test_installed_harnesses_read_isolated_configuration(self):
         snapshot = context.resolve(None, "opencode")
-        snapshot["servers"] = {}
         env, _ = context.prepare("dddddddd", snapshot, "opencode")
         result = subprocess.run(
             [acp.get_provider('opencode').executable, "debug", "config"],
@@ -625,7 +624,9 @@ class NativeContextTests(ContextFixture, unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         config = json.loads(result.stdout)
-        self.assertEqual(config.get("mcp"), {})
+        self.assertEqual(set(config['mcp']), {'fernando-tools'})
+        self.assertEqual(config['mcp']['fernando-tools']['type'], 'local')
+        self.assertIn(str(context.ROOT / 'mcp_servers/tools_bridge.py'), config['mcp']['fernando-tools']['command'])
         self.assertEqual(
             config["instructions"], [str(context.RUNTIME / "dddddddd/steering.md")]
         )
