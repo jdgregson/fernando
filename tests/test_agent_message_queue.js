@@ -210,3 +210,43 @@ for (const initialState of ['connecting', 'sleeping']) {
         assert.equal(win.document.getElementById('sendBtn').textContent, 'Stop');
     });
 }
+
+for (const text of ['Message during loading', '/model some-model', '/restart']) {
+    test(`loading composer submits to the server queue: ${text}`, t => {
+        const dom = new JSDOM('<div id="status"></div><div id="statusText"></div><div id="slashMenu"></div><textarea id="chat-message"></textarea><button id="sendBtn"></button><button id="queueSendBtn"></button>', {
+            runScripts: 'outside-only', url: 'https://fernando.example/'
+        });
+        t.after(() => dom.window.close());
+        const win = dom.window;
+        const emitted = [];
+        Object.assign(win, {
+            isReady: false, isWorking: false, _replayingHistory: false, attachedFiles: [],
+            draftKey: 'draft', csrfToken: 'csrf-token', sessionId: 'recipient',
+            socket: {connected: true, emit: (...args) => emitted.push(args)},
+            scrollToBottom: () => {}
+        });
+        const source = fs.readFileSync('src/templates/chat.html', 'utf8');
+        win.eval(source.slice(source.indexOf('    function updateQueueSendButton('), source.indexOf('    function loadProviderModelPicker(')));
+        const sendStart = source.indexOf('    function sendMessage(');
+        win.eval(source.slice(sendStart, source.indexOf('\n    }', sendStart) + 6));
+        win.setStatus('connecting', 'Loading session...');
+        const input = win.document.getElementById('chat-message');
+        const button = win.document.getElementById('sendBtn');
+        input.value = text;
+        assert.equal(button.classList.contains('disabled'), false);
+        button.click();
+        assert.equal(emitted.length, 1);
+        assert.equal(emitted[0][0], 'acp_prompt');
+        assert.equal(emitted[0][1].text, text);
+        assert.equal(emitted[0][1].csrf_token, 'csrf-token');
+        assert.equal(input.value, '');
+        assert.equal(win.document.getElementById('statusText').textContent, 'Loading session...');
+        win.csrfToken = null;
+        win.setStatus('connecting', 'Reconnecting...');
+        input.value = 'Keep this draft';
+        win.sendMessage();
+        assert.equal(emitted.length, 1);
+        assert.equal(input.value, 'Keep this draft');
+        assert.equal(button.classList.contains('disabled'), true);
+    });
+}

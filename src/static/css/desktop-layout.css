@@ -20,10 +20,13 @@
     border: 1px solid #3465a3;
     border-radius: 4px;
     opacity: 0;
+    visibility: hidden;
+    transition: opacity 0s, visibility 0s;
 }
-.terminal-container:hover > .pane-layout-controls,
-.pane-layout-controls:focus-within {
+.terminal-container.split-mode:hover > .pane-layout-controls {
     opacity: 1;
+    visibility: visible;
+    transition-delay: 3s;
 }
 .pane-layout-controls button {
     display: flex;

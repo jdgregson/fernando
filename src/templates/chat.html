@@ -382,6 +382,7 @@
     });
 
     socket.on('disconnect', () => {
+        csrfToken = null;
         setStatus('connecting', 'Reconnecting...');
     });
 
@@ -510,8 +511,8 @@
             btn.style.background = '#a03030';
             btn.style.borderColor = '#511414';
         } else if (state === 'connecting' || state === 'sleeping') {
-            isReady = false;
-            btn.classList.add('disabled');
+            isReady = state === 'connecting' && socket.connected && Boolean(csrfToken);
+            btn.classList.toggle('disabled', !isReady);
             btn.textContent = 'Send';
             btn.onclick = sendMessage;
             btn.style.background = '';
@@ -3202,7 +3203,8 @@
         const input = document.getElementById('chat-message');
         let text = input.value.trim();
         if ((!text && attachedFiles.length === 0) || !isReady) return;
-        const queueing = isWorking || document.getElementById('status').classList.contains('working');
+        const queueing = isWorking || document.getElementById('status').classList.contains('working')
+            || document.getElementById('status').classList.contains('connecting');
 
         // Intercept /model <name> to switch model directly
         const modelMatch = text.match(/^\/model\s+(.+)$/);

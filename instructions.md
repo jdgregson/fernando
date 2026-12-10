@@ -115,7 +115,15 @@ See [REPOSITORIES.md](REPOSITORIES.md) for setup, shared access, tools and file 
 
 ## Chat Naming
 
-On your first turn of every new conversation, call the `set_chat_name` tool to give the session a descriptive name based on what the user asked. Use 3 to 5 lowercase words separated by dashes (e.g. "debug-lambda-memory-leak", "nginx-reverse-proxy-setup"). Do this silently — don't mention it to the user.
+On your first turn of every new conversation, give the session a descriptive name based on what the user asked. Use 3 to 5 lowercase words separated by dashes (e.g. "debug-lambda-memory-leak", "nginx-reverse-proxy-setup"). Do this silently. Do not mention it to the user.
+
+Call `fernando-tools_call_tool` directly with:
+
+```json
+{"name":"chat.set_chat_name","arguments":{"name":"three-to-five-word-name"}}
+```
+
+Replace `three-to-five-word-name` with the descriptive chat name. The complete input schema for `chat.set_chat_name` is an object with one required string field, `name`. This schema is supplied here, so tool discovery and `describe_tools` are not required before this call. Use the tools bridge's `call_tool` equivalent if the provider exposes it under a different namespace. Keep this instruction synchronized with the tool schema when it changes.
 
 ## Automation System
 
