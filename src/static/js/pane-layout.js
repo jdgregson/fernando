@@ -7,6 +7,7 @@ const paneLayout = {
     dividerSize: 1,
     rectangles: new Map(),
     dividers: [],
+    splits: new Map(),
     dragKey: null,
 
     ids(node = this.tree) {
@@ -189,10 +190,12 @@ const paneLayout = {
         }
         this.dividers.forEach(divider => divider.remove());
         this.dividers = [];
+        this.splits.clear();
         this.rectangles.clear();
         if (this.columnsEnabled) {
             const minimum = this.minimum(this.tree);
             this.place(this.tree, 0, 0, Math.max(this.host.clientWidth, minimum.width), Math.max(this.host.clientHeight, minimum.height));
+            this.placeJunctions();
         }
         this.activate(activeTerminal);
         this.refreshControls();
@@ -232,6 +235,8 @@ const paneLayout = {
         divider.setAttribute('aria-valuemax', String(Math.floor((span - secondMin) / span * 100)));
         Object.assign(divider.style, {left: (horizontal ? left + size : left) + 'px', top: (horizontal ? top : top + size) + 'px', width: (horizontal ? this.dividerSize : width) + 'px', height: (horizontal ? height : this.dividerSize) + 'px'});
         const setSize = value => { node.ratio = Math.max(firstMin, Math.min(span - secondMin, value)) / span; };
+        const split = {node, size, setSize, center: (horizontal ? left : top) + size + this.dividerSize / 2};
+        this.splits.set(node, split);
         divider.addEventListener('keydown', event => {
             const delta = horizontal ? {ArrowLeft: -20, ArrowRight: 20}[event.key] : {ArrowUp: -20, ArrowDown: 20}[event.key];
             if (!delta) return;
@@ -243,28 +248,98 @@ const paneLayout = {
             this.changed();
         });
         divider.addEventListener('pointerdown', event => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            const start = horizontal ? event.clientX : event.clientY;
-            const shield = document.createElement('div');
-            shield.className = 'pane-resize-shield ' + (horizontal ? 'pane-divider-x' : 'pane-divider-y');
-            document.body.appendChild(shield);
-            const move = e => { setSize(size + (horizontal ? e.clientX : e.clientY) - start); this.render(); };
-            const end = () => {
-                window.removeEventListener('pointermove', move);
-                window.removeEventListener('pointerup', end);
-                window.removeEventListener('pointercancel', end);
-                window.removeEventListener('blur', end);
-                shield.remove();
-                this.changed();
-            };
-            window.addEventListener('pointermove', move);
-            window.addEventListener('pointerup', end);
-            window.addEventListener('pointercancel', end);
-            window.addEventListener('blur', end);
+            this.startResize(event, [split], horizontal ? 'pane-divider-x' : 'pane-divider-y');
         });
         this.host.appendChild(divider);
         this.dividers.push(divider);
+    },
+
+    startResize(event, splits, cursorClass) {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        splits = [...splits];
+        const vertical = splits.find(split => split.node.axis === 'x');
+        const other = vertical && this.tree.axis === 'y'
+            ? [this.tree.first, this.tree.second].map(node => this.splits.get(node)).find(split => split && split.node.axis === 'x' && split.node !== vertical.node)
+            : null;
+        let snapEnabled = !!other && Math.abs(vertical.center - other.center) >= 0.01;
+        let joined = false;
+        let joinOffset = 0;
+        const shield = document.createElement('div');
+        shield.className = 'pane-resize-shield ' + cursorClass;
+        document.body.appendChild(shield);
+        const move = e => {
+            if (e.pointerId !== event.pointerId) return;
+            for (const split of splits) {
+                const delta = split.node.axis === 'x' ? e.clientX - event.clientX : e.clientY - event.clientY;
+                split.setSize(split.size + delta + (joined && split.node.axis === 'x' ? joinOffset : 0));
+            }
+            this.render();
+            if (other && !splits.some(split => split.node === other.node)) {
+                const current = this.splits.get(vertical.node);
+                const distance = current.center - other.center;
+                if (!snapEnabled && Math.abs(distance) > 3) snapEnabled = true;
+                if (snapEnabled && Math.abs(distance) <= 3) {
+                    current.setSize(current.size - distance);
+                    if (cursorClass === 'pane-junction-cursor') {
+                        const delta = e.clientX - event.clientX;
+                        joinOffset = other.center - vertical.center - delta;
+                        splits.push({...other, size: other.size - delta - joinOffset});
+                        joined = true;
+                    }
+                    this.render();
+                }
+            }
+        };
+        const end = e => {
+            if (e.type !== 'blur' && e.pointerId !== event.pointerId) return;
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            window.removeEventListener('blur', end);
+            shield.remove();
+            this.changed();
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+        window.addEventListener('blur', end);
+    },
+
+    placeJunctions() {
+        if (this.tree.axis !== 'y') return;
+        const rowSplit = this.splits.get(this.tree);
+        const junctions = [];
+        for (const row of [this.tree.first, this.tree.second]) {
+            if (row.axis !== 'x') continue;
+            const split = this.splits.get(row);
+            const aligned = junctions.find(junction => Math.abs(junction.x - split.center) < 0.01);
+            if (aligned) aligned.splits.push(split);
+            else junctions.push({x: split.center, splits: [rowSplit, split]});
+        }
+        for (const [index, junction] of junctions.entries()) {
+            const handle = document.createElement('div');
+            handle.className = 'pane-junction';
+            handle.tabIndex = 0;
+            handle.setAttribute('role', 'button');
+            handle.setAttribute('aria-label', 'Resize adjoining panes horizontally and vertically');
+            handle.title = 'Resize adjoining panes';
+            Object.assign(handle.style, {left: junction.x + 'px', top: rowSplit.center + 'px'});
+            handle.addEventListener('pointerdown', event => this.startResize(event, junction.splits, 'pane-junction-cursor'));
+            handle.addEventListener('keydown', event => {
+                const change = {ArrowLeft: ['x', -20], ArrowRight: ['x', 20], ArrowUp: ['y', -20], ArrowDown: ['y', 20]}[event.key];
+                if (!change) return;
+                event.preventDefault();
+                for (const split of junction.splits) {
+                    if (split.node.axis === change[0]) split.setSize(split.size + change[1]);
+                }
+                this.render();
+                this.host.querySelectorAll('.pane-junction')[index]?.focus();
+                this.changed();
+            });
+            this.host.appendChild(handle);
+            this.dividers.push(handle);
+        }
     },
 
     changed() {

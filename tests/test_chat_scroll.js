@@ -18,12 +18,40 @@ function fixture() {
         addEventListener(type, handler) { listeners[type] = (event = {}) => handler({...event, target: event.target || messages}); },
         removeEventListener(type) { delete listeners[type]; },
     };
-    const context = vm.createContext({document: {getElementById: () => messages, addEventListener(type, handler) { listeners[type] = handler; }}, CopyControls: {observe() {}}});
+    let resize;
+    const context = vm.createContext({document: {getElementById: () => messages, addEventListener(type, handler) { listeners[type] = handler; }}, CopyControls: {observe() {}}, ResizeObserver: class {
+        constructor(callback) { resize = callback; }
+        observe(element) { assert.equal(element, messages); }
+    }});
     vm.runInContext(state + '\nlet _suppressScroll = false;\n' + follow, context);
     const scroll = force => context.scrollToBottom(force);
     scroll();
-    return {messages, listeners, scroll};
+    return {messages, listeners, scroll, resize};
 }
+
+test('repeated pane resizing keeps bottom-following chats at the bottom', () => {
+    const {messages, resize} = fixture();
+    for (const [height, content] of [[100, 1500], [600, 800], [250, 1800], [400, 1200]]) {
+        messages.clientHeight = height;
+        messages.scrollHeight = content;
+        resize();
+        assert.equal(messages.scrollTop, content - height);
+    }
+});
+
+test('pane resizing does not resume following when reading earlier messages', () => {
+    const {messages, listeners, resize} = fixture();
+    listeners.wheel({deltaY: -200});
+    messages.scrollTop = 600;
+    listeners.scroll();
+    messages.clientHeight = 100;
+    messages.scrollHeight = 1500;
+    resize();
+    assert.equal(messages.scrollTop, 600);
+    messages.clientHeight = 300;
+    resize();
+    assert.equal(messages.scrollTop, 600);
+});
 
 test('new streamed content follows while at the bottom', () => {
     const {messages, listeners, scroll} = fixture();

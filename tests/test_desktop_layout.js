@@ -38,6 +38,75 @@ function workspace({phone = false, search = ''} = {}) {
     return {dom, win, context, controller, layout, host, emitted, events};
 }
 
+test('junction drags resize aligned grids together and offset grids independently', t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.toggle();
+    w.layout.split(1, 'right', 'chat:third');
+    const drag = (index, dx, dy, end = 'pointerup') => {
+        const handle = w.host.querySelectorAll('.pane-junction')[index];
+        handle.dispatchEvent(new w.win.MouseEvent('pointerdown', {button: 0, clientX: 600, clientY: 400}));
+        w.win.dispatchEvent(new w.win.MouseEvent('pointermove', {clientX: 600 + dx, clientY: 400 + dy}));
+        w.win.dispatchEvent(new w.win.Event(end));
+        assert.equal(w.win.document.querySelector('.pane-resize-shield'), null);
+    };
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 1);
+    drag(0, 60, 40);
+    assert.equal(w.layout.rectangles.get(1).width, 659.5);
+    assert.equal(w.layout.rectangles.get(1).height, 439.5);
+    w.layout.split(2, 'right', 'chat:fourth');
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 2);
+    const bottomWidth = w.layout.rectangles.get(2).width;
+    drag(0, -60, -40, 'pointercancel');
+    assert.equal(w.layout.rectangles.get(2).width, bottomWidth);
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 1);
+    drag(0, 100, 50, 'blur');
+    assert.equal(w.layout.rectangles.get(1).width, 699.5);
+    assert.equal(w.layout.rectangles.get(2).width, 699.5);
+    assert.ok(Math.abs(w.layout.rectangles.get(1).height - 449.5) < 0.001);
+    drag(0, 10000, -10000);
+    assert.equal(w.layout.rectangles.get(3).width, w.layout.minWidth);
+    assert.equal(w.layout.rectangles.get(4).width, w.layout.minWidth);
+    assert.equal(w.layout.rectangles.get(1).height, w.layout.minHeight);
+    const saved = w.layout.serialize();
+    const restored = workspace({search: '?layout=' + encodeURIComponent(saved)});
+    t.after(() => restored.win.close());
+    restored.controller.restore();
+    assert.equal(restored.layout.serialize(), saved);
+});
+
+test('vertical splits snap within three pixels and separate when a row divider is dragged', t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.toggle();
+    w.layout.split(1, 'right', 'chat:third');
+    w.layout.split(2, 'right', 'chat:fourth');
+    const pointer = (target, type, x, y = 400) => target.dispatchEvent(new w.win.MouseEvent(type, {button: 0, clientX: x, clientY: y}));
+    pointer(w.host.querySelector('.pane-divider-x'), 'pointerdown', 600);
+    pointer(w.win, 'pointermove', 601);
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 2);
+    pointer(w.win, 'pointermove', 620);
+    pointer(w.win, 'pointermove', 603);
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 1);
+    pointer(w.win, 'pointerup', 603);
+    pointer(w.host.querySelector('.pane-junction'), 'pointerdown', 600);
+    pointer(w.win, 'pointermove', 650, 450);
+    pointer(w.win, 'pointerup', 650, 450);
+    assert.equal(w.layout.rectangles.get(1).width, w.layout.rectangles.get(2).width);
+    pointer(w.host.querySelectorAll('.pane-divider-x')[1], 'pointerdown', 650);
+    pointer(w.win, 'pointermove', 670);
+    pointer(w.win, 'pointerup', 670);
+    const topWidth = w.layout.rectangles.get(1).width;
+    pointer(w.host.querySelectorAll('.pane-junction')[1], 'pointerdown', 670);
+    pointer(w.win, 'pointermove', 652);
+    assert.equal(w.host.querySelectorAll('.pane-junction').length, 1);
+    assert.equal(w.layout.rectangles.get(1).width, topWidth);
+    pointer(w.win, 'pointermove', 680, 460);
+    assert.equal(w.layout.rectangles.get(1).width, w.layout.rectangles.get(2).width);
+    pointer(w.win, 'pointerup', 680, 460);
+    assert.equal(w.host.querySelectorAll('.pane-divider-y').length, 1);
+});
+
 test('desktop makes a four-pane grid without replacing existing documents and restores every location', async t => {
     const w = workspace();
     t.after(() => w.win.close());

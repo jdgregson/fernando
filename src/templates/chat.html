@@ -2481,6 +2481,8 @@
         _lastScrollTop = _messagesEl.scrollTop;
     }
 
+    new ResizeObserver(() => scrollToBottom()).observe(_messagesEl);
+
     function collapseCodeBlocks(container, maxLines) {
         container.querySelectorAll('pre code').forEach(code => {
             const lines = code.textContent.split('\n');
