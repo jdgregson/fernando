@@ -38,17 +38,15 @@ const paneLayout = {
         container.addEventListener('mousedown', () => setActiveTerminal(id, true));
         container.addEventListener('touchstart', () => setActiveTerminal(id, true), {passive: true});
         this.host.appendChild(container);
-        this.addControls(id);
     },
 
-    addControls(id) {
-        const bar = document.createElement('div');
-        bar.className = 'pane-layout-controls';
+    addControls() {
+        const bar = document.getElementById('workspaceLayoutActions');
         const actions = [
-            ['Split top/bottom', 'M2 10h16', 'split-rows'],
-            ['Split left/right', 'M10 2v16', 'split-columns'],
-            ['Unsplit', 'm6 6 8 8M14 6l-8 8', 'unsplit'],
-            ['Close pane', 'm6 6 8 8M14 6l-8 8', 'close'],
+            ['Split top/bottom', 'M3 10h14', 'split-rows'],
+            ['Unsplit: keep selected pane', 'M6 8l4-4 4 4M6 12l4 4 4-4', 'unsplit'],
+            ['Split left/right', 'M10 3v14', 'split-columns'],
+            ['Close selected pane', 'M6 6l8 8M14 6l-8 8', 'close'],
         ];
         for (const [label, path, action] of actions) {
             const button = document.createElement('button');
@@ -56,12 +54,11 @@ const paneLayout = {
             button.title = label;
             button.setAttribute('aria-label', label);
             button.dataset.layoutAction = action;
-            button.innerHTML = `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="${path}"/></svg>`;
+            button.innerHTML = `<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="${path}"/></svg>`;
             button.addEventListener('mousedown', event => event.stopPropagation());
-            button.addEventListener('click', event => { event.stopPropagation(); paneController.layoutAction(id, action).catch(error => showAlert(error.message)); });
+            button.addEventListener('click', event => { event.stopPropagation(); paneController.layoutAction(activeTerminal, action).catch(error => showAlert(error.message)); });
             bar.appendChild(button);
         }
-        paneController.elements(id).container.appendChild(bar);
     },
 
     replace(target, replacement, node = this.tree) {
@@ -143,8 +140,8 @@ const paneLayout = {
 
     toggle() {
         if (this.ids().length === 1) {
-            const next = activeTerminal <= 2 ? 2 : 1;
-            this.tree = {axis: 'y', ratio: 0.5, first: activeTerminal <= 2 ? 1 : activeTerminal, second: next};
+            const next = activeTerminal === 1 ? 2 : 1;
+            this.tree = {axis: 'y', ratio: 0.5, first: activeTerminal, second: next};
             this.render();
             setActiveTerminal(next, true);
         } else {
@@ -202,13 +199,11 @@ const paneLayout = {
     },
 
     refreshControls() {
-        for (const id of paneController.panes.keys()) {
-            const actions = paneController.layoutControls(id);
-            for (const button of paneController.elements(id).container.querySelectorAll('[data-layout-action]')) {
-                const control = actions.find(control => control.action === button.dataset.layoutAction);
-                button.hidden = !control;
-                button.disabled = !!control?.disabled;
-            }
+        const actions = paneController.layoutControls(activeTerminal);
+        for (const button of document.getElementById('workspaceLayoutActions').querySelectorAll('[data-layout-action]')) {
+            const control = actions.find(control => control.action === button.dataset.layoutAction);
+            button.hidden = !control;
+            button.disabled = !!control?.disabled;
         }
     },
 
@@ -390,7 +385,7 @@ const paneLayout = {
         this.columnsEnabled = !phone && window.innerWidth > 500;
         this.host = document.querySelector('.terminals-wrapper');
         this.host.classList.toggle('desktop-pane-layout', this.columnsEnabled);
-        for (const id of paneController.panes.keys()) this.addControls(id);
+        this.addControls();
         if (this.columnsEnabled) new ResizeObserver(() => this.render()).observe(this.host);
         document.addEventListener('dragend', () => this.endDrag());
         window.addEventListener('blur', () => this.endDrag());

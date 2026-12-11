@@ -476,10 +476,9 @@ const paneController = {
         if (!isSplit) return [{action: 'split-rows', label: 'Split top/bottom'}];
         const tree = paneLayout.tree;
         const row = tree.axis === 'y' ? (paneLayout.ids(tree.first).includes(pane) ? tree.first : tree.second) : tree;
-        if (!Number.isInteger(row)) return [{action: 'close', label: 'Close pane'}];
         return [
-            ...(paneLayout.columnsEnabled ? [{action: 'split-columns', label: 'Split left/right', disabled: !paneLayout.canSplit(pane, 'right')}] : []),
-            {action: 'unsplit', label: 'Unsplit: keep this chat'},
+            {action: 'unsplit', label: 'Unsplit: keep selected pane'},
+            ...(!Number.isInteger(row) ? [{action: 'close', label: 'Close selected pane'}] : paneLayout.columnsEnabled ? [{action: 'split-columns', label: 'Split left/right', disabled: !paneLayout.canSplit(pane, 'right')}] : []),
         ];
     },
 
@@ -494,13 +493,12 @@ const paneController = {
 
     broadcastState() {
         this.updateTitle();
+        if (typeof paneLayout !== 'undefined') paneLayout.refreshControls();
         for (const pane of this.panes.keys()) {
             const key = this.get(pane).contentKey;
             const groupId = key && _cachedSessionGroups[key];
             const group = groupId && _cachedGroups.find(group => group.id === groupId);
-            const chat = this.sessionKey(pane)?.startsWith('chat:') === true;
-            this.elements(pane).container.classList.toggle('chat-layout-controls', chat);
-            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null, layoutControls: chat ? this.layoutControls(pane) : [] });
+            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null });
         }
     },
 

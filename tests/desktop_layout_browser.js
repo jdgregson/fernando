@@ -89,13 +89,15 @@ async function verifyMacPaneCorners(page, rightPane, leftPane) {
         await paneController.open('chat:first');
         window.fixtureFirstFrame = document.querySelector('#browser1 iframe');
     });
-    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split top/bottom', exact: true}).click();
+    await page.getByRole('button', {name: 'Split top/bottom', exact: true}).click();
     await page.waitForFunction(() => isSplit && activeTerminal === 2);
     await page.evaluate(() => paneController.open('chat:second'));
-    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split left/right', exact: true}).click();
+    await page.frameLocator('#browser1 iframe').locator('#chat-message').click();
+    await page.getByRole('button', {name: 'Split left/right', exact: true}).click();
     await page.waitForFunction(() => activeTerminal === 3);
     await page.evaluate(async () => { closeNewSessionModal(); await paneController.open('chat:third'); });
-    await page.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split left/right', exact: true}).click();
+    await page.frameLocator('#browser2 iframe').locator('#chat-message').click();
+    await page.getByRole('button', {name: 'Split left/right', exact: true}).click();
     await page.waitForFunction(() => activeTerminal === 4);
     await page.evaluate(async () => {
         closeNewSessionModal();
@@ -128,11 +130,13 @@ async function verifyMacPaneCorners(page, rightPane, leftPane) {
     assert.equal(await page.evaluate(() => fixtureFirstFrame === document.querySelector('#browser1 iframe')), true);
     assert.equal(await page.evaluate(() => paneLayout.ids().every(id => !paneLayout.canSplit(id, 'right') && !paneLayout.canSplit(id, 'bottom'))), true);
     assert.equal(await page.locator('[aria-label="Split top/bottom"]:visible').count(), 0);
-    assert.equal(await page.frameLocator('#browser4 iframe').locator('#chatLayoutActions button').count(), 1);
-    await page.frameLocator('#browser4 iframe').getByRole('button', {name: 'Close pane', exact: true}).click();
+    assert.equal(await page.frameLocator('#browser4 iframe').locator('#chatLayoutActions button').count(), 0);
+    await page.frameLocator('#browser4 iframe').locator('#chat-message').click();
+    await page.getByRole('button', {name: 'Close selected pane', exact: true}).click();
     await page.waitForFunction(() => paneLayout.ids().length === 3);
     await verifyMacPaneCorners(page, 2, 2);
-    await page.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split left/right', exact: true}).waitFor();
+    await page.frameLocator('#browser2 iframe').locator('#chat-message').click();
+    await page.getByRole('button', {name: 'Split left/right', exact: true}).waitFor();
     await page.evaluate(() => {
         const adapter = paneController.sessionTypes.get('terminal');
         document.getElementById('sessionList').replaceChildren(paneController.sidebarItem({key: 'Shell-fixture', name: 'Shell-fixture', adapter}));
@@ -155,35 +159,29 @@ async function verifyMacPaneCorners(page, rightPane, leftPane) {
     await phone.waitForFunction(() => window.fixtureReady);
     await phone.evaluate(() => paneController.restore());
     assert.equal(await phone.evaluate(() => paneLayout.columnsEnabled), false);
-    assert.equal(await phone.locator('.pane-layout-controls:visible').count(), 0);
+    assert.equal(await phone.locator('.top-bar .pane-layout-controls:visible').count(), 1);
     assert.equal(await phone.locator('.terminals-wrapper > .terminal-container').count(), 2);
     assert.equal(await phone.locator('#terminal1-container').evaluate(element => element.style.width), '');
-    await phone.frameLocator('#browser2 iframe').getByRole('button', {name: 'Unsplit: keep this chat', exact: true}).tap();
+    await phone.frameLocator('#browser2 iframe').locator('#chat-message').tap();
+    await phone.getByRole('button', {name: 'Unsplit: keep selected pane', exact: true}).tap();
     await phone.waitForFunction(() => !isSplit && activeTerminal === 2);
     assert.equal(await phone.locator('#terminal1-container').isVisible(), false);
-    const phoneSplit = phone.frameLocator('#browser2 iframe').getByRole('button', {name: 'Split top/bottom', exact: true});
+    const phoneSplit = phone.getByRole('button', {name: 'Split top/bottom', exact: true});
     await phoneSplit.waitFor();
     for (const frame of [phone.frameLocator('#browser2 iframe'), page.frameLocator('#browser1 iframe')]) {
-        const sizes = await frame.locator('#chatHeader').evaluate(header => {
-            const controls = header.querySelector('#chatLayoutActions');
-            const withControls = header.getBoundingClientRect().height;
-            controls.hidden = true;
-            const withoutControls = header.getBoundingClientRect().height;
-            controls.hidden = false;
-            return {withControls, withoutControls, padding: getComputedStyle(header).padding};
-        });
-        assert.equal(sizes.withControls, sizes.withoutControls);
-        assert.equal(sizes.padding, '8px 16px');
+        assert.equal(await frame.locator('#chatLayoutActions').count(), 0);
+        assert.equal(await frame.locator('#chatHeader').evaluate(header => getComputedStyle(header).padding), '8px 16px');
     }
     await phoneSplit.tap();
     await phone.waitForFunction(() => isSplit);
-    assert.equal(await phone.frameLocator('#browser2 iframe').locator('#chatLayoutActions button').count(), 1);
-    await page.frameLocator('#browser3 iframe').getByRole('button', {name: 'Close pane', exact: true}).click();
+    assert.equal(await phone.locator('.pane-layout-controls button:visible').count(), 1);
+    await page.getByRole('button', {name: 'Close selected pane', exact: true}).click();
     await page.waitForFunction(() => paneLayout.ids().length === 3);
-    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Unsplit: keep this chat', exact: true}).click();
+    await page.frameLocator('#browser1 iframe').locator('#chat-message').click();
+    await page.getByRole('button', {name: 'Unsplit: keep selected pane', exact: true}).click();
     await page.waitForFunction(() => paneLayout.ids().length === 1 && activeTerminal === 1);
     await verifyMacPaneCorners(page, 1, 1);
-    await page.frameLocator('#browser1 iframe').getByRole('button', {name: 'Split top/bottom', exact: true}).waitFor();
+    await page.getByRole('button', {name: 'Split top/bottom', exact: true}).waitFor();
     for (const surface of [page, phone]) {
         assert.equal(await surface.locator('#workspaceSplitButton').count(), 0);
         const header = await surface.locator('.top-bar').evaluate(element => ({height: element.getBoundingClientRect().height, width: element.clientWidth, scrollWidth: element.scrollWidth}));

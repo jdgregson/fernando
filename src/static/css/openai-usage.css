@@ -1,4 +1,4 @@
-#workspaceOpenAIUsage { display: inline-flex; align-items: center; font-size: 11px; }
+#workspaceOpenAIUsage { display: inline-flex; align-items: center; font-size: 11px; margin-right: 8px; }
 #workspaceOpenAIUsage[hidden] { display: none; }
 #workspaceOpenAIUsage .quota-pill { display: inline-flex; height: 18px; padding: 0; border: 0; border-radius: 9px; overflow: hidden; cursor: pointer; font-size: 11px; font-weight: 500; line-height: 18px; user-select: none; }
 .quota-pill .qp-seg { display: inline-flex; align-items: center; padding: 0 8px; gap: 4px; color: #fff; }

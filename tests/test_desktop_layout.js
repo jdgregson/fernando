@@ -62,7 +62,7 @@ test('desktop makes a four-pane grid without replacing existing documents and re
     assert.deepEqual(Array.from(active.data.session_ids).sort(), ['first', 'fourth', 'second', 'third']);
 });
 
-test('chat header actions follow pane state and reject stale, foreign and disabled requests', async t => {
+test('workspace actions follow pane state and reject stale, foreign and disabled requests', async t => {
     const w = workspace();
     t.after(() => w.win.close());
     await w.controller.open('chat:first');
@@ -75,14 +75,14 @@ test('chat header actions follow pane state and reject stale, foreign and disabl
     assert.equal(w.layout.ids().length, 1);
     w.controller.receive({source: frame.contentWindow, origin: 'https://fernando.test', data: request});
     assert.equal(w.layout.ids().length, 2);
-    assert.deepEqual(actions(1), ['split-columns', 'unsplit']);
+    assert.deepEqual(actions(1), ['unsplit', 'split-columns']);
     await w.controller.layoutAction(1, 'split-columns');
-    assert.deepEqual(actions(1), ['close']);
-    assert.deepEqual(actions(3), ['close']);
+    assert.deepEqual(actions(1), ['unsplit', 'close']);
+    assert.deepEqual(actions(3), ['unsplit', 'close']);
     await w.controller.layoutAction(1, 'split-columns');
     assert.equal(w.layout.ids().length, 3);
     await w.controller.layoutAction(3, 'close');
-    assert.deepEqual(actions(1), ['split-columns', 'unsplit']);
+    assert.deepEqual(actions(1), ['unsplit', 'split-columns']);
     await w.controller.layoutAction(1, 'unsplit');
     assert.deepEqual(Array.from(w.layout.ids()), [1]);
     assert.equal(w.controller.elements(1).browser.firstChild, frame);
@@ -91,13 +91,38 @@ test('chat header actions follow pane state and reject stale, foreign and disabl
     assert.equal(w.layout.ids().length, 1);
 });
 
+test('top bar targets the selected non-chat pane and keeps it on top when splitting again', async t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    const bar = w.win.document.getElementById('workspaceLayoutActions');
+    const actions = () => Array.from(bar.querySelectorAll('button:not([hidden])'), button => button.dataset.layoutAction);
+    const click = action => bar.querySelector(`[data-layout-action="${action}"]`).click();
+    assert.deepEqual(actions(), ['split-rows']);
+    click('split-rows');
+    assert.deepEqual(actions(), ['unsplit', 'split-columns']);
+    await w.controller.open('files:');
+    click('split-columns');
+    assert.deepEqual(Array.from(w.layout.ids(w.layout.tree.second)), [2, 3]);
+    w.win.setActiveTerminal(1, true);
+    assert.deepEqual(actions(), ['unsplit', 'split-columns']);
+    w.win.setActiveTerminal(2, true);
+    assert.deepEqual(actions(), ['unsplit', 'close']);
+    click('unsplit');
+    assert.deepEqual(Array.from(w.layout.ids()), [2]);
+    assert.deepEqual(actions(), ['split-rows']);
+    click('split-rows');
+    assert.equal(w.layout.tree.first, 2);
+    assert.equal(w.layout.tree.second, 1);
+    assert.equal(w.win.document.querySelectorAll('.terminal-container .pane-layout-controls').length, 0);
+});
+
 test('phone uses the shared controller with original flex rendering and legacy restoration', t => {
     const w = workspace({phone: true, search: '?session=chat:first&session2=chat:second&split=1&active=1'});
     t.after(() => w.win.close());
     assert.equal(w.layout.columnsEnabled, false);
     assert.equal(w.host.className, 'terminals-wrapper');
     assert.equal(w.host.children.length, 2);
-    assert.equal(w.win.document.querySelectorAll('.pane-layout-controls').length, 2);
+    assert.equal(w.win.document.querySelectorAll('.top-bar .pane-layout-controls').length, 1);
     w.controller.restore();
     assert.equal(w.controller.sessionKey(1), 'chat:first');
     assert.equal(w.controller.sessionKey(2), 'chat:second');
