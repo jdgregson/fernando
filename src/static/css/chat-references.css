@@ -1,13 +1,55 @@
 .chat-reference {
-    color: inherit;
-    text-decoration: underline dotted;
-    text-underline-offset: 3px;
+    display: inline-flex;
+    align-items: stretch;
+    vertical-align: middle;
+    max-width: 100%;
+    background: var(--chat-reference-background, #273140);
+    border: 1px solid var(--chat-reference-border, #434c5c);
+    border-radius: 4px;
+    color: var(--chat-reference-foreground, #e0e7f1) !important;
+    text-decoration: none !important;
+    font-size: 13px;
+    line-height: 16px;
+    overflow: hidden;
     cursor: pointer;
+}
+
+.chat-reference-id {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-sizing: content-box;
+    width: 12px;
+    background: #00000040;
+    border-right: 1px solid var(--chat-reference-border, #434c5c);
+    padding: 1px 2px;
+    font: 11px/16px ui-monospace, monospace;
+}
+
+.chat-reference-id svg {
+    display: block;
+    width: 12px;
+    height: 12px;
+    max-width: 100%;
+    max-height: 12px;
+    margin: 0 !important;
+    flex-shrink: 1;
+}
+
+.chat-reference-name {
+    padding: 1px 6px;
+    min-width: 0;
     overflow-wrap: anywhere;
 }
 
-.chat-reference:hover, .chat-reference:focus-visible {
-    text-decoration-style: solid;
+.chat-reference:hover {
+    background: var(--chat-reference-hover, #303d50);
+}
+
+.chat-reference:focus-visible {
+    outline: 1px solid var(--chat-reference-foreground, #e0e7f1);
+    outline-offset: 2px;
 }
 
 #sessionList .session-item.chat-reference-target {

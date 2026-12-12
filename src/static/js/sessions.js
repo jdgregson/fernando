@@ -224,11 +224,11 @@ function mountJupyter({ name, pane: activePane, browser }) {
 }
 
 // --- Notes (Notebooks) ---
-function ensureNotebookIframe(browser, notebook) {
+function ensureNotebookIframe(browser, notebook, page = null) {
     browser.innerHTML = '';
     browser.style.background = '#0d2848';
     const iframe = document.createElement('iframe');
-    iframe.src = `/notes/${encodeURIComponent(notebook)}/?api_key=` + encodeURIComponent(window.FERNANDO_API_KEY);
+    iframe.src = `/notes/${encodeURIComponent(notebook)}/${page ? page.split('/').map(encodeURIComponent).join('/') : ''}?api_key=` + encodeURIComponent(window.FERNANDO_API_KEY);
     iframe.style.cssText = 'width:100%;height:100%;border:none;background:#0d2848';
     iframe.allow = 'storage-access';
     browser.appendChild(iframe);
@@ -1701,6 +1701,7 @@ function syncUrlParams() {
     // Clear session-related params, preserve others (like collapsed)
     params.delete('session');
     params.delete('session2');
+    params.delete('reference');
     params.delete('split');
     params.delete('active');
     params.set('layout', paneLayout.serialize());

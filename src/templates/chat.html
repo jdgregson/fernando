@@ -22,7 +22,8 @@
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/chat-pins.js"></script>
     <script src="/static/js/chat-search-navigation.js"></script>
-    <script src="/static/js/chat-references.js"></script>
+    <script src="/static/js/session-reference-target.js"></script>
+    <script src="/static/js/session-references.js"></script>
     <script src="/static/js/mcp-alert.js"></script>
     <script src="/static/js/tool_presentation.js"></script>
     <link rel="stylesheet" href="/static/css/mcp-alert.css">
@@ -1201,7 +1202,21 @@
                 action();
             };
             menu.appendChild(button);
+            return button;
         };
+        if (link?.classList.contains('session-reference')) {
+            const actions = [
+                ['left', 'Open in pane to the left', '<path d="M14 6l-6 6 6 6"/>'],
+                ['right', 'Open in pane to the right', '<path d="M10 6l6 6-6 6"/>'],
+                ['up', 'Open in pane above', '<path d="M6 14l6-6 6 6"/>'],
+                ['down', 'Open in pane below', '<path d="M6 10l6 6 6-6"/>'],
+            ];
+            for (const [direction, title, icon] of actions) {
+                const button = addTargetAction(title, icon, () => window.FernandoPane.openReferenceDirection(link.dataset.reference, direction));
+                button.disabled = !chatReferences.directions.includes(direction);
+                if (button.disabled) button.title = 'No adjoining pane; layout or screen size prevents creating one in this direction';
+            }
+        }
         if (link && ['http:', 'https:', 'mailto:'].includes(new URL(link.href).protocol)) {
             addTargetAction('Open in new tab', '<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>', () => {
                 window.open(link.href, '_blank', 'noopener,noreferrer');
@@ -1428,7 +1443,7 @@
         return currentContentDiv;
     }
 
-    const chatReferences = new ChatReferences(window.FernandoPane);
+    const chatReferences = new SessionReferences(window.FernandoPane, document.getElementById('messages'));
     let _chunkRenderPending = false;
     function _renderCurrentChunk() {
         _chunkRenderPending = false;

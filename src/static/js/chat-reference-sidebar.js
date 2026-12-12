@@ -27,7 +27,14 @@ const chatReferenceSidebar = (() => {
                 requests.delete(pane);
                 continue;
             }
-            paneController.post(pane, 'chat-references', [...request.ids].map(id => ({id, name: (activeChat(id) || archiveChat(id))?.name || null})));
+            paneController.post(pane, 'chat-references', [...request.ids].map(id => {
+                const active = activeChat(id);
+                const chat = active || archiveChat(id);
+                const key = chat?.job_id ? 'job:' + chat.job_id : 'chat:' + id;
+                const groupId = active ? _cachedData.session_groups?.[key] : archived?.session_groups?.[key];
+                const group = (_cachedData.groups || []).find(group => group.id === groupId) || archived?.groups?.find(group => group.id === groupId);
+                return {id, name: chat?.name || null, color: group?.color || null, icon: chatSidebarDescriptor({...chat, key: 'chat:' + id}).icon};
+            }));
         }
     };
     const mark = () => {
@@ -35,7 +42,7 @@ const chatReferenceSidebar = (() => {
             if (row.dataset.session !== highlighted) row.classList.remove('chat-reference-target');
         });
         if (!highlighted) return null;
-        const row = document.querySelector('#sessionList [data-session="' + highlighted + '"]');
+        const row = [...document.querySelectorAll('#sessionList [data-session]')].find(row => row.dataset.session === highlighted);
         row?.classList.add('chat-reference-target');
         return row;
     };
@@ -65,13 +72,16 @@ const chatReferenceSidebar = (() => {
             switchToActive();
             updateSessionList(_cachedSessions, _cachedChatSessions, _cachedData);
         }
+        revealRow('chat:' + chat.id, isArchived);
+    };
+    const revealRow = (key, isArchived = false) => {
         filterArchivedEntries('');
-        highlighted = 'chat:' + chat.id;
+        highlighted = key;
         clearTimeout(highlightTimeout);
         highlightTimeout = setTimeout(clear, 5000);
         const row = mark();
         if (!row) {
-            showAlert('The chat could not be located in the sidebar.');
+            showAlert('The session could not be located in the sidebar.');
             return;
         }
         for (let group = row.closest('.group-wrapper'); group; group = group.parentElement.closest('.group-wrapper')) {
@@ -120,6 +130,13 @@ const chatReferenceSidebar = (() => {
     document.addEventListener('pane-interaction', clear);
     return {
         clear,
+        revealSession(key) {
+            document.getElementById('archiveSearch').value = '';
+            filterArchived();
+            switchToActive();
+            updateSessionList(_cachedSessions, _cachedChatSessions, _cachedData);
+            revealRow(key);
+        },
         resolve(pane, ids) {
             if (!Array.isArray(ids) || ids.length > 256 || !ids.every(validId)) return;
             const source = paneController.elements(pane).browser.querySelector('iframe').contentWindow;

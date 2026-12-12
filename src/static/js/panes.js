@@ -232,6 +232,11 @@ const paneController = {
     restore(sessions = null) {
         if (window._urlParamsProcessed || this.get(1).terminalSession || this.get(1).surface === 'browser') return false;
         const params = new URLSearchParams(window.location.search);
+        if (params.has('reference')) {
+            if (sessions === null) return false;
+            window._urlParamsProcessed = true;
+            return sessionReferenceHost.restore();
+        }
         if (params.has('layout')) return paneLayout.restore(params, sessions);
         const first = params.get('session');
         const second = params.get('session2');
@@ -491,6 +496,29 @@ const paneController = {
         else this.toggleSplit();
     },
 
+    adjacentPanes(pane) {
+        const visible = this.visibleIds();
+        if (!visible.includes(pane)) return {};
+        const source = this.elements(pane).container.getBoundingClientRect();
+        const candidates = visible.filter(id => id !== pane).map(id => ({id, rect: this.elements(id).container.getBoundingClientRect()}));
+        const result = {};
+        for (const direction of ['left', 'right', 'up', 'down']) {
+            const horizontal = direction === 'left' || direction === 'right';
+            const matches = candidates.map(({id, rect}) => {
+                const overlap = horizontal ? Math.min(source.bottom, rect.bottom) - Math.max(source.top, rect.top) : Math.min(source.right, rect.right) - Math.max(source.left, rect.left);
+                const distance = {left: source.left - rect.right, right: rect.left - source.right, up: source.top - rect.bottom, down: rect.top - source.bottom}[direction];
+                return {id, overlap, distance};
+            }).filter(candidate => candidate.overlap > 0 && candidate.distance >= -1).sort((a, b) => a.distance - b.distance || b.overlap - a.overlap || a.id - b.id);
+            if (matches.length) result[direction] = matches[0].id;
+        }
+        return result;
+    },
+
+    chatDirections(pane) {
+        const adjacent = this.adjacentPanes(pane);
+        return ['left', 'right', 'up', 'down'].filter(direction => adjacent[direction] || paneLayout.canCreateAdjacent(pane, direction));
+    },
+
     broadcastState() {
         this.updateTitle();
         if (typeof paneLayout !== 'undefined') paneLayout.refreshControls();
@@ -498,7 +526,7 @@ const paneController = {
             const key = this.get(pane).contentKey;
             const groupId = key && _cachedSessionGroups[key];
             const group = groupId && _cachedGroups.find(group => group.id === groupId);
-            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null });
+            this.post(pane, 'state', { active: pane === activeTerminal, split: isSplit, group: group || null, chatDirections: this.chatDirections(pane), referenceTypes: [...this.sessionTypes.keys()] });
         }
     },
 
@@ -509,11 +537,35 @@ const paneController = {
         if (event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
         const message = event.data;
         if (!message || message.type !== 'fernando-pane' || message.version !== 1 || typeof message.event !== 'string') return;
+        if (message.event.startsWith('session-reference') && this.get(pane).surface !== 'browser') return;
         const adapter = this.adapter(this.sessionKey(pane));
-        if (message.event === 'chat-references' && adapter?.type === 'chat') {
+        if (message.event === 'session-references') {
+            sessionReferenceHost.resolve(pane, message.payload?.references);
+        } else if (message.event === 'session-reference-reveal') {
+            Promise.resolve().then(() => sessionReferenceHost.reveal(message.payload?.reference, pane)).catch(error => showAlert(error.message));
+        } else if (message.event === 'session-reference-open') {
+            const {reference, direction} = message.payload || {};
+            if (!['left', 'right', 'up', 'down'].includes(direction)) return;
+            sessionReferenceHost.open(reference, pane, direction).catch(error => showAlert(error.message));
+        } else if (message.event === 'session-reference-drag-start') {
+            sessionReferenceHost.drag(message.payload?.reference);
+        } else if (message.event === 'session-reference-drag-end') {
+            paneLayout.endDrag();
+        } else if (message.event === 'chat-references') {
             chatReferenceSidebar.resolve(pane, message.payload?.ids);
         } else if (message.event === 'chat-reveal' && adapter?.type === 'chat') {
             chatReferenceSidebar.reveal(message.payload?.id);
+        } else if (message.event === 'chat-open-direction' && adapter?.type === 'chat') {
+            const {id, direction} = message.payload || {};
+            if (typeof id !== 'string' || !/^[a-f0-9]{8}$/.test(id) || !['left', 'right', 'up', 'down'].includes(direction)) return;
+            const target = this.adjacentPanes(pane)[direction];
+            chatReferenceSidebar.clear();
+            if (!target) {
+                paneLayout.createAdjacent(pane, direction, 'chat:' + id);
+                return;
+            }
+            setActiveTerminal(target, true);
+            this.open('chat:' + id);
         } else if (message.event === 'chat-drag-start' && adapter?.type === 'chat') {
             const id = message.payload?.id;
             if (typeof id !== 'string' || !/^[a-f0-9]{8}$/.test(id)) return;

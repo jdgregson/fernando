@@ -37,8 +37,14 @@
         layoutAction: action => send('layout-action', {action}),
         resolveChats: ids => send('chat-references', {ids}),
         revealChat: id => send('chat-reveal', {id}),
+        openChatDirection: (id, direction) => send('chat-open-direction', {id, direction}),
         dragChat: id => send('chat-drag-start', {id}),
         endChatDrag: () => send('chat-drag-end'),
+        resolveReferences: references => send('session-references', {references}),
+        revealReference: reference => send('session-reference-reveal', {reference}),
+        openReferenceDirection: (reference, direction) => send('session-reference-open', {reference, direction}),
+        dragReference: reference => send('session-reference-drag-start', {reference}),
+        endReferenceDrag: () => send('session-reference-drag-end'),
         on(event, callback) {
             if (!listeners.has(event)) listeners.set(event, new Set());
             listeners.get(event).add(callback);

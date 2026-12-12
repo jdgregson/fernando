@@ -451,6 +451,8 @@
     }
     function closeViewer() {
         opened = null; dirty = false;
+        const local = new URL(location.href); local.searchParams.delete('file'); history.replaceState(null, '', local);
+        FernandoPane.navigate({name: directory.split('/').pop() || '/', path: directory});
         $('viewerView').hidden = true; $('browserView').hidden = false;
         $('previewFrame').removeAttribute('src');
         $('dirtyMark').hidden = true;
@@ -482,6 +484,8 @@
             $('previewFrame').src = target;
             $('externalViewer').href = target;
         }
+        const local = new URL(location.href); local.searchParams.set('file', entry.path); history.replaceState(null, '', local);
+        FernandoPane.navigate({name: entry.name, path: directory, file: entry.path});
         $('statusPopup').hidden = true;
     }
     async function save() {
@@ -773,6 +777,13 @@
     window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
     $('hiddenButton').setAttribute('aria-pressed', String(showHidden));
     updateViewMode();
-    run(() => list());
+    run(async () => {
+        await list();
+        const file = params.get('file');
+        if (!file) return;
+        const entry = entries.find(entry => entry.path === file);
+        if (!entry) throw new Error('File was not found: ' + file);
+        await openEntry(entry);
+    });
     setInterval(() => { if (!document.hidden && !opened && !editingPath && !pathGesture && !entryHold && !marquee && !renaming && $('fileContextMenu').hidden && !$('promptDialog').open && !$('propertiesDialog').open) run(() => list(directory, true)); }, 5000);
 })();

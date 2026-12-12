@@ -73,6 +73,29 @@ The wire envelope is `{type: 'fernando-pane', version: 1, event, payload}`. Appl
 
 The public `setActiveTerminal` and `toggleSplit` functions delegate to the controller. Existing callers do not need to understand the content type. The former function wrapper has been replaced with an explicit delegate preserving its update order, including highlight/border updates after a rejected indirect activation.
 
+## Session and resource references
+
+`session-references.js` provides `SessionReferences(bridge, root)` for inline reference chips. Load `session-reference-target.js`, `session-references.js`, `pane-bridge.js`, and `chat-references.css` in an embedded application, instantiate the component with its content root, and call `enhance(root)` after rendering content. `destroy()` releases its listeners and subscriptions. The renderer uses text nodes for labels and preserves fenced code blocks and existing links.
+
+The host resolver in `session-reference-host.js` uses the shared adapter inventory. Every registered session type supports `session:<URL-encoded native session key>` without additional adapter code. Types also support `<type>:<URL-encoded identity>` through their inventory. Terminal identities omit the prefix in their native keys, for example `terminal:Shell-2` or `session:Shell-2`. Desktop can be referenced as `session:desktop`. Existing `chat:xxxxxxxx` references retain active/archived sidebar reveal behavior.
+
+Resource adapters expose `reference(value, session)` to validate and describe a target with `{key, name, resource, path}`. An optional asynchronous `resolveReference(target, {pane, groupId})` returns the native session/location key to open. Rendering and metadata lookup never start applications. Resource resolution happens on click, directional opening, or a completed drop.
+
+Supported resources:
+
+* `files:/absolute/path`: open a directory or file with Files. Percent-encode spaces and punctuation belonging to the path. Paths are checked before creating a session. Matching visible locations in the destination group can reuse a session; other locations create one in that group.
+* `notebook:name`: start and open an existing SilverBullet notebook.
+* `notebook:name#Page%20Name`: start the notebook and open its named page. Notebook page locations are included in pane URL restoration.
+* `jupyter:/jupyter/notebooks/example.ipynb`: open a Jupyter document. `/jupyter/tree/` and `/jupyter/edit/` locations are also supported.
+
+Clicking an existing session reference reveals it in the sidebar. Clicking a resource opens it in the originating pane. Dragging a reference onto a pane or choosing a directional context-menu action opens the target there. Existing-session drags also retain the sidebar group-move payload. Resource drags use a separate payload so a path cannot be mistaken for a group member. Opening in a new tab uses a credential-free `reference` URL parameter, which is consumed into the ordinary serialized pane layout.
+
+The shared bridge validates the live source iframe and exact origin. Hidden/replaced documents cannot initiate reference actions. Pane drop surfaces require a matching locally initiated drag payload. Asynchronous resource resolution is fenced against subsequent opens in its destination pane.
+
+The workspace connects its socket after the adapter, reference, and app handlers are installed. Reference URL restoration waits for session inventory. Files captures completed clicks so editor controls that stop event bubbling still activate their owning pane. SilverBullet page navigation updates the notebook's serialized location through the shared bridge.
+
+Run `node --test tests/test_session_references.js tests/test_chat_references.js tests/test_pane_contract.js tests/test_desktop_layout.js tests/test_file_browser_ui.js` for reference rendering, adapter resolution, bridge validation, lifecycle, and placement regressions.
+
 ## Compatibility boundaries
 
 The shared-host refactor preserved the DOM, styles, two-pane arrangement, URL format, restoration entry points, timing, and focus rules. Desktop layout extensions are described below. Mobile viewport/keyboard positioning remains unchanged. A subsequent terminal bug fix makes focus and scrolling resolve the terminal's current pane after a move, preserving the existing 300 ms delay and scroll offsets.
@@ -95,7 +118,7 @@ This is a behavior characterization suite, not a physical iPhone rendering test.
 
 Fernando's top bar exposes state-aware layout controls targeting the selected pane for every session type. A single pane offers split top/bottom, keeping the original pane on top. Once split, that control becomes unsplit, retaining the selected pane. On desktop a second control splits the selected row left/right, or closes the selected pane when its row is already split into columns. Closing one side leaves its neighbor filling the row. Each row can be split left/right once, producing at most a 2×2 grid. Left/right splits open the session picker for the new pane. Closing a pane closes its view, not its underlying session; document saves must finish before closure. Unsplit retains hidden views in the current tab.
 
-Sidebar session drags show a placement preview over the content area. Left/right edge drops split an unsplit row; center drops open in place. Top/bottom edge splits and recursive splits are unavailable. Changes occur only on drop, and cancellation removes the preview. Sidebar group drops keep their existing behavior. Iframe-covering drop and resize surfaces exist only during desktop interactions. Incoming external drag data cannot create a session placement without a matching locally started sidebar drag.
+Sidebar session and reference drags show a placement preview over the content area. On desktop, left/right edge drops split an unsplit row; center drops open in place. Desktop top/bottom edge splits and recursive splits are unavailable. On phones, top/bottom edge drops create a row when only one pane is visible and minimum height permits it. With two rows already visible, the entire destination pane opens in place. Changes occur only on drop, and cancellation removes the preview. Sidebar group drops keep their existing behavior. Iframe-covering drop surfaces exist only during native drags; resize surfaces remain desktop-only. Incoming external drag data cannot create a session placement without a matching locally started sidebar or reference drag.
 
 Dividers support pointer dragging and arrow-key resizing. Splits require at least 240 pixels per leaf horizontally and 160 pixels vertically, plus a 1-pixel divider. Layouts scroll if the browser becomes smaller than their aggregate minimum size. Four panes in two rows and two columns is the maximum supported arrangement. Unsupported saved recursive layouts display an explicit error without closing sessions or overwriting their URL.
 
@@ -103,7 +126,7 @@ The versioned `layout` URL parameter stores the tree, each visible session's ser
 
 ### Mobile compatibility boundary
 
-The shared layout controller initializes on every device. Its extra column capability is disabled on iOS/iPadOS, Android, and windows no wider than 500 pixels at page load. The mobile top bar exposes one layout button: split top/bottom when alone, or unsplit keeping the selected pane when split. Phones use the original flex rendering, native focus policy, keyboard handling, 300 ms activation-scroll delay, and scroll offsets. They receive no positioned layout styles, resize dividers, or drag/drop surfaces. Column capability is selected at page initialization, not by keyboard-driven viewport resize events.
+The shared layout controller initializes on every device. Its extra column capability is disabled on iOS/iPadOS, Android, and windows no wider than 500 pixels at page load. The mobile top bar exposes one layout button: split top/bottom when alone, or unsplit keeping the selected pane when split. Phones use the original flex rendering, native focus policy, keyboard handling, 300 ms activation-scroll delay, and scroll offsets. They receive no positioned pane layout styles or resize dividers. Native drag/drop uses live pane bounding rectangles so targeting follows scrolling and viewport changes. The host becomes a positioning container only while its drop surface exists. Hovering does not activate panes; completed drops use shared opening and activation. Column capability is selected at page initialization, not by keyboard-driven viewport resize events.
 
 ### Workspace OpenAI usage
 

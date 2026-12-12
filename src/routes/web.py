@@ -978,6 +978,7 @@ window.alert=function(){var a=[].slice.call(arguments);console.log('[SB alert]',
     var val=(el.querySelector('.cm-line')||{}).textContent||'';
     if(!val||val===lastPage)return;
     lastPage=val;
+    window.FernandoPane.navigate({name:nbName,path:val});
     var parts=val.split('/');
     if(!bc){bc=document.createElement('div');bc.id='f-bc';
       bc.style.cssText='display:none;align-items:center;gap:0;height:100%;padding:0 4px;font:14px/1 ui-sans-serif,system-ui,sans-serif';

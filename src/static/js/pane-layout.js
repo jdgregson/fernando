@@ -77,7 +77,7 @@ const paneLayout = {
         return unsplitRow && rect.width >= this.minWidth * 2 + this.dividerSize;
     },
 
-    split(id, side, key = null) {
+    split(id, side, key = null, open = null) {
         if (!this.canSplit(id, side)) return false;
         const next = this.nextId++;
         this.createPane(next);
@@ -85,8 +85,31 @@ const paneLayout = {
         this.tree = this.replace(id, {axis: 'x', ratio: 0.5, first: before ? next : id, second: before ? id : next});
         this.render();
         setActiveTerminal(next, true);
-        if (key) paneController.open(key);
+        if (open) open(next);
+        else if (key) paneController.open(key);
         else openNewSessionModal();
+        this.changed();
+        return true;
+    },
+
+    canCreateAdjacent(id, direction) {
+        if (!this.ids().includes(id)) return false;
+        if (direction === 'left' || direction === 'right') return this.canSplit(id, direction);
+        if (!['up', 'down'].includes(direction) || this.tree.axis === 'y') return false;
+        return this.host.clientHeight >= this.minHeight * 2 + this.dividerSize;
+    },
+
+    createAdjacent(id, direction, key, open = null) {
+        if (!this.canCreateAdjacent(id, direction)) return false;
+        if (direction === 'left' || direction === 'right') return this.split(id, direction, key, open);
+        const next = this.nextId++;
+        this.createPane(next);
+        const before = direction === 'up';
+        this.tree = {axis: 'y', ratio: 0.5, first: before ? next : this.tree, second: before ? this.tree : next};
+        this.render();
+        setActiveTerminal(next, true);
+        if (open) open(next);
+        else paneController.open(key);
         this.changed();
         return true;
     },
@@ -400,9 +423,11 @@ const paneLayout = {
         return true;
     },
 
-    startDrag(key) {
-        if (!this.columnsEnabled) return;
+    startDrag(key, open = null, dataType = 'application/x-session-key') {
+        this.endDrag();
         this.dragKey = key;
+        this.dragOpen = open;
+        this.dragDataType = dataType;
         this.dropLayer = document.createElement('div');
         this.dropLayer.className = 'pane-drop-layer';
         const preview = document.createElement('div');
@@ -413,12 +438,21 @@ const paneLayout = {
             const rect = this.host.getBoundingClientRect();
             const x = event.clientX - rect.left + this.host.scrollLeft;
             const y = event.clientY - rect.top + this.host.scrollTop;
-            for (const [id, box] of this.rectangles) {
+            const rectangles = this.columnsEnabled ? this.rectangles : this.ids().map(id => {
+                const pane = paneController.elements(id).container.getBoundingClientRect();
+                return [id, {left: pane.left - rect.left + this.host.scrollLeft, top: pane.top - rect.top + this.host.scrollTop, width: pane.width, height: pane.height}];
+            });
+            for (const [id, box] of rectangles) {
+                if (!box.width || !box.height) continue;
                 if (x < box.left || x > box.left + box.width || y < box.top || y > box.top + box.height) continue;
                 const nx = (x - box.left) / box.width;
                 const ny = (y - box.top) / box.height;
                 const edge = Math.min(nx, 1 - nx, ny, 1 - ny);
-                const side = edge > 0.25 ? 'center' : edge === nx ? 'left' : edge === 1 - nx ? 'right' : edge === ny ? 'top' : 'bottom';
+                let side = edge > 0.25 ? 'center' : edge === nx ? 'left' : edge === 1 - nx ? 'right' : edge === ny ? 'top' : 'bottom';
+                if (!this.columnsEnabled) {
+                    side = ny < 0.25 ? 'top' : ny > 0.75 ? 'bottom' : 'center';
+                    if (side !== 'center' && !this.canCreateAdjacent(id, side === 'top' ? 'up' : 'down')) side = 'center';
+                }
                 return {id, side, box};
             }
             return null;
@@ -426,7 +460,7 @@ const paneLayout = {
         this.dropLayer.addEventListener('dragover', event => {
             const target = targetAt(event);
             preview.hidden = true;
-            if (!target || (target.side !== 'center' && !this.canSplit(target.id, target.side))) return;
+            if (!target || (this.columnsEnabled && target.side !== 'center' && !this.canSplit(target.id, target.side))) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
             const {box, side} = target;
@@ -439,12 +473,16 @@ const paneLayout = {
         this.dropLayer.addEventListener('drop', event => {
             event.preventDefault();
             const target = targetAt(event);
-            const valid = event.dataTransfer.getData('application/x-session-key') === this.dragKey;
+            const valid = event.dataTransfer.getData(this.dragDataType) === this.dragKey;
             const session = this.dragKey;
+            const open = this.dragOpen;
             this.endDrag();
             if (!valid || !target) return;
-            if (target.side === 'center') { setActiveTerminal(target.id, true); paneController.open(session); }
-            else this.split(target.id, target.side, session);
+            if (target.side === 'center') {
+                if (open) open(target.id);
+                else { setActiveTerminal(target.id, true); paneController.open(session); }
+            } else if (this.columnsEnabled) this.split(target.id, target.side, session, open);
+            else this.createAdjacent(target.id, target.side === 'top' ? 'up' : 'down', session, open);
         });
         this.host.appendChild(this.dropLayer);
     },
@@ -453,6 +491,8 @@ const paneLayout = {
         this.dropLayer?.remove();
         this.dropLayer = null;
         this.dragKey = null;
+        this.dragOpen = null;
+        this.dragDataType = null;
     },
 
     init() {

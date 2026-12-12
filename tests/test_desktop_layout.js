@@ -38,6 +38,50 @@ function workspace({phone = false, search = ''} = {}) {
     return {dom, win, context, controller, layout, host, emitted, events};
 }
 
+for (const direction of ['left', 'right', 'up', 'down']) {
+    test('chat context action creates a missing pane ' + direction + ' and reuses it next time', t => {
+        const w = workspace();
+        t.after(() => w.win.close());
+        w.win.chatReferenceSidebar = {clear() {}};
+        w.controller.open('chat:11111111');
+        const original = w.controller.elements(1).browser.querySelector('iframe');
+        assert.ok(w.controller.chatDirections(1).includes(direction));
+        const send = () => w.controller.receive({source: original.contentWindow, origin: w.win.location.origin, data: {type: 'fernando-pane', version: 1, event: 'chat-open-direction', payload: {id: '22222222', direction}}});
+        send();
+        const ids = w.layout.ids();
+        assert.equal(ids.length, 2);
+        const target = ids.find(id => id !== 1);
+        assert.equal(w.controller.get(target).contentKey, 'chat:22222222');
+        assert.equal(w.controller.elements(1).browser.querySelector('iframe'), original);
+        assert.equal(w.layout.tree.axis, ['left', 'right'].includes(direction) ? 'x' : 'y');
+        assert.equal(w.layout.tree.first, ['left', 'up'].includes(direction) ? target : 1);
+        for (const id of ids) w.controller.elements(id).container.getBoundingClientRect = () => {
+            const rect = w.layout.rectangles.get(id);
+            return {...rect, right: rect.left + rect.width, bottom: rect.top + rect.height};
+        };
+        send();
+        assert.deepEqual(w.layout.ids(), ids);
+        assert.equal(w.controller.get(target).contentKey, 'chat:22222222');
+    });
+}
+
+test('directional row creation preserves an existing split row and respects grid and mobile limits', t => {
+    const w = workspace();
+    t.after(() => w.win.close());
+    w.layout.split(1, 'right', 'chat:11111111');
+    const row = w.layout.tree;
+    assert.equal(w.layout.createAdjacent(1, 'up', 'chat:22222222'), true);
+    assert.equal(w.layout.tree.second, row);
+    assert.equal(w.layout.ids().length, 3);
+    assert.equal(w.layout.canCreateAdjacent(1, 'down'), false);
+    assert.equal(w.layout.canCreateAdjacent(1, 'right'), false);
+    const phone = workspace({phone: true});
+    t.after(() => phone.win.close());
+    assert.equal(phone.layout.canCreateAdjacent(1, 'left'), false);
+    assert.equal(phone.layout.createAdjacent(1, 'down', 'chat:33333333'), true);
+    assert.equal(phone.layout.tree.axis, 'y');
+});
+
 test('junction drags resize aligned grids together and offset grids independently', t => {
     const w = workspace();
     t.after(() => w.win.close());
@@ -248,6 +292,78 @@ test('dragging a real sidebar item previews, splits on drop, and cancels without
     dispatch(item, 'dragend');
     assert.equal(w.layout.dropLayer, null);
     assert.equal(w.layout.ids().length, 2);
+});
+
+for (const side of ['top', 'bottom']) {
+    test('phone sidebar drop creates a ' + side + ' row and targets existing panes using live geometry', async t => {
+        const w = workspace({phone: true});
+        t.after(() => w.win.close());
+        await w.controller.open('chat:first');
+        const original = w.controller.elements(1).browser.firstChild;
+        let top = 80;
+        w.host.getBoundingClientRect = () => ({left: 10, top, width: 390, height: 800});
+        const measure = () => w.layout.ids().forEach((id, index, ids) => {
+            w.controller.elements(id).container.getBoundingClientRect = () => ({left: 10, top: top + index * 800 / ids.length, width: 390, height: 800 / ids.length});
+        });
+        measure();
+        const item = w.controller.sidebarItem({key: 'chat:second', id: 'second', name: 'Second', adapter: w.controller.sessionTypes.get('chat')});
+        w.win.document.getElementById('sessionList').appendChild(item);
+        const data = new Map();
+        const transfer = {setData: (key, value) => data.set(key, value), getData: key => data.get(key), types: ['application/x-session-key']};
+        const dispatch = (element, name, y) => {
+            const event = new w.win.Event(name, {bubbles: true, cancelable: true});
+            Object.assign(event, {dataTransfer: transfer, clientX: 15, clientY: y});
+            element.dispatchEvent(event);
+            return event;
+        };
+        dispatch(item, 'dragstart');
+        const y = top + (side === 'top' ? 20 : 780);
+        assert.equal(dispatch(w.layout.dropLayer, 'dragover', y).defaultPrevented, true);
+        assert.equal(w.layout.dropLayer.firstChild.textContent, 'Split ' + side);
+        assert.equal(vm.runInContext('activeTerminal', w.context), 1);
+        assert.equal(w.layout.ids().length, 1);
+        dispatch(w.layout.dropLayer, 'drop', y);
+        assert.equal(w.layout.tree.axis, 'y');
+        assert.equal(w.layout.tree[side === 'top' ? 'first' : 'second'], 3);
+        assert.equal(w.controller.sessionKey(3), 'chat:second');
+        assert.equal(w.controller.elements(1).browser.firstChild, original);
+        assert.equal(w.layout.dropLayer, null);
+        assert.equal(w.layout.rectangles.size, 0);
+        measure();
+        top = -120;
+        dispatch(item, 'dragstart');
+        const lowerEdge = top + 795;
+        dispatch(w.layout.dropLayer, 'dragover', lowerEdge);
+        assert.equal(w.layout.dropLayer.firstChild.textContent, 'Open here');
+        dispatch(w.layout.dropLayer, 'drop', lowerEdge);
+        assert.equal(w.controller.sessionKey(w.layout.tree.second), 'chat:second');
+        assert.equal(w.layout.ids().length, 2);
+        dispatch(item, 'dragstart');
+        dispatch(item, 'dragend');
+        assert.equal(w.layout.dropLayer, null);
+        assert.equal(w.host.className, 'terminals-wrapper');
+    });
+}
+
+test('phone resource drops preserve the resolver and reject mismatched payloads', t => {
+    const w = workspace({phone: true});
+    t.after(() => w.win.close());
+    w.controller.elements(1).container.getBoundingClientRect = () => ({left: 0, top: 0, width: 390, height: 800});
+    const opened = [];
+    const drop = value => {
+        const event = new w.win.Event('drop', {bubbles: true, cancelable: true});
+        Object.assign(event, {clientX: 195, clientY: 780, dataTransfer: {getData: () => value}});
+        w.layout.dropLayer.dispatchEvent(event);
+    };
+    w.layout.startDrag('files:/home/me', pane => opened.push(pane), 'application/x-session-reference');
+    drop('files:/wrong');
+    assert.equal(w.layout.ids().length, 1);
+    assert.deepEqual(opened, []);
+    w.layout.startDrag('files:/home/me', pane => opened.push(pane), 'application/x-session-reference');
+    drop('files:/home/me');
+    assert.deepEqual(opened, [3]);
+    assert.equal(w.layout.tree.second, 3);
+    assert.equal(w.layout.dropLayer, null);
 });
 
 test('resize respects minimum size and closing a pane preserves sessions and rejects stale frame activation', async t => {

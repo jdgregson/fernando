@@ -115,7 +115,7 @@ See [REPOSITORIES.md](REPOSITORIES.md) for setup, shared access, tools and file 
 
 ## Chat Naming
 
-When referring to another Fernando chat, write `chat:xxxxxxxx`, replacing `xxxxxxxx` with its exact eight-character hexadecimal chat ID. Use this in ordinary prose or inline code, not a fenced code block or a Markdown link. The UI displays the ID and current chat name as a clickable reference. Clicking reveals and highlights the chat in the active or archived sidebar, expanding its group and parent tree without opening, restoring, or moving it into a pane or group. Never invent a chat ID.
+When referring to another Fernando chat, write `chat:xxxxxxxx`, replacing `xxxxxxxx` with its exact eight-character hexadecimal chat ID. Use this in ordinary prose or inline code, not a fenced code block or a Markdown link. The UI displays the session-type icon and current chat name as a clickable reference. Clicking reveals and highlights the chat in the active or archived sidebar, expanding its group and parent tree without opening, restoring, or moving it into a pane or group. Never invent a chat ID.
 
 On your first turn of every new conversation, give the session a descriptive name based on what the user asked. Use 3 to 5 lowercase words separated by dashes (e.g. "debug-lambda-memory-leak", "nginx-reverse-proxy-setup"). Do this silently. Do not mention it to the user.
 
@@ -126,6 +126,20 @@ Call `fernando-tools_call_tool` directly with:
 ```
 
 Replace `three-to-five-word-name` with the descriptive chat name. The complete input schema for `chat.set_chat_name` is an object with one required string field, `name`. This schema is supplied here, so tool discovery and `describe_tools` are not required before this call. Use the tools bridge's `call_tool` equivalent if the provider exposes it under a different namespace. Keep this instruction synchronized with the tool schema when it changes.
+
+## Session References
+
+Use inline reference tokens when pointing to Fernando sessions or app resources. The UI renders them as labeled, draggable chips. Put tokens in ordinary prose or inline code, not fenced code blocks or Markdown links. Percent-encode spaces and punctuation that belong to the target.
+
+- Files directory or file: `files:/home/fernando/projects/example/README.md`.
+- SilverBullet notebook: `notebook:default`; a page: `notebook:default#Page%20Name`. Opening starts the existing notebook if needed.
+- Jupyter document: `jupyter:/jupyter/notebooks/example.ipynb`.
+- Existing terminal: `terminal:Shell-2`.
+- Desktop: `session:desktop`.
+- Any existing session type: `session:<URL-encoded native session key>`, for example `session:job%3A<actual-job-id>`. Use real identities from context or tools, never invented ones.
+- Chats retain the `chat:xxxxxxxx` syntax and behavior described above.
+
+Clicking a session reference reveals its sidebar entry. Clicking a resource reference opens it. Dragging to a pane or choosing a directional context-menu action opens the target in that pane.
 
 ## Automation System
 

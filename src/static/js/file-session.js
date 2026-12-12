@@ -24,7 +24,40 @@ function fileSessionPresentation(session, pane = activeTerminal) {
     return {...session, key, path, name: characters.length > 50 ? '…' + characters.slice(-50).join('') : characters.join('')};
 }
 
+const pendingFileReferences = new Map();
+
 paneController.register('files', {
+    reference(value, session) {
+        if (value.startsWith('/') && !value.startsWith('//')) return {key: null, name: value, path: value, resource: true};
+        return session ? {key: session.key, name: session.name} : null;
+    },
+    async resolveReference(target, {groupId}) {
+        if (!target.resource) return target.key;
+        const pendingKey = JSON.stringify([groupId, target.path]);
+        if (pendingFileReferences.has(pendingKey)) return pendingFileReferences.get(pendingKey);
+        const resolve = async () => {
+            const path = target.path.replace(/\/+$/, '') || '/';
+            const parent = path.slice(0, path.lastIndexOf('/')) || '/';
+            const response = await fetch('/api/file-browser/list?' + new URLSearchParams({path: parent}), {headers: {'X-API-Key': window.FERNANDO_API_KEY}});
+            if (!response.ok) throw new Error('Cannot open Files reference: ' + response.statusText);
+            const listing = await response.json();
+            const entry = path === '/' ? {directory: true, path} : listing.entries.find(entry => entry.path === path);
+            if (!entry) throw new Error('Path was not found: ' + path);
+            const location = entry.directory ? path : parent;
+            const file = entry.directory ? null : path;
+            for (const pane of paneController.visibleIds()) {
+                const state = paneController.get(pane);
+                if (state.contentKey?.startsWith('files:') && state.location === location && (state.fileTarget || null) === file && (_cachedSessionGroups[state.contentKey] || null) === groupId) return paneController.locationKey(pane);
+            }
+            const session = await fileSessionRequest({group_id: groupId});
+            const query = new URLSearchParams({path: location});
+            if (file) query.set('file', file);
+            return 'files:' + session.id + '?' + query;
+        };
+        const pending = resolve();
+        pendingFileReferences.set(pendingKey, pending);
+        return pending.finally(() => pendingFileReferences.delete(pendingKey));
+    },
     sidebarOrder: 2.5,
     selectInactiveOnly: true,
     matches: key => key.startsWith('files:'),
@@ -34,20 +67,29 @@ paneController.register('files', {
         const separator = key.indexOf('?');
         const identity = separator < 0 ? key : key.slice(0, separator);
         const location = separator < 0 ? sessionStorage.getItem('file-location:' + activeTerminal + ':' + identity) : new URLSearchParams(key.slice(separator + 1)).get('path');
-        return {key: identity, location};
+        const fileTarget = separator < 0 ? null : new URLSearchParams(key.slice(separator + 1)).get('file');
+        return {key: identity, location, fileTarget};
     },
-    mount({key, location, browser, state}) {
+    mount({key, location, fileTarget, browser, state}) {
         state.location = location;
+        state.fileTarget = fileTarget;
         const query = new URLSearchParams({api_key: window.FERNANDO_API_KEY});
         if (location) query.set('path', location);
+        if (fileTarget) query.set('file', fileTarget);
         const frame = document.createElement('iframe');
         frame.src = '/files/' + encodeURIComponent(key.slice(6)) + '?' + query;
         frame.style.cssText = 'width:100%;height:100%;border:none';
         browser.replaceChildren(frame);
     },
-    serialize: (key, state) => state.location ? key + '?' + new URLSearchParams({path: state.location}) : key,
+    serialize(key, state) {
+        if (!state.location) return key;
+        const query = new URLSearchParams({path: state.location});
+        if (state.fileTarget) query.set('file', state.fileTarget);
+        return key + '?' + query;
+    },
     navigate(pane, location) {
         if (!location.path.startsWith('/')) return null;
+        paneController.get(pane).fileTarget = typeof location.file === 'string' && location.file.startsWith('/') ? location.file : null;
         sessionStorage.setItem('file-location:' + pane + ':' + paneController.get(pane).contentKey, location.path);
         sessionStorage.setItem('file-location:last:' + paneController.get(pane).contentKey, location.path);
         emitWithCsrf('get_sessions');

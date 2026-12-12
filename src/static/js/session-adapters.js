@@ -1,4 +1,5 @@
 paneController.register('desktop', {
+    reference: value => value === 'desktop' ? {key: 'desktop', name: 'Desktop'} : null,
     mobileClass: 'desktop-active',
     keyboardButton: true,
     sendKey: (key, desktopKey) => emitWithCsrf('desktop_key', { key: desktopKey }),
@@ -23,6 +24,10 @@ paneController.register('desktop', {
 });
 
 paneController.register('jupyter', {
+    reference(value) {
+        if (!value || (value.startsWith('/') && !/^\/jupyter\/(?:notebooks|tree|edit)\//.test(value)) || /[?#]/.test(value) || value.split('/').some(part => part === '.' || part === '..')) return null;
+        return {key: 'jupyter:' + value, name: value, resource: true};
+    },
     mobileClass: '',
     dismissSidebarOnActivate: true,
     navigate: (pane, location) => navigateJupyter(pane, location),
@@ -56,7 +61,19 @@ paneController.register('jupyter', {
 });
 
 paneController.register('notebook', {
-    ready: ({ browser, key }) => ensureNotebookIframe(browser, key.slice(9)),
+    reference(value) {
+        const separator = value.indexOf('#');
+        const name = separator < 0 ? value : value.slice(0, separator);
+        const page = separator < 0 ? '' : value.slice(separator + 1);
+        if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(name) || page.split('/').some(part => part === '.' || part === '..')) return null;
+        return {key: 'notebook:' + name + (page ? '?' + new URLSearchParams({page}) : ''), name: name + (page ? ' / ' + page : ''), resource: true};
+    },
+    ready: ({ browser, key, pane }) => ensureNotebookIframe(browser, key.slice(9), paneController.get(pane).location),
+    navigate(pane, location) {
+        if (location.path.split('/').some(part => part === '.' || part === '..')) return null;
+        return {location: location.path};
+    },
+    serialize: (key, state) => state.location ? key + '?' + new URLSearchParams({page: state.location}) : key,
     firstReadyOnly: true,
     mobileClass: 'notes-active',
     dismissSidebarOnActivate: true,
@@ -70,12 +87,16 @@ paneController.register('notebook', {
         return match ? 'notebook:' + match[1] : null;
     },
     prepare(key) {
+        const separator = key.indexOf('?');
+        const location = separator < 0 ? null : new URLSearchParams(key.slice(separator + 1)).get('page');
+        key = separator < 0 ? key : key.slice(0, separator);
         const targetGroupId = window._notebookTargetGroupId;
         const groupId = _cachedSessionGroups[key] ? null : (targetGroupId === '__ungrouped__' ? null : (targetGroupId || getActivePaneGroupId()));
         window._notebookTargetGroupId = null;
-        return { key, groupId };
+        return { key, groupId, location };
     },
-    mount({ browser }) {
+    mount({ browser, state, location }) {
+        state.location = location;
         browser.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#5a9fd4;font-family:sans-serif">Starting notebook...</div>';
     },
     afterOpen({ key, groupId }) {
@@ -93,6 +114,7 @@ paneController.register('notebook', {
 });
 
 paneController.register('chat', {
+    reference: value => /^[a-f0-9]{8}$/.test(value) ? {key: 'chat:' + value, name: value} : null,
     sidebarKey: session => [session.key, session.name, !!session.loaded, session.status || 'idle', session.parent_id, session._hasChildren, session._isCollapsed, session._isChild, session.job_id, session.job_role, session.scheduled_resume?.id, session.scheduled_resume?.resume_at, session.scheduled_resume?.status],
     syncOnClose: false,
     closeLabel: 'Archive',
@@ -123,6 +145,7 @@ paneController.register('chat', {
 });
 
 paneController.register('terminal', {
+    referenceIcon: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 4 6 8 2 12"/><line x1="8" y1="12" x2="14" y2="12"/></svg>',
     focusOnTap: pane => getTermForPane(pane)?.focus(),
     dismiss: null,
     syncOnClose: false,

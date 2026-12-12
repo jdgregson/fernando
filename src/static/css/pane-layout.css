@@ -99,6 +99,9 @@
     inset: 0;
     z-index: 10000;
 }
+.terminals-wrapper:has(> .pane-drop-layer) {
+    position: relative;
+}
 .pane-drop-layer {
     position: absolute;
     inset: 0;

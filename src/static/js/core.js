@@ -169,6 +169,7 @@ function showToast(message) {
 
 // --- Socket ---
 const socket = io({
+    autoConnect: false,
     path: window.location.pathname.replace(/\/$/, '') + '/socket.io',
     query: { api_key: window.FERNANDO_API_KEY },
     transports: ['websocket'],

@@ -592,8 +592,10 @@
     <script src="/static/js/automation.js"></script>
     <script src="/static/js/chat.js"></script>
     <script src="/static/js/chat-reference-sidebar.js"></script>
+    <script src="/static/js/session-reference-target.js"></script>
+    <script src="/static/js/session-reference-host.js"></script>
     <script src="/static/js/mobile.js"></script>
-    <script>paneController.installFocusPolicy();paneController.installBridge();</script>
+    <script>paneController.installFocusPolicy();paneController.installBridge();socket.connect();</script>
     <script>
         bindModalBackdrop(document.getElementById('newSessionModal'), closeNewSessionModal);
         bindModalBackdrop(document.getElementById('notebookPickerModal'), closeNotebookPicker);
