@@ -35,6 +35,10 @@
         requestContext: () => send('context-request'),
         openRepositories: () => send('repositories'),
         layoutAction: action => send('layout-action', {action}),
+        resolveChats: ids => send('chat-references', {ids}),
+        revealChat: id => send('chat-reveal', {id}),
+        dragChat: id => send('chat-drag-start', {id}),
+        endChatDrag: () => send('chat-drag-end'),
         on(event, callback) {
             if (!listeners.has(event)) listeners.set(event, new Set());
             listeners.get(event).add(callback);

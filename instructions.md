@@ -115,6 +115,8 @@ See [REPOSITORIES.md](REPOSITORIES.md) for setup, shared access, tools and file 
 
 ## Chat Naming
 
+When referring to another Fernando chat, write `chat:xxxxxxxx`, replacing `xxxxxxxx` with its exact eight-character hexadecimal chat ID. Use this in ordinary prose or inline code, not a fenced code block or a Markdown link. The UI displays the ID and current chat name as a clickable reference. Clicking reveals and highlights the chat in the active or archived sidebar, expanding its group and parent tree without opening, restoring, or moving it into a pane or group. Never invent a chat ID.
+
 On your first turn of every new conversation, give the session a descriptive name based on what the user asked. Use 3 to 5 lowercase words separated by dashes (e.g. "debug-lambda-memory-leak", "nginx-reverse-proxy-setup"). Do this silently. Do not mention it to the user.
 
 Call `fernando-tools_call_tool` directly with:

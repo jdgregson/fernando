@@ -6,6 +6,7 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js" integrity="sha384-pcBjnGbkyKeOXaoFkmJiuR9E08/6gkmus6/Strimnxtl3uk0Hx23v345pWyC/MMr" crossorigin="anonymous"></script>
     <link rel="stylesheet" href="/static/css/chat.css">
+    <link rel="stylesheet" href="/static/css/chat-references.css">
     <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
     <link rel="stylesheet" href="/static/css/select.css">
@@ -21,6 +22,7 @@
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/chat-pins.js"></script>
     <script src="/static/js/chat-search-navigation.js"></script>
+    <script src="/static/js/chat-references.js"></script>
     <script src="/static/js/mcp-alert.js"></script>
     <script src="/static/js/tool_presentation.js"></script>
     <link rel="stylesheet" href="/static/css/mcp-alert.css">
@@ -1426,6 +1428,7 @@
         return currentContentDiv;
     }
 
+    const chatReferences = new ChatReferences(window.FernandoPane);
     let _chunkRenderPending = false;
     function _renderCurrentChunk() {
         _chunkRenderPending = false;
@@ -1448,6 +1451,7 @@
         html = DOMPurify.sanitize(html);
         const fragment = document.createElement('template');
         fragment.innerHTML = html;
+        chatReferences.enhance(fragment.content);
         for (const image of fragment.content.querySelectorAll('img')) {
             chatImages.set(image, image.getAttribute('src'));
         }

@@ -1,0 +1,23 @@
+.chat-reference {
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.chat-reference:hover, .chat-reference:focus-visible {
+    text-decoration-style: solid;
+}
+
+#sessionList .session-item.chat-reference-target {
+    outline: 2px dashed #fff;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 4px #111;
+    background: #202020 !important;
+    color: #fff !important;
+}
+
+#sessionList .chat-reference-target .session-name {
+    color: #fff !important;
+}

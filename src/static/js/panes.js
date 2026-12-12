@@ -510,7 +510,19 @@ const paneController = {
         const message = event.data;
         if (!message || message.type !== 'fernando-pane' || message.version !== 1 || typeof message.event !== 'string') return;
         const adapter = this.adapter(this.sessionKey(pane));
-        if (message.event === 'layout-action') {
+        if (message.event === 'chat-references' && adapter?.type === 'chat') {
+            chatReferenceSidebar.resolve(pane, message.payload?.ids);
+        } else if (message.event === 'chat-reveal' && adapter?.type === 'chat') {
+            chatReferenceSidebar.reveal(message.payload?.id);
+        } else if (message.event === 'chat-drag-start' && adapter?.type === 'chat') {
+            const id = message.payload?.id;
+            if (typeof id !== 'string' || !/^[a-f0-9]{8}$/.test(id)) return;
+            chatReferenceSidebar.clear();
+            paneLayout.endDrag();
+            paneLayout.startDrag('chat:' + id);
+        } else if (message.event === 'chat-drag-end' && adapter?.type === 'chat') {
+            paneLayout.endDrag();
+        } else if (message.event === 'layout-action') {
             if (adapter?.type !== 'chat') return;
             this.layoutAction(pane, message.payload?.action).catch(error => showAlert(error.message));
         } else if (message.event === 'repositories') {
@@ -519,6 +531,7 @@ const paneController = {
             this.post(pane, 'context', this.fullContext(pane));
             this.broadcastState();
         } else if (message.event === 'activate') {
+            document.dispatchEvent(new Event('pane-interaction'));
             if (this.get(pane).surface !== 'browser') return;
             setActiveTerminal(pane, true);
             if (adapter?.dismissSidebarOnActivate && window.innerWidth <= 500) document.getElementById('sidebar').classList.remove('open');
