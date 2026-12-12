@@ -490,8 +490,31 @@
         button.setAttribute('aria-hidden', String(!visible));
     }
 
+    function updateResponseBorder(state) {
+        const input = document.getElementById('chat-message');
+        if (state === 'working') {
+            input.classList.remove('chat-response-finishing');
+            input.classList.add('chat-responding');
+            return;
+        }
+        if (!input.classList.contains('chat-responding')) return;
+        const angle = parseFloat(getComputedStyle(input).getPropertyValue('--chat-activity-angle'));
+        input.style.setProperty('--chat-activity-tail', `${angle + 240}deg`);
+        input.classList.remove('chat-responding');
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            input.classList.add('chat-response-finishing');
+        }
+    }
+
+    document.getElementById('chat-message').addEventListener('animationend', event => {
+        if (event.animationName !== 'chat-activity-finish') return;
+        event.target.classList.remove('chat-response-finishing');
+        event.target.style.removeProperty('--chat-activity-tail');
+    });
+
     function setStatus(state, text) {
         if (_replayingHistory) return;
+        updateResponseBorder(state);
         document.getElementById('status').className = 'status ' + state;
         document.getElementById('statusText').textContent = text;
         const btn = document.getElementById('sendBtn');

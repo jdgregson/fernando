@@ -434,9 +434,14 @@ body { display: flex; flex-direction: column; }
     position: relative;
 }
 .textarea-wrap textarea {
+    --chat-activity-color: var(--group-btn-color, #3465a3);
+    --chat-activity-base: var(--group-border-color, #143151);
     width: 100%;
-    background: #091d35;
-    border: 1px solid var(--group-border-color, #143151);
+    background:
+        linear-gradient(#091d35, #091d35) padding-box,
+        var(--chat-activity-gradient, linear-gradient(transparent, transparent)) border-box,
+        linear-gradient(var(--chat-activity-base), var(--chat-activity-base)) border-box;
+    border: 1px solid transparent;
     color: #d4d4d4;
     padding: 8px 36px 8px 12px;
     border-radius: 6px;
@@ -448,8 +453,49 @@ body { display: flex; flex-direction: column; }
     max-height: 120px;
     line-height: 22px;
 }
-.textarea-wrap textarea:focus,
+.textarea-wrap textarea:focus {
+    --chat-activity-base: var(--group-border-focus, #3465a3);
+}
 .input-area:has(.textarea-wrap textarea:focus) .queued-agent-message { border-color: var(--group-border-focus, #3465a3); }
+@property --chat-activity-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+}
+@keyframes chat-activity-border {
+    to { --chat-activity-angle: 360deg; }
+}
+@property --chat-activity-head {
+    syntax: '<angle>';
+    initial-value: 120deg;
+    inherits: false;
+}
+@keyframes chat-activity-finish {
+    to { --chat-activity-head: 480deg; }
+}
+.textarea-wrap textarea.chat-responding,
+.textarea-wrap textarea.chat-response-finishing {
+    --chat-activity-gradient: conic-gradient(from var(--chat-activity-angle),
+            transparent 0deg 240deg,
+            color-mix(in srgb, var(--chat-activity-color) 15%, transparent) 280deg,
+            color-mix(in srgb, var(--chat-activity-color) 55%, white) 330deg,
+            transparent 360deg);
+    animation: chat-activity-border 4.8s linear infinite;
+}
+.textarea-wrap textarea.chat-response-finishing {
+    --chat-activity-gradient: conic-gradient(from var(--chat-activity-tail),
+            transparent 0deg calc(var(--chat-activity-head) - 120deg),
+            color-mix(in srgb, var(--chat-activity-color) 15%, transparent) calc(var(--chat-activity-head) - 80deg),
+            color-mix(in srgb, var(--chat-activity-color) 55%, white) calc(var(--chat-activity-head) - 30deg),
+            transparent var(--chat-activity-head) 480deg);
+    animation: chat-activity-finish 450ms ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+    .textarea-wrap textarea.chat-responding,
+    .textarea-wrap textarea.chat-response-finishing {
+        animation: none;
+    }
+}
 .attach-btn {
     position: absolute;
     right: 8px;
