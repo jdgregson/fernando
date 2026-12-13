@@ -146,7 +146,10 @@ def api_provider_models(backend):
 
 @bp.route("/api/models")
 def api_models():
-    return _provider_models_response('kiro')
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+    from agent_backends import default_backend
+    return _provider_models_response(default_backend())
 
 
 @bp.route("/api/test_acp_command", methods=["POST"])
@@ -193,7 +196,7 @@ def _spawn_subagent(data, task_id=None):
     task = data.get("task", "")
     name = data.get("name", "")
     model = data.get("model")
-    backend = data.get("backend", "kiro")
+    backend = data.get("backend")
     group_id = data.get("group_id")
     parent_session_id = data.get("parent_session_id")  # Optional: who spawned this agent
     schedule_mode = data.get('schedule_mode', 'resume' if data.get('cron_schedule') else 'spawn')
@@ -633,8 +636,8 @@ def api_settings_get():
     """Get all Fernando settings."""
     if not _check_api_key():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
-    from src.services.settings import get_all
-    return json.dumps(get_all()), 200, {"Content-Type": "application/json"}
+    from src.services.settings import get_all, get_provider_settings
+    return json.dumps({**get_all(), **get_provider_settings()}), 200, {"Content-Type": "application/json"}
 
 
 @bp.route('/api/context')
@@ -672,6 +675,19 @@ def api_settings_set():
     value = data.get("value")
     if not key:
         return json.dumps({"error": "Missing key"}), 400, {"Content-Type": "application/json"}
+    from agent_backends import PROVIDERS, enabled, read_settings
+    provider_settings = read_settings()
+    if key == 'default_backend':
+        if not isinstance(value, str) or value not in PROVIDERS or not enabled(value, provider_settings):
+            return {'error': 'Default provider must be enabled'}, 400
+    if key.startswith('providers_'):
+        backend = next((name for name, item in PROVIDERS.items() if item['setting'] == key), None)
+        if backend is None or type(value) is not bool:
+            return {'error': 'Invalid provider setting'}, 400
+        if value is False and provider_settings.get('default_backend') == backend:
+            return {'error': 'Select another default provider before disabling this provider'}, 400
+    if key == 'provider_installations':
+        return {'error': 'Manage executable paths with scripts/configure-providers.py'}, 400
     if key == 'file_browser_view' and value not in ('list', 'tile'):
         return {'error': 'File browser view must be list or tile'}, 400
     if key == 'file_browser_hidden' and not isinstance(value, bool):

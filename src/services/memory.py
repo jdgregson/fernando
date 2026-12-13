@@ -209,7 +209,7 @@ class MemoryStore:
 
     def _scope(self, catalog, project, create=False):
         if project is None:
-            path = self.home / ".kiro/steering/memory.md"
+            path = self._global_path()
             with directory(path.parent, create=True):
                 pass
             return "global", path
@@ -237,6 +237,22 @@ class MemoryStore:
     def _archive(self, path, raw):
         target = self.state / "history" / digest(str(path).encode()) / (digest(raw) + ".md")
         atomic_write(target, raw)
+
+    def _global_path(self):
+        from steering_storage import migrate_steering
+        path = migrate_steering(self.home) / 'memory.md'
+        legacy = self.home / '.kiro/steering/memory.md'
+        old_history = self.state / 'history' / digest(str(legacy).encode())
+        new_history = self.state / 'history' / digest(str(path).encode())
+        if old_history.exists():
+            new_history.mkdir(mode=0o700, parents=True, exist_ok=True)
+            for previous in old_history.iterdir():
+                destination = new_history / previous.name
+                if destination.exists() and read_bytes(destination) != read_bytes(previous):
+                    raise ValueError('Conflicting global memory recovery revision')
+                previous.replace(destination)
+            old_history.rmdir()
+        return path
 
     def _load(self, path):
         raw = read_bytes(path)
@@ -281,7 +297,7 @@ class MemoryStore:
     def list_projects(self):
         with self.locked():
             catalog = self._catalog()
-            return {"global": str(self.home / ".kiro/steering/memory.md"), "projects": sorted(catalog["projects"].values(), key=lambda item: item["name"].casefold())}
+            return {"global": str(self._global_path()), "projects": sorted(catalog["projects"].values(), key=lambda item: item["name"].casefold())}
 
     def save(self, memory, project=None, source=None, status="active"):
         entry = record(memory, source, status)

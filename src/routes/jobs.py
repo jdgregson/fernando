@@ -31,13 +31,14 @@ def invalid(error):
 @bp.get('/jobs/<job_id>')
 def panel(job_id):
     job = store.get(job_id) if job_id != 'new' else None
-    return render_template('jobs.html', job_id=job_id, job=job, api_key=request.args.get('api_key') or request.headers.get('X-API-Key'), providers=get_provider_settings()['providers'])
+    configured = get_provider_settings()
+    return render_template('jobs.html', job_id=job_id, job=job, api_key=request.args.get('api_key') or request.headers.get('X-API-Key'), providers=configured['providers'], default_backend=configured['default_backend'])
 
 
 def selection(value):
     if not isinstance(value, dict):
         raise ValueError('Select a provider and model')
-    enabled = {item['id'] for item in get_provider_settings()['providers'] if item['enabled']}
+    enabled = {item['id'] for item in get_provider_settings()['providers'] if item['enabled'] and item['installed']}
     if value.get('backend') not in enabled:
         raise ValueError('Selected provider is disabled')
     return {'backend': value['backend'], 'model': text(value.get('model'), 200)}
@@ -62,7 +63,8 @@ def create_draft():
     data = request.get_json()
     if not isinstance(data, dict):
         raise ValueError('Expected a draft object')
-    provider = next((item for item in get_provider_settings()['providers'] if item['enabled']), None)
+    configured = get_provider_settings()
+    provider = next((item for item in configured['providers'] if item['id'] == configured['default_backend'] and item['enabled'] and item['installed']), None)
     if not provider:
         raise ValueError('Enable an agent provider before creating a Job')
     model = {'backend': provider['id'], 'model': provider['model']}

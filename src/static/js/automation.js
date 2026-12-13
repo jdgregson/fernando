@@ -38,7 +38,7 @@ socket.on('automation_rules', (data) => {
         if (r.fire_once) badges.push('<span class="sa-badge scheduled">once</span>');
         const details = [];
         if (trigger.from) details.push('from: ' + escapeHtml(trigger.from));
-        if (trigger.type === 'inbound' && r.action !== 'drop') details.push('provider: ' + (window.agentProviders?.find(provider => provider.id === (r.backend || 'kiro'))?.name || r.backend || 'kiro'));
+        if (trigger.type === 'inbound' && r.action !== 'drop') details.push('provider: ' + (window.agentProviders?.find(provider => provider.id === (r.backend || window.defaultAgentProvider))?.name || r.backend || 'Default'));
         if (trigger.subject_contains) details.push('subj: ' + escapeHtml(trigger.subject_contains));
         if (trigger.body_contains) details.push('body: ' + escapeHtml(trigger.body_contains));
         if (trigger.cron) details.push('cron: ' + escapeHtml(trigger.cron));
@@ -125,7 +125,8 @@ function updateTriggerFields() {
                 <select id="autoBackend" class="sa-input"></select>
             </div>`;
         document.getElementById('autoBackend').replaceChildren(
-            ...window.agentProviders.map(provider => new Option(provider.name, provider.id)));
+            ...window.agentProviders.filter(provider => provider.enabled && provider.installed).map(provider => new Option(provider.name, provider.id)));
+        document.getElementById('autoBackend').value = window.defaultAgentProvider || '';
     } else if (type === 'schedule') {
         c.innerHTML = `
             <div style="margin-bottom:14px">

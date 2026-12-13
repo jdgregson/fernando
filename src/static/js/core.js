@@ -382,6 +382,7 @@ function loadSettings() {
     fetch('/api/settings', {headers: {'X-API-Key': window.FERNANDO_API_KEY}})
         .then(r => r.json())
         .then(data => {
+            applyProviderSettings(data);
             loadProviderModels(data);
             document.querySelectorAll('[data-provider-enabled]').forEach(input => {
                 input.checked = !input.dataset.setting || data[input.dataset.setting] === true;
@@ -506,10 +507,10 @@ function saveProviderValue(key, value) {
         headers: {'Content-Type': 'application/json', 'X-API-Key': window.FERNANDO_API_KEY},
         body: JSON.stringify({key, value})
     }).then(response => {
-        if (!response.ok) throw new Error('Failed to save provider setting');
+        if (!response.ok) return response.json().then(result => { throw new Error(result.error || 'Failed to save provider setting'); });
         emitWithCsrf('get_sessions');
-        if (key.startsWith('providers_')) loadSettings();
-    }).catch(error => showAlert(error.message));
+        loadSettings();
+    }).catch(error => { showAlert(error.message); loadSettings(); });
 }
 
 function setProviderEnabled(input) {
@@ -519,12 +520,18 @@ function setProviderEnabled(input) {
 
 function applyProviderSettings(data) {
     window.agentProviders = data.providers;
+    window.defaultAgentProvider = data.default_backend;
+    const defaultSelect = document.getElementById('defaultAgentProvider');
+    defaultSelect.replaceChildren(...data.providers.filter(provider => provider.enabled).map(provider => new Option(provider.name, provider.id)));
+    defaultSelect.value = data.default_backend || '';
     openAIUsage.configure(data.providers);
     for (const provider of data.providers) {
+        const status = document.querySelector('[data-provider-status="' + CSS.escape(provider.id) + '"]');
+        if (status) status.textContent = provider.installed ? 'Installed' : 'Not installed. Run python3 scripts/configure-providers.py';
         const tile = document.querySelector('[data-provider="' + CSS.escape(provider.id) + '"]');
         if (!tile) continue;
         tile.querySelector('.session-card-desc').textContent = `Graphical chat UI (${provider.model})`;
-        tile.style.display = provider.enabled ? '' : 'none';
+        tile.style.display = provider.enabled && provider.installed ? '' : 'none';
     }
 }
 

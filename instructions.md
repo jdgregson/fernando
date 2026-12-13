@@ -204,7 +204,7 @@ Check current rules with `list_automation_rules`. The owner has a permanent rule
 
 ## Steering Files
 
-This file (`instructions.md`) is symlinked from `~/.kiro/steering/instructions.md` → `~/fernando/instructions.md`. Kiro CLI injects it into every conversation as context. Other steering files in `~/.kiro/steering/` include `memory.md` (persistent memories) and repo-level docs in `.kiro/steering/` (architecture, security, routing, reports).
+Fernando-owned global steering lives in `~/.config/fernando/steering/`. Its `instructions.md` links to the repository's `instructions.md`; `memory.md` stores persistent global memories. Repository steering lives in `steering/`. Context templates select and deliver these documents through each provider's adapter. Existing installations migrate the legacy Kiro steering directory without changing its contents and retain a compatibility link for standalone Kiro use.
 
 ## Memory Management
 

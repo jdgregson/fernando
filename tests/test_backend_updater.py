@@ -26,7 +26,9 @@ else
     printf archive > kirocli-x86_64-linux.zip
 fi
 ''')
-        self.script = self.home / 'update.sh'
+        (self.home / 'scripts').mkdir()
+        (self.home / 'agent_backends.py').write_text((ROOT / 'agent_backends.py').read_text())
+        self.script = self.home / 'scripts/update.sh'
         self.script.write_text((ROOT / 'scripts/update-backends.sh').read_text().split('python3 - "$REPO_DIR/data/settings.json"')[0])
         self.env = {**os.environ, 'HOME': str(self.home), 'TMPDIR': str(self.tmp), 'PATH': '/usr/bin:/bin'}
 

@@ -351,7 +351,7 @@ window.FernandoPane.on('job-update', () => refresh().catch(error => { errorBox.t
 
 (async () => {
     if (jobId === 'new') {
-        const provider = config.providers.find(item => item.enabled);
+        const provider = config.providers.find(item => item.id === config.default_backend && item.enabled && item.installed);
         if (!provider) throw new Error('Enable an agent provider before creating a Job');
         const model = {backend: provider.id, model: provider.model};
         currentJob = {id: 'new', name: 'New Job', state: 'draft', updated: 0, draft_revision: 0,

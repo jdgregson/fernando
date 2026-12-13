@@ -114,7 +114,7 @@ def validate_rule(rule, meta_policy=None):
     if ttype == "inbound" and not rule.get("purpose"):
         return False, "inbound rules require a 'purpose'"
     from src.services.providers import provider_ids
-    if ttype == "inbound" and rule.get("backend", "kiro") not in provider_ids():
+    if rule.get("backend") is not None and rule['backend'] not in provider_ids():
         return False, "Unknown agent provider"
     if not isinstance(rule.get("allow_chat_targeting", False), bool):
         return False, "allow_chat_targeting must be a boolean"
@@ -246,7 +246,7 @@ def _dispatch_inbound(rule, message, task):
                     raise RuntimeError(f"Email thread chat {session_id} is unavailable")
                 session = acp_manager.get_session(session_id)
         else:
-            session_id = acp_manager.create_session(on_event=acp_manager.default_on_event, backend=rule.get("backend", "kiro"), use_template_prompt=False)
+            session_id = acp_manager.create_session(on_event=acp_manager.default_on_event, backend=rule.get("backend"), use_template_prompt=False)
             session = acp_manager.get_session(session_id)
             acp_manager.rename_session(session_id, "Email: " + (message.get("subject") or "(no subject)")[:120])
             threads[key] = {"session_id": session_id}
@@ -296,7 +296,7 @@ def _execute_rule(rule, inbound_message=None):
     write_task_json(workspace, task_id, task, context_file, additional)
     write_status_json(workspace)
     instructions_file = write_instructions(workspace, task_id, task, context_file, additional)
-    write_spawn_script(workspace, session_name, instructions_file)
+    write_spawn_script(workspace, session_name, instructions_file, backend=rule.get('backend'))
     run_immediately(session_name, instructions_file)
     return {"task_id": task_id, "workspace": workspace}
 
@@ -314,7 +314,7 @@ def _setup_schedule(rule):
     write_task_json(workspace, task_id, task, context_file, additional, schedule=schedule_str)
     write_status_json(workspace, scheduled=True)
     instructions_file = write_instructions(workspace, task_id, task, context_file, additional)
-    script_path = write_spawn_script(workspace, session_name, instructions_file)
+    script_path = write_spawn_script(workspace, session_name, instructions_file, backend=rule.get('backend'))
     if trigger.get("at"):
         schedule_at(script_path, trigger["at"])
         return {"task_id": task_id, "scheduled_at": trigger["at"]}

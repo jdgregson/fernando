@@ -8,9 +8,6 @@ from src.services.providers.base import Capabilities, Launch, Provider, ROOT
 from src.services.providers.probe import probe
 
 
-INSTALL_ROOT = Path.home() / '.local/share/fernando/claude-code'
-
-
 class ClaudeCodeProvider(Provider):
     id = 'claude-code'
     name = 'Claude Code'
@@ -22,29 +19,34 @@ class ClaudeCodeProvider(Provider):
 
     @property
     def executable(self):
-        return INSTALL_ROOT / 'current/claude-agent-acp'
+        from agent_backends import executable
+        return executable(self.id)
+
+    @property
+    def cli_executable(self):
+        from agent_backends import claude_executable
+        return claude_executable()
 
     @property
     def login_command(self):
-        return str(INSTALL_ROOT / 'current/claude') + ' auth login'
+        import shlex
+        return shlex.join([self.cli_executable or 'claude', 'auth', 'login'])
 
     def metadata(self):
         return {
             **super().metadata(),
-            'installed': self.executable.is_file(),
-            'setup_instructions': 'Enable, run scripts/update-backends.sh to install or update, then sign in from a terminal:',
+            'setup_instructions': 'Run scripts/configure-providers.py to install or detect providers, then sign in from a terminal:',
             'login_command': self.login_command,
         }
 
     def require_installation(self):
-        if not self.executable.is_file() or not (INSTALL_ROOT / 'current/claude').is_file():
-            raise ValueError('Claude Code is not installed. Enable Claude Code in Providers and run scripts/update-backends.sh.')
+        super().validate_start()
 
     def environment(self):
         from src.services.context_templates import clear_inherited_context
         env = dict(os.environ)
         clear_inherited_context(env)
-        env.pop('CLAUDE_CODE_EXECUTABLE', None)
+        env['CLAUDE_CODE_EXECUTABLE'] = self.cli_executable
         env['CLAUDE_AGENT_ACP_PROTOCOL'] = 'v1'
         env['DISABLE_AUTOUPDATER'] = '1'
         return env
@@ -52,7 +54,7 @@ class ClaudeCodeProvider(Provider):
     def validate_start(self):
         self.require_installation()
         result = subprocess.run(
-            [str((INSTALL_ROOT / 'current/claude').resolve()), '--setting-sources', '', 'auth', 'status', '--json'],
+            [self.cli_executable, '--setting-sources', '', 'auth', 'status', '--json'],
             capture_output=True, text=True, timeout=15, env=self.environment(), cwd=ROOT,
         )
         if result.returncode not in (0, 1):
@@ -66,7 +68,7 @@ class ClaudeCodeProvider(Provider):
 
     def launch(self, session, context_env, context_args):
         self.validate_start()
-        return Launch([str(self.executable.resolve())], {**self.environment(), **context_env})
+        return Launch([str(Path(self.executable).resolve())], {**self.environment(), **context_env})
 
     def prepare_context(self, context, directory, instructions, snapshot):
         return {}, []
@@ -102,7 +104,7 @@ class ClaudeCodeProvider(Provider):
 
     def list_models(self):
         self.require_installation()
-        result = probe(Launch([str(self.executable.resolve())], self.environment()), 'session/options', {
+        result = probe(Launch([str(Path(self.executable).resolve())], self.environment()), 'session/options', {
             'cwd': str(ROOT), '_meta': {'claudeCode': {'options': {
                 'settingSources': [], 'strictMcpConfig': True,
                 'systemPrompt': {'type': 'preset', 'preset': 'claude_code', 'append': ''},

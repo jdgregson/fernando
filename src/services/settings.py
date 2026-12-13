@@ -65,13 +65,15 @@ def get_all():
 
 def get_provider_settings():
     from src.services.providers import providers
+    from agent_backends import enabled, installed
     settings = get_all()
-    result = {'providers': []}
+    available = [provider.id for provider in providers() if enabled(provider.id, settings) and installed(provider.id, settings)]
+    result = {'providers': [], 'default_backend': settings.get('default_backend', available[0] if available else None)}
     for provider in providers():
         model = settings.get(provider.model_setting) or provider.default_model
-        enabled = provider.enabled_setting is None or settings.get(provider.enabled_setting) is True
+        is_enabled = enabled(provider.id, settings)
         result[provider.model_setting] = model
         if provider.enabled_setting:
-            result[provider.enabled_setting] = enabled
-        result['providers'].append({**provider.metadata(), 'model': model, 'enabled': enabled})
+            result[provider.enabled_setting] = is_enabled
+        result['providers'].append({**provider.metadata(), 'model': model, 'enabled': is_enabled})
     return result

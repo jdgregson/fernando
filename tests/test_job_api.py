@@ -25,7 +25,7 @@ def client(tmp_path, monkeypatch):
     from src.services import groups
     monkeypatch.setattr(groups, 'GROUPS_FILE', str(tmp_path / 'groups.json'))
     monkeypatch.setattr(routes, '_check_api_key', lambda: (request.headers.get('X-API-Key') or request.args.get('api_key')) == 'fixture-key')
-    monkeypatch.setattr(routes, 'get_provider_settings', lambda: {'providers': [{'id': 'kiro', 'name': 'Kiro', 'model': MODEL['model'], 'enabled': True}]})
+    monkeypatch.setattr(routes, 'get_provider_settings', lambda: {'default_backend': 'kiro', 'providers': [{'id': 'kiro', 'name': 'Kiro', 'model': MODEL['model'], 'enabled': True, 'installed': True}]})
     app = Flask(__name__, template_folder=str(Path('src/templates').resolve()))
     app.config['TESTING'] = True
     app.register_blueprint(routes.bp)
@@ -40,6 +40,20 @@ def test_api_authentication(client):
     assert browser.post('/api/jobs/document?api_key=fixture-key').status_code == 401
     assert browser.post('/api/jobs/unknown/operator', json={}).status_code == 401
     assert ledger.list() == []
+
+
+def test_job_draft_uses_selected_default_provider(client, monkeypatch):
+    browser, ledger = client
+    monkeypatch.setattr(routes, 'get_provider_settings', lambda: {
+        'default_backend': 'opencode', 'providers': [
+            {'id': 'kiro', 'name': 'Kiro', 'model': 'kiro-model', 'enabled': True, 'installed': True},
+            {'id': 'opencode', 'name': 'OpenCode', 'model': 'provider/model', 'enabled': True, 'installed': True},
+        ],
+    })
+    response = browser.post('/api/jobs/drafts', json={}, headers={'X-API-Key': 'fixture-key'})
+    assert response.status_code == 201
+    assert response.json['draft']['worker'] == {'backend': 'opencode', 'model': 'provider/model'}
+    assert response.json['draft']['reviewer'] == response.json['draft']['worker']
 
 
 def test_upload_retains_exact_original_and_reviewed_scope(client):

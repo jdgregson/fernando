@@ -7,16 +7,9 @@ import subprocess
 import fcntl
 import tempfile
 import threading
+import shlex
 from contextlib import contextmanager
 from datetime import datetime
-
-TMUX_CMD = ["tmux", "new-session", "-d", "-s"]
-
-
-def _get_kiro_cmd():
-    from src.services.settings import get as get_setting
-    model = get_setting("default_model") or "claude-opus-4.6"
-    return ["kiro-cli", "chat", "--legacy-ui", "--trust-all-tools", "--model", model]
 
 SUBAGENT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "subagents")
 _schedule_lock = threading.RLock()
@@ -392,20 +385,21 @@ def write_instructions(workspace, task_id, task, context_file=None, additional_c
     return instructions_file
 
 
-def write_spawn_script(workspace, session_name, instructions_file):
+def write_spawn_script(workspace, session_name, instructions_file, model=None, group_id=None, parent_session_id=None, backend=None):
+    from agent_backends import ROOT, default_backend
     script_path = f"{workspace}/spawn.sh"
-    log_file = f"{workspace}/proof/logs/chat.log"
+    payload = {
+        'task': f'Read the instructions from {instructions_file} and execute the task described there.',
+        'name': session_name, 'backend': backend or default_backend(),
+        'model': model, 'group_id': group_id, 'parent_session_id': parent_session_id,
+    }
+    payload_path = f'{workspace}/spawn.json'
+    with open(payload_path, 'w') as stream:
+        json.dump(payload, stream)
+    os.chmod(payload_path, 0o600)
+    command = [str(ROOT / 'venv/bin/python'), str(ROOT / 'scripts/spawn-subagent.py'), payload_path]
     with open(script_path, "w") as f:
-        f.write(f"""#!/bin/bash
-export PATH="$HOME/.local/bin:$PATH"
-TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-SESSION_NAME="{session_name}-$TIMESTAMP"
-{' '.join(TMUX_CMD)} "$SESSION_NAME" {' '.join(_get_kiro_cmd())} "Read the instructions from {instructions_file} and execute the task described there."
-tmux set-option -t "$SESSION_NAME" mouse on
-tmux set-option -t "$SESSION_NAME" status-style "bg=blue,fg=white"
-tmux resize-window -t "$SESSION_NAME" -x 220 -y 50
-tmux pipe-pane -t "$SESSION_NAME" -o "cat >> {log_file}"
-""")
+        f.write('#!/bin/bash\nexec ' + shlex.join(command) + '\n')
     os.chmod(script_path, 0o500)
     return script_path
 
@@ -444,7 +438,7 @@ def schedule_cron(script_path, cron_schedule):
 def run_immediately(session_name, instructions_file):
     workspace = os.path.dirname(instructions_file)
     script_path = f"{workspace}/spawn.sh"
-    subprocess.run(["bash", script_path])
+    subprocess.run(["bash", script_path], check=True, timeout=40)
 
 
 def get_subagent_status(task_id):

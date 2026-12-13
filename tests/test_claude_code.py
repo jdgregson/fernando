@@ -29,7 +29,7 @@ class ClaudeProviderTests(unittest.TestCase):
     def test_registry_and_disabled_default(self):
         from src.services import settings
         provider = get_provider('claude-code')
-        with patch.object(settings, 'get_all', return_value={}):
+        with patch.object(settings, 'get_all', return_value={'providers_claude_code': False}):
             entries = settings.get_provider_settings()['providers']
         entry, = [entry for entry in entries if entry['id'] == 'claude-code']
         self.assertFalse(entry['enabled'])
@@ -59,12 +59,17 @@ class ClaudeProviderTests(unittest.TestCase):
 
     def test_missing_installation_and_signed_out_fail_explicitly(self):
         provider = get_provider('claude-code')
-        with tempfile.TemporaryDirectory() as directory, patch.object(claude_code, 'INSTALL_ROOT', Path(directory)):
+        with tempfile.TemporaryDirectory() as directory, patch('agent_backends.read_settings') as read_settings:
+            read_settings.return_value = {'providers_claude_code': True, 'provider_installations': {'claude-code': {
+                'executable': str(Path(directory) / 'current/claude-agent-acp'),
+                'cli_executable': str(Path(directory) / 'current/claude'),
+            }}}
             with self.assertRaisesRegex(ValueError, 'not installed'):
                 provider.validate_start()
             (Path(directory) / 'current').mkdir()
             for name in ('claude-agent-acp', 'claude'):
                 (Path(directory) / 'current' / name).touch()
+                (Path(directory) / 'current' / name).chmod(0o700)
             result = subprocess.CompletedProcess([], 1, json.dumps({'loggedIn': False, 'authMethod': 'none', 'apiProvider': 'firstParty'}), '')
             with patch.object(claude_code.subprocess, 'run', return_value=result):
                 with self.assertRaisesRegex(ValueError, 'not signed in.*auth login'):
@@ -123,7 +128,9 @@ class ClaudeUpdaterTests(unittest.TestCase):
     def test_disabled_provider_does_not_fetch_or_create_installation(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(updater, 'fetch') as fetch:
             root = Path(directory)
-            updater.update(root / 'missing-settings.json', root / 'install')
+            settings = root / 'settings.json'
+            settings.write_text('{"providers_claude_code": false}')
+            updater.update(settings, root / 'install')
             fetch.assert_not_called()
             self.assertFalse((root / 'install').exists())
 

@@ -123,15 +123,14 @@ EOF
     chown -R "$FERNANDO_USER:$FERNANDO_USER" "$FERNANDO_HOME/.aws"
 fi
 
-# Install kiro-cli
-gecho "Installing kiro-cli..."
-sudo -u "$FERNANDO_USER" bash -c 'curl -fsSL https://cli.kiro.dev/install | bash'
-
 # Clone Fernando
 gecho "Installing Fernando..."
 if [ ! -d "$INSTALL_DIR" ]; then
     sudo -u "$FERNANDO_USER" git clone https://github.com/jdgregson/fernando.git "$INSTALL_DIR"
 fi
+
+gecho "Configuring agent providers..."
+sudo -H -u "$FERNANDO_USER" env FERNANDO_PROVIDERS="${FERNANDO_PROVIDERS:-}" FERNANDO_DEFAULT_PROVIDER="${FERNANDO_DEFAULT_PROVIDER:-}" python3 "$INSTALL_DIR/scripts/configure-providers.py" || exit 1
 
 # Ensure cron and at daemons are running
 gecho "Enabling cron and atd..."
@@ -197,9 +196,8 @@ gecho "Configuring daily update cron job..."
 CRON_LINE="0 6 * * * $INSTALL_DIR/scripts/update-backends.sh >> /tmp/fernando-update-backends.log 2>&1; $INSTALL_DIR/scripts/update-desktop.sh >> /tmp/fernando-update-desktop.log 2>&1"
 (sudo -u "$FERNANDO_USER" crontab -l 2>/dev/null | grep -v 'update-kiro\|update-backends\|update-desktop'; echo "$CRON_LINE") | sudo -u "$FERNANDO_USER" crontab -
 
-# Install global Kiro steering file
-gecho "Installing Kiro steering file..."
-sudo -u "$FERNANDO_USER" mkdir -p "$FERNANDO_HOME/.kiro/steering"
+gecho "Installing Fernando steering files..."
+sudo -H -u "$FERNANDO_USER" python3 "$INSTALL_DIR/scripts/migrate-steering.py" || exit 1
 
 # Install Jupyter custom theme
 gecho "Installing Jupyter custom theme..."
@@ -214,7 +212,7 @@ else
     gecho "Symlinked $jupyter_custom_dst -> $INSTALL_DIR/jupyter/custom"
 fi
 instructions_src="$INSTALL_DIR/instructions.md"
-instructions_dst="$FERNANDO_HOME/.kiro/steering/instructions.md"
+instructions_dst="$FERNANDO_HOME/.config/fernando/steering/instructions.md"
 if [ -L "$instructions_dst" ]; then
     gecho "Instructions symlink already exists at $instructions_dst, skipping."
 elif [ -f "$instructions_dst" ]; then

@@ -1,13 +1,13 @@
 # Fernando
 
-An AI agent runtime — a persistent environment where Kiro CLI agents live, work, and interact with the outside world through a desktop, terminal sessions, and integrated services.
+An AI agent runtime: a persistent environment where Kiro, OpenCode, and Claude Code agents live, work, and interact with the outside world through a desktop, terminal sessions, and integrated services. Install any supported provider independently. See [Agent providers](PROVIDERS.md) for installation, detection, defaults, and updates.
 
 ## Features
 
-- **ACP chat interface**: Full GUI chat with Kiro CLI agents from any browser or mobile device
+- **ACP chat interface**: Full GUI chat with Kiro, OpenCode, or Claude Code agents from any browser or mobile device
 - **Integrated desktop**: Kasm Linux desktop environment with browser, accessible via VNC proxy
 - **Terminal sessions**: Tmux-based shell, Kiro CLI, and Kiro Unchained sessions
-- **Subagent management**: Spawn, schedule, and manage autonomous Kiro CLI agents
+- **Subagent management**: Spawn, schedule, and manage autonomous agents using the selected provider
 - **Microsoft 365 integration**: Email, calendar, contacts, OneDrive, OneNote, and To Do
 - **Integrated notes**: SilverBullet markdown notebook with live sync, graph view, and iOS PWA support
 - **Inbound email automation**: Rule-based email monitoring that dispatches subagents on matching messages

@@ -29,23 +29,6 @@ from mcp.types import Tool, TextContent
 
 import os
 
-AVAILABLE_MODELS = []
-DEFAULT_MODEL = "claude-opus-4.6"
-
-def _load_available_models():
-    """Read cached model list from disk (written by Flask at startup)."""
-    global AVAILABLE_MODELS, DEFAULT_MODEL
-    models_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "available_models.json")
-    try:
-        with open(models_file) as f:
-            data = json.load(f)
-        AVAILABLE_MODELS = [m["model_id"] for m in data.get("models", [])]
-        DEFAULT_MODEL = data.get("default_model", DEFAULT_MODEL)
-    except (OSError, json.JSONDecodeError, KeyError):
-        pass
-
-_load_available_models()
-
 app = Server("subagents")
 
 
@@ -62,10 +45,15 @@ def create_subagent(
     schedule_mode=None,
     schedule_timezone="America/Los_Angeles",
     wake_message=None,
+    backend=None,
 ):
     """Spawn a subagent with full workspace/instructions, using ACP instead of tmux."""
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,160}', task_id):
         return {'error': 'task_id must contain 1 to 160 letters, digits, underscores or hyphens'}
+    from agent_backends import default_backend
+    from src.services.providers import get_provider
+    backend = backend or default_backend()
+    get_provider(backend).validate_start()
     if at_schedule and cron_schedule:
         return {'error': 'at_schedule and cron_schedule are mutually exclusive'}
     if schedule_mode is None:
@@ -116,11 +104,9 @@ def create_subagent(
         workspace, task_id, task, context_file, additional_context
     )
     if schedule_mode == 'spawn':
-        script_path = write_spawn_script(workspace, session_name, instructions_file)
+        script_path = write_spawn_script(workspace, session_name, instructions_file, model, group_id, parent_session_id, backend)
 
     if at_schedule:
-        # Rewrite spawn.sh to use ACP API instead of tmux
-        _write_acp_spawn_script(script_path, instructions_file, session_name, model, group_id, parent_session_id)
         schedule_at(script_path, at_schedule)
         return {
             "task_id": task_id,
@@ -130,7 +116,6 @@ def create_subagent(
         }
 
     if cron_schedule and schedule_mode == 'spawn':
-        _write_acp_spawn_script(script_path, instructions_file, session_name, model, group_id, parent_session_id)
         schedule_cron(script_path, cron_schedule)
         return {
             "task_id": task_id,
@@ -144,7 +129,7 @@ def create_subagent(
     # Immediate: spawn via ACP API
     prompt = f"Read the instructions from {instructions_file} and execute the task described there."
     api_key = read_api_key()
-    payload = {"task": prompt, "name": session_name}
+    payload = {"task": prompt, "name": session_name, "backend": backend}
     if schedule_mode == 'resume':
         payload.update(schedule_mode='resume', cron_schedule=cron_schedule,
                        schedule_timezone=schedule_timezone, wake_message=wake_message)
@@ -176,28 +161,6 @@ def create_subagent(
         return result
     except Exception as e:
         return {"error": str(e), "task_id": task_id, "workspace": workspace}
-
-
-def _write_acp_spawn_script(script_path, instructions_file, session_name, model=None, group_id=None, parent_session_id=None):
-    """Overwrite spawn.sh to use ACP API instead of tmux."""
-    os.chmod(script_path, 0o700)
-    payload_fields = f'\\"task\\": \\"$TASK\\", \\"name\\": \\"{session_name}\\"'
-    if model:
-        payload_fields += f', \\"model\\": \\"{model}\\"'
-    if group_id:
-        payload_fields += f', \\"group_id\\": \\"{group_id}\\"'
-    if parent_session_id:
-        payload_fields += f', \\"parent_session_id\\": \\"{parent_session_id}\\"'
-    with open(script_path, "w") as f:
-        f.write(f"""#!/bin/bash
-API_KEY=$(cat /tmp/fernando-api-key 2>/dev/null)
-TASK="Read the instructions from {instructions_file} and execute the task described there."
-curl -s -X POST http://localhost:5000/api/spawn_subagent \\
-  -H "Content-Type: application/json" \\
-  -H "X-API-Key: $API_KEY" \\
-  --data-raw "{{{payload_fields}}}"
-""")
-    os.chmod(script_path, 0o500)
 
 
 @app.list_tools()
@@ -247,8 +210,11 @@ async def list_tools() -> list[Tool]:
                     },
                     "model": {
                         "type": "string",
-                        "description": f"Model ID for the subagent (default: {DEFAULT_MODEL})",
-                        "enum": AVAILABLE_MODELS,
+                        "description": "Model ID for the selected provider. Omit to use that provider's configured model.",
+                    },
+                    "backend": {
+                        "type": "string", "enum": ["kiro", "opencode", "claude-code"],
+                        "description": "Agent provider. Omit to use the configured default provider.",
                     },
                     "group_id": {
                         "type": "string",
@@ -389,11 +355,6 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 return [TextContent(type="text", text=json.dumps({
                     "error": "Subagents cannot spawn other subagents (subagents_can_spawn setting is disabled)"
                 }))]
-        model = arguments.get("model")
-        if model and AVAILABLE_MODELS and model not in AVAILABLE_MODELS:
-            return [TextContent(type="text", text=json.dumps({
-                "error": f"Invalid model '{model}'. Available: {', '.join(AVAILABLE_MODELS)}"
-            }))]
         result = create_subagent(
             arguments["task_id"],
             arguments["task"],
@@ -407,6 +368,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             schedule_mode=arguments.get('schedule_mode'),
             schedule_timezone=arguments.get('schedule_timezone', 'America/Los_Angeles'),
             wake_message=arguments.get('wake_message'),
+            backend=arguments.get('backend'),
         )
     elif name == 'manage_subagent_schedule':
         my_session = find_my_session_id()

@@ -60,8 +60,12 @@ class TmuxSession:
             name = "Shell"
             cmd = None
         elif session_type == "kiro":
+            import shlex
+            from src.services.providers import get_provider
+            provider = get_provider('kiro')
+            provider.validate_start()
             name = "Kiro"
-            cmd = f"kiro-cli chat --legacy-ui --model {kiro_model}"
+            cmd = shlex.join([provider.executable, 'chat', '--legacy-ui', '--model', kiro_model])
         else:
             name = "Shell"
             cmd = None

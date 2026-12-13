@@ -11,6 +11,11 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import sys
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from agent_backends import managed
 
 
 REPOSITORY = 'agentclientprotocol/claude-agent-acp'
@@ -22,12 +27,14 @@ def fetch(url):
     return urllib.request.urlopen(request, timeout=60)
 
 
-def release_asset(release, machine):
+def release_asset(release, machine, system=None):
     tag = release['tag_name']
     if release['draft'] or release['prerelease'] or not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
         raise ValueError('Expected a stable Claude ACP release')
-    arch = {'x86_64': 'x64', 'aarch64': 'arm64'}[machine]
-    name = f'claude-agent-acp-linux-{arch}.tar.gz'
+    arch = {'x86_64': 'x64', 'aarch64': 'arm64', 'arm64': 'arm64'}[machine]
+    target = {'Linux': 'linux', 'Darwin': 'darwin'}[system or platform.system()]
+    extension = 'zip' if target == 'darwin' else 'tar.gz'
+    name = f'claude-agent-acp-{target}-{arch}.{extension}'
     asset, = [item for item in release['assets'] if item['name'] == name]
     url = f'https://github.com/{REPOSITORY}/releases/download/{tag}/{name}'
     if asset['browser_download_url'] != url or not re.fullmatch(r'sha256:[0-9a-f]{64}', asset.get('digest', '')):
@@ -36,6 +43,17 @@ def release_asset(release, machine):
 
 
 def extract_binaries(archive, destination):
+    if archive.suffix == '.zip':
+        with zipfile.ZipFile(archive) as package:
+            for name in ('claude-agent-acp', 'claude'):
+                member, = [entry for entry in package.infolist() if entry.filename in (name, './' + name)]
+                if member.is_dir():
+                    raise ValueError(f'Claude ACP archive {name} is not a regular file')
+                target = destination / name
+                with package.open(member) as source, target.open('xb') as output:
+                    shutil.copyfileobj(source, output)
+                target.chmod(0o755)
+        return
     with tarfile.open(archive, 'r:gz') as package:
         for name in ('claude-agent-acp', 'claude'):
             member, = [entry for entry in package.getmembers() if entry.name in (name, './' + name)]
@@ -53,11 +71,9 @@ def binary_version(path):
 
 def update(settings_path, install_root=INSTALL_ROOT):
     settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
-    if settings.get('providers_claude_code') is not True:
-        print('Skipping Claude Code update: backend is disabled', flush=True)
+    if not managed('claude-code', settings):
+        print('Skipping Claude Code update: disabled or externally managed', flush=True)
         return
-    if platform.system() != 'Linux':
-        raise RuntimeError('The Claude Code updater requires Linux')
     install_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (install_root / '.update.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

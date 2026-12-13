@@ -99,7 +99,7 @@ Settings > General > Disk cleanup provides independent, disabled-by-default opti
 
 Build-cache cleanup uses Docker's unused-cache pruning. Image cleanup removes only untagged images not referenced by containers. Neither option prunes containers or volumes. pip cleanup removes cached downloads and wheels, not installed packages. Subsequent builds and installs may require downloads or rebuilding.
 
-The backend updater uses an absolute Kiro executable path, validates version names, serializes updates, retains three valid timestamped Kiro backups, and removes its temporary installation directory on exit, including failures.
+The backend updater runs only for enabled, Fernando-managed providers. Existing externally managed installations are detected and used without automatic replacement. Kiro is optional. Updates validate versions, serialize installation, and retain three provider version backups. See [Agent providers](PROVIDERS.md).
 
 ## Scheduled chat resumes
 

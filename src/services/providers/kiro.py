@@ -2,7 +2,6 @@ import copy
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 
 from src.services.providers.base import Capabilities, Launch, Provider, ROOT
@@ -13,14 +12,15 @@ class KiroProvider(Provider):
     id = 'kiro'
     name = 'Kiro'
     model_setting = 'default_model'
-    enabled_setting = None
+    enabled_setting = 'providers_kiro'
     default_model = 'claude-opus-4.6'
     capabilities = Capabilities(fork=True, fork_at_turn=True, effort=True, slash_commands=True)
     context_paths = ('KIRO_HOME',)
 
     @property
     def executable(self):
-        return shutil.which('kiro-cli') or os.path.expanduser('~/.local/bin/kiro-cli')
+        from agent_backends import executable
+        return executable(self.id)
 
     def launch(self, session, context_env, context_args):
         return Launch(

@@ -146,7 +146,7 @@ class MemoryTests(unittest.TestCase):
             self.store.change(entry["id"], saved["revision"], delete=True)
         self.store.change(entry["id"], updated["revision"], delete=True)
         self.assertEqual(self.store.retrieve(include_history=True)["entries"], [])
-        self.assertNotIn("Changed", (self.home / ".kiro/steering/memory.md").read_text())
+        self.assertNotIn("Changed", (self.home / ".config/fernando/steering/memory.md").read_text())
         self.assertTrue(list((self.state / "history").glob("*/*.md")))
 
     def test_supersession_and_context_only_active_records(self):
@@ -155,7 +155,7 @@ class MemoryTests(unittest.TestCase):
         self.store.change(second["entry"]["id"], second["revision"], supersedes=first["entry"]["id"])
         self.assertEqual(self.store.retrieve()["total"], 1)
         self.assertEqual(self.store.retrieve(include_history=True)["total"], 2)
-        content = (self.home / ".kiro/steering/memory.md").read_text()
+        content = (self.home / ".config/fernando/steering/memory.md").read_text()
         rendered = context_text(content)
         self.assertIn("New policy", rendered)
         self.assertNotIn("Old policy", rendered)

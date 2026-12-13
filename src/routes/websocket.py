@@ -809,7 +809,7 @@ def register_handlers(socketio):
             emit("error", {"message": "Invalid CSRF token"})
             return
         model = data.get("model")
-        backend = data.get("backend", "kiro")
+        backend = data.get("backend")
         group_id = data.get("group_id")
         try:
             session_id = acp_manager.create_session(on_event=acp_on_event, model=model, backend=backend, group_id=group_id)

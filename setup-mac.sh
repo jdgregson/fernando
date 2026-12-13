@@ -17,8 +17,8 @@ echo "Creating Python venv..."
 source venv/bin/activate
 pip install -q -r requirements.txt
 
-echo "Installing Kiro CLI..."
-command -v kiro-cli >/dev/null || curl -fsSL https://cli.kiro.dev/install | bash
+echo "Configuring agent providers..."
+python3 scripts/configure-providers.py
 
 echo "Pulling SilverBullet image..."
 docker pull zefhemel/silverbullet@sha256:6c36ff15f2230dbe3bca7e5d0c85a59c7dc831ce694517850ed5797775824d71
@@ -30,8 +30,8 @@ FERNANDO_COMPOSE_FILE=docker-compose.mac.yml bash scripts/desktop-compose.sh bui
 echo "Seeding config..."
 [ -f config ] || cp config.example config
 
-echo "Installing Kiro steering file..."
-mkdir -p "$HOME/.kiro/steering"
+echo "Installing Fernando steering files..."
+python3 scripts/migrate-steering.py
 
 echo "Installing Jupyter custom theme..."
 jupyter_custom_dst="$HOME/.jupyter/custom"
@@ -44,7 +44,7 @@ else
     ln -s "$REPO_DIR/jupyter/custom" "$jupyter_custom_dst"
     echo "  Symlinked $jupyter_custom_dst -> $REPO_DIR/jupyter/custom"
 fi
-instructions_dst="$HOME/.kiro/steering/instructions.md"
+instructions_dst="$HOME/.config/fernando/steering/instructions.md"
 if [ -L "$instructions_dst" ]; then
     echo "  Symlink already exists, skipping."
 elif [ -f "$instructions_dst" ]; then

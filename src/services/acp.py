@@ -269,9 +269,9 @@ def _pop_continuation():
 class ACPSession:
     """Manages a provider subprocess and its ACP session."""
 
-    DEFAULT_MODEL = get_provider('kiro').default_model
-
-    def __init__(self, session_id, on_event=None, backend="kiro"):
+    def __init__(self, session_id, on_event=None, backend=None):
+        from agent_backends import default_backend
+        backend = default_backend() if backend is None else backend
         self.id = session_id
         self.on_event = on_event
         self.backend = get_provider(backend).id
@@ -374,6 +374,7 @@ class ACPSession:
     def _spawn_and_init(self):
         """Launch the selected provider and initialize ACP."""
         from src.services import context_templates, groups
+        self.provider.validate_start()
         # Resume the same native conversation, but resolve tools and steering from
         # current settings/membership. Persisted snapshots describe the last launch;
         # they must not pin a chat to a deleted template or its previous group.
@@ -1224,7 +1225,9 @@ class ACPManager:
                 self._save_pid_map()
                 self._broadcast_sessions_list()
 
-    def create_session(self, on_event=None, model=None, backend="kiro", group_id=None, use_template_prompt=True):
+    def create_session(self, on_event=None, model=None, backend=None, group_id=None, use_template_prompt=True):
+        from agent_backends import default_backend
+        backend = default_backend() if backend is None else backend
         from src.services import context_templates, groups
         get_provider(backend).validate_start()
         snapshot = context_templates.resolve(group_id, backend)

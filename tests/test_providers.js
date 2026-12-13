@@ -16,6 +16,7 @@ async function main() {
     const requests = [];
     const picked = [];
     const tiles = new Map();
+    const defaultSelect = {replaceChildren(...options) { this.options = options; }};
     const definitions = [
         {id: 'kiro', name: 'Kiro', model: 'kiro/model', enabled: true},
         {id: 'opencode', name: 'OpenCode', model: 'opencode/model', enabled: false},
@@ -23,6 +24,7 @@ async function main() {
         {id: 'fixture', name: 'Fixture Agent', model: 'fixture/model', enabled: true},
     ];
     for (const provider of definitions) {
+        provider.installed = true;
         const description = {};
         tiles.set('[data-provider="' + provider.id + '"]', {
             style: {}, description, querySelector() { return description; },
@@ -31,7 +33,9 @@ async function main() {
     const sandbox = vm.createContext({
         window: {FERNANDO_API_KEY: 'api-key', _sessionBackend: 'fixture',
             _sessionModel: 'fixture/model', _sessionProvider: {capabilities: {model_switch: true}}},
-        document: {querySelector(selector) { return tiles.get(selector); }},
+        document: {querySelector(selector) { return tiles.get(selector); }, getElementById() { return defaultSelect; }},
+        Option: function(text, value) { this.text = text; this.value = value; },
+        openAIUsage: {configure() {}}, loadSettings() {},
         CSS: {escape(value) { return value; }}, apiKey: 'api-key',
         getNewSessionGroupId() { return 'chosen-group'; }, closeNewSessionModal() {},
         emitWithCsrf(...args) { emitted.push(args); }, showAlert(message) { alerts.push(message); },
@@ -47,12 +51,13 @@ async function main() {
         extract('src/static/js/chat.js', 'createChatSession'),
         extract('src/templates/chat.html', 'loadProviderModelPicker', '    '),
     ].join('\n'), sandbox);
-    sandbox.applyProviderSettings({providers: definitions});
+    sandbox.applyProviderSettings({providers: definitions, default_backend: 'fixture'});
+    assert.equal(defaultSelect.value, 'fixture');
     assert.equal(tiles.get('[data-provider="fixture"]').description.textContent, 'Graphical chat UI (fixture/model)');
     assert.equal(tiles.get('[data-provider="opencode"]').style.display, 'none');
     assert.equal(tiles.get('[data-provider="claude-code"]').description.textContent, 'Graphical chat UI (default)');
     assert.equal(tiles.get('[data-provider="claude-code"]').style.display, '');
-    sandbox.createChatSession('fixture');
+    sandbox.createChatSession();
     assert.equal(emitted[0][0], 'acp_create');
     assert.equal(emitted[0][1].backend, 'fixture');
     assert.equal(emitted[0][1].group_id, 'chosen-group');

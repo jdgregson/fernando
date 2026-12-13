@@ -25,7 +25,8 @@ class OpenCodeProvider(Provider):
 
     @property
     def executable(self):
-        return os.path.expanduser('~/.opencode/bin/opencode')
+        from agent_backends import executable
+        return executable(self.id)
 
     def launch(self, session, context_env, context_args):
         env = configured_environment()

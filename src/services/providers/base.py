@@ -33,6 +33,7 @@ class Provider(ABC):
     context_flags = ()
 
     def metadata(self):
+        from agent_backends import installed
         return {
             'id': self.id, 'name': self.name,
             'capabilities': asdict(self.capabilities),
@@ -40,6 +41,8 @@ class Provider(ABC):
             'enabled_setting': self.enabled_setting,
             'default_model': self.default_model,
             'icon_path': self.icon_path,
+            'installed': installed(self.id),
+            'executable': self.executable,
         }
 
     def configured_model(self):
@@ -47,7 +50,11 @@ class Provider(ABC):
         return get(self.model_setting) or self.default_model
 
     def validate_start(self):
-        pass
+        from agent_backends import enabled, installed
+        if not enabled(self.id):
+            raise ValueError(f'{self.name} is disabled in Settings > Providers')
+        if not installed(self.id):
+            raise ValueError(f'{self.name} is not installed. Run scripts/configure-providers.py')
 
     def normalize_models(self, result):
         return {'models': [{'id': model, 'name': model} for model in result['models']]}

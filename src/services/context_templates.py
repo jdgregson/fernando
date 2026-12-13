@@ -12,6 +12,7 @@ import threading
 import sys
 
 from src.services.providers import get_provider, provider_ids, providers
+from steering_storage import migrate_steering, migrate_document_paths, steering_directory
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "data" / "context_templates.json"
@@ -113,7 +114,7 @@ def _initial():
             if name not in imported_servers:
                 servers.pop(name)
     documents = {}
-    for directory in (HOME / ".kiro/steering", ROOT / ".kiro/steering"):
+    for directory in (steering_directory(HOME), ROOT / "steering"):
         for path in sorted(directory.glob("**/*.md")):
             key = hashlib.sha256(str(path).encode()).hexdigest()[:12]
             documents[key] = {"name": path.stem, "path": str(path), "global": False}
@@ -122,10 +123,12 @@ def _initial():
 
 def get_config():
     with _config_lock():
+        migrate_steering(HOME)
         if not STORE.exists():
             _write(STORE, _initial())
         config = read_jsonc(STORE)
-        migrated = migrate_microsoft_profiles(config)
+        migrated = migrate_document_paths(config, HOME, ROOT)
+        migrated = migrate_microsoft_profiles(config) or migrated
         for template in config['templates'].values():
             if 'servers' in template:
                 del template['servers']
@@ -235,8 +238,10 @@ def save_config(data):
 
 
 def _push_to_harnesses(data):
-    """Push Fernando's MCP server config to Kiro and OpenCode configs."""
+    from agent_backends import enabled, installed
     for provider in providers():
+        if not enabled(provider.id) or not installed(provider.id):
+            continue
         path, config, key = provider.global_mcp(sys.modules[__name__])
         config[key] = bridge_servers(provider.id)
         _write(path, config)
@@ -248,8 +253,8 @@ def sync_harness_settings():
 
 
 def bridge_servers(backend):
-    item = {'kiro': {'command': str(ROOT / 'venv' / 'bin' / 'python'), 'args': [str(ROOT / 'mcp_servers' / 'tools_bridge.py')]}}
-    return {'fernando-tools': server_config(item, backend)}
+    definition = {'command': [str(ROOT / 'venv' / 'bin' / 'python'), str(ROOT / 'mcp_servers' / 'tools_bridge.py')]}
+    return {'fernando-tools': get_provider(backend).encode_server(definition)}
 
 
 def server_config(item, backend):

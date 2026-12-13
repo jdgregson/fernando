@@ -184,7 +184,7 @@
                         <div class="session-card-desc">Tracked work with independent review</div>
                     </div>
                     {% for provider in provider_settings.providers %}
-                    <div class="session-card" data-provider="{{ provider.id }}" onclick="createChatSession(this.dataset.provider)"{% if not provider.enabled %} style="display: none"{% endif %}>
+                    <div class="session-card" data-provider="{{ provider.id }}" onclick="createChatSession(this.dataset.provider)"{% if not provider.enabled or not provider.installed %} style="display: none"{% endif %}>
                         <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:6px"><path d="{{ provider.icon_path }}"/></svg>{{ provider.name }} Chat</div>
                         <div class="session-card-desc">Graphical chat UI ({{ provider.model }})</div>
                     </div>
@@ -344,11 +344,19 @@
                     </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">
+                    <div class="settings-row">
+                        <label class="settings-label" for="defaultAgentProvider">Default provider</label>
+                        <select id="defaultAgentProvider" class="settings-select" onchange="saveProviderValue('default_backend', this.value)">
+                            {% for provider in provider_settings.providers if provider.enabled %}
+                            <option value="{{ provider.id }}"{% if provider.id == provider_settings.default_backend %} selected{% endif %}>{{ provider.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                     {% for provider in provider_settings.providers %}
                     <div class="mcp-server-item settings-provider-card">
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting or '' }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}{% if not provider.enabled_setting %} disabled{% endif %}>
-                            <label for="provider-{{ provider.id }}" style="display:flex;flex-direction:column;gap:2px;"><div class="mcp-server-name">{{ provider.name }}</div><div class="mcp-server-desc">{{ provider.name }} agent backend{% if not provider.enabled_setting %} (always enabled){% endif %}</div></label>
+                            <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}>
+                            <label for="provider-{{ provider.id }}" style="display:flex;flex-direction:column;gap:2px;"><div class="mcp-server-name">{{ provider.name }}</div><div class="mcp-server-desc" data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</div></label>
                         </div>
                         <div class="settings-row" style="margin:0;padding-left:26px;">
                             <label class="settings-label" for="provider-model-{{ provider.id }}">Model</label>
@@ -571,7 +579,7 @@
     </div>
 
     <script>window.FERNANDO_API_KEY = '{{ api_key }}';</script>
-    <script>window.agentProviders = {{ provider_settings.providers | tojson }};</script>
+    <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }};</script>
     <script src="/static/js/openai-usage.js"></script>
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>

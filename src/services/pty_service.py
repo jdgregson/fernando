@@ -44,8 +44,11 @@ class PTYSession:
             name = "Shell"
             cmd = ["bash", "-l"]
         elif session_type == "kiro":
+            from src.services.providers import get_provider
+            provider = get_provider('kiro')
+            provider.validate_start()
             name = "Kiro"
-            cmd = ["bash", "-lc", f"exec kiro-cli chat --legacy-ui --model {kiro_model}"]
+            cmd = ["bash", "-lc", 'exec ' + shlex.join([provider.executable, 'chat', '--legacy-ui', '--model', kiro_model])]
         else:
             name = "Shell"
             cmd = ["bash", "-l"]

@@ -16,6 +16,7 @@ from src.services.providers import kiro_sessions, models
 
 
 class FixtureProvider(Provider):
+    executable = '/usr/bin/true'
     id = 'fixture'
     name = 'Fixture Agent'
     model_setting = 'fixture_model'
@@ -66,6 +67,10 @@ class ProviderTests(unittest.TestCase):
         patcher = patch.dict(providers._PROVIDERS, {'fixture': self.provider})
         patcher.start()
         self.addCleanup(patcher.stop)
+        import agent_backends
+        patcher = patch.dict(agent_backends.PROVIDERS, {'fixture': {'command': 'true', 'setting': 'providers_fixture', 'paths': ()}})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_third_provider_drives_settings_and_context_without_backend_branches(self):
         settings.set('fixture_model', 'fixture/other')
@@ -88,7 +93,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(env, {})
 
     def test_unknown_provider_never_becomes_kiro_even_without_tools(self):
-        for value in ('missing', '', None, []):
+        for value in ('missing', '', []):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 acp.ACPSession('unknown1', backend=value)
         with self.assertRaises(ValueError):

@@ -1,6 +1,6 @@
 // --- ACP Chat Sessions ---
 
-function createChatSession(backend = 'kiro') {
+function createChatSession(backend = window.defaultAgentProvider) {
     const groupId = typeof getNewSessionGroupId === 'function' ? getNewSessionGroupId() : getActivePaneGroupId();
     closeNewSessionModal();
     emitWithCsrf('acp_create', {backend, group_id: groupId});
