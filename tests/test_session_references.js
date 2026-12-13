@@ -22,6 +22,9 @@ function workspace(t) {
     win.ResizeObserver = class {observe() {}};
     win.showTermInPane = () => ({ready: true, firstAttach: false, wterm: {focus() {}}});
     win.HTMLElement.prototype.scrollIntoView = function() {};
+    const host = win.document.querySelector('.terminals-wrapper');
+    Object.defineProperty(host, 'clientWidth', {value: 1200});
+    Object.defineProperty(host, 'clientHeight', {value: 800});
     for (const name of ['modal', 'panes', 'session-adapters', 'file-session', 'pane-layout', 'sessions', 'chat', 'mobile', 'chat-reference-sidebar', 'session-reference-target', 'session-reference-host']) vm.runInContext(source(name), context);
     const controller = vm.runInContext('paneController', context);
     const references = vm.runInContext('sessionReferenceHost', context);
@@ -149,13 +152,86 @@ test('terminal references use the same complete inventory as the sidebar', async
     const terminal = w.references.describe('terminal:Shell-2');
     assert.equal(terminal.key, 'Shell-2');
     assert.match(terminal.icon, /<svg/);
-    w.references.drag('terminal:Shell-2');
+    w.references.drag('terminal:Shell-2', 1);
     const layout = vm.runInContext('paneLayout', w.context);
     await layout.dragOpen(1);
     assert.equal(w.controller.sessionKey(1), 'Shell-2');
     layout.endDrag();
     w.win.updateSessionList([], [], {});
-    w.references.drag('terminal:Shell-2');
+    w.references.drag('terminal:Shell-2', 1);
     assert.match(alerts[0], /closed or renamed/);
     assert.equal(layout.dragKey, null);
+});
+
+for (const type of ['jupyter', 'notebook', 'example']) {
+    for (const membership of ['new', 'grouped', 'ungrouped']) {
+        test(`${type} reference drag inherits source group only for new sessions: ${membership}`, async t => {
+            const w = workspace(t);
+            const key = type + ':Sample';
+            const reference = type === 'jupyter' ? 'jupyter:/jupyter/notebooks/Sample.ipynb' : type === 'notebook' ? 'notebook:sample#Page' : 'example:Sample';
+            const identity = type === 'notebook' ? 'notebook:sample' : key;
+            let group;
+            w.controller.register('example', {
+                matches: key => key.startsWith('example:'),
+                sessions: () => type === 'example' && membership !== 'new' ? [{key, name: 'Sample'}] : [],
+                sidebar: () => ({}), context: () => ({type: 'example'}),
+                reference: value => ({key: 'example:' + value, name: value, resource: true}),
+                mount: ({browser}) => { browser.textContent = 'Sample'; },
+                afterOpen: context => { group = context.groupId; },
+            });
+            w.win.updateSessionList(['Shell-2'], [], {
+                running_jupyter: type === 'jupyter' && membership !== 'new' ? ['Sample'] : [],
+                running_notebooks: type === 'notebook' && membership !== 'new' ? ['sample'] : [],
+                groups: [{id: 'group1', name: 'Source', color: '#123456'}, {id: 'group2', name: 'Destination', color: '#654321'}],
+                session_groups: {'Shell-2': 'group1', 'chat:1234abcd': 'group2', ...(membership === 'grouped' ? {[identity]: 'group2'} : {})},
+            });
+            await w.controller.open('Shell-2');
+            const layout = vm.runInContext('paneLayout', w.context);
+            layout.createAdjacent(1, 'down', 'chat:1234abcd');
+            const destination = layout.ids().find(id => id !== 1);
+            w.references.drag(reference, 1);
+            await layout.dragOpen(destination);
+            layout.endDrag();
+            if (type !== 'example') group = w.emitted.filter(event => event.name === (type === 'jupyter' ? 'open_jupyter' : 'start_notebook')).at(-1).data.group_id;
+            assert.equal(group, membership === 'new' ? 'group1' : null);
+            assert.equal(w.controller.sessionKey(destination), identity);
+        });
+    }
+}
+
+test('directional resource creation inherits source group and existing ungrouped notebooks stay ungrouped on ordinary open', async t => {
+    const w = workspace(t);
+    await w.controller.open('Shell-2');
+    await w.references.open('notebook:newbook', 1, 'down');
+    assert.equal(w.emitted.filter(event => event.name === 'start_notebook').at(-1).data.group_id, 'group1');
+    w.win.updateSessionList(['Shell-2'], [], {running_notebooks: ['existing'], session_groups: {'Shell-2': 'group1'}});
+    w.win.setActiveTerminal(1, true);
+    await w.controller.open('notebook:existing');
+    assert.equal(w.emitted.filter(event => event.name === 'start_notebook').at(-1).data.group_id, null);
+});
+
+for (const membership of ['grouped', 'ungrouped']) {
+    test(`Files references reuse an existing ${membership} session across groups`, async t => {
+        const w = workspace(t);
+        w.win.updateSessionList(['Shell-2'], [], {file_sessions: [{id: 'existing', name: 'Files', home: '/home/me'}], session_groups: {'Shell-2': 'group1', ...(membership === 'grouped' ? {'files:existing': 'group2'} : {})}});
+        await w.controller.open('files:existing?path=%2Fhome%2Fme&file=%2Fhome%2Fme%2Freport.md');
+        const layout = vm.runInContext('paneLayout', w.context);
+        layout.createAdjacent(1, 'down', 'Shell-2');
+        const destination = layout.ids().find(id => id !== 1);
+        w.win.fetch = async url => {
+            assert.notEqual(url, '/api/file-browser/sessions');
+            return {ok: true, json: async () => ({entries: [{path: '/home/me/report.md', directory: false}]})};
+        };
+        await w.references.open('files:/home/me/report.md', destination);
+        assert.equal(w.controller.sessionKey(destination), 'files:existing');
+        assert.equal(w.emitted.some(event => event.name === 'group_move_session'), false);
+    });
+}
+
+test('Jupyter navigation never transfers its old group to an existing target', async t => {
+    const w = workspace(t);
+    w.win.updateSessionList([], [], {running_jupyter: ['Old', 'Existing'], session_groups: {'jupyter:Old': 'group1'}});
+    await w.controller.open('jupyter:Old');
+    w.win.navigateJupyter(1, {name: 'Existing', path: '/notebooks/Existing.ipynb'});
+    assert.equal(w.emitted.filter(event => event.name === 'open_jupyter').at(-1).data.group_id, null);
 });

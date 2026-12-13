@@ -1772,7 +1772,8 @@ function navigateJupyter(pane, location) {
             label.appendChild(document.createTextNode(location.name));
         }
     }
-    const groupId = _cachedSessionGroups['jupyter:' + oldName];
+    const existing = (_cachedData.running_jupyter || []).includes(location.name) || Object.hasOwn(_cachedSessionGroups, state.contentKey) || [...paneController.panes.keys()].some(id => id !== pane && paneController.get(id).contentKey === state.contentKey);
+    const groupId = existing ? null : _cachedSessionGroups['jupyter:' + oldName];
     emitWithCsrf('close_jupyter', { name: oldName, preserve_group: true });
     emitWithCsrf('open_jupyter', { name: location.name, group_id: groupId });
     refreshSidebarHighlights();

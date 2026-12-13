@@ -129,7 +129,7 @@ Replace `three-to-five-word-name` with the descriptive chat name. The complete i
 
 ## Session References
 
-Use inline reference tokens when pointing to Fernando sessions or app resources. The UI renders them as labeled, draggable chips. Put tokens in ordinary prose or inline code, not fenced code blocks or Markdown links. Percent-encode spaces and punctuation that belong to the target.
+Use inline reference tokens when pointing to Fernando sessions or app resources. The UI renders them as labeled, draggable chips. Put tokens in ordinary prose (no backticks), not fenced code blocks or Markdown links. Percent-encode spaces and punctuation that belong to the target.
 
 - Files directory or file: `files:/home/fernando/projects/example/README.md`.
 - SilverBullet notebook: `notebook:default`; a page: `notebook:default#Page%20Name`. Opening starts the existing notebook if needed.
@@ -140,6 +140,12 @@ Use inline reference tokens when pointing to Fernando sessions or app resources.
 - Chats retain the `chat:xxxxxxxx` syntax and behavior described above.
 
 Clicking a session reference reveals its sidebar entry. Clicking a resource reference opens it. Dragging to a pane or choosing a directional context-menu action opens the target in that pane.
+
+### Creating Jupyter notebooks
+
+Jupyter serves notebooks from `data/jupyter/` inside the Fernando repository, as configured by `_NOTEBOOKS_DIR` in `src/services/jupyter.py`. This installation's directory is `/home/fernando/fernando/data/jupyter/`. The `/jupyter/notebooks/` portion of a reference is a URL route, not a filesystem directory. Do not infer a save location from that URL or create notebooks in `~/jupyter/notebooks/`.
+
+Save a valid `.ipynb` file under the served directory. Before delivering its link, call `jupyter.jupyter_read` with its path relative to that directory and confirm the returned cells match the intended notebook. For example, `data/jupyter/example.ipynb` is read with `path="example.ipynb"` and linked as `jupyter:/jupyter/notebooks/example.ipynb` in ordinary prose with no backticks. Preserve subdirectories in both the read path and reference, and percent-encode URL path components. File creation alone does not verify that Jupyter can find the notebook.
 
 ## Automation System
 

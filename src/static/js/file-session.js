@@ -47,7 +47,7 @@ paneController.register('files', {
             const file = entry.directory ? null : path;
             for (const pane of paneController.visibleIds()) {
                 const state = paneController.get(pane);
-                if (state.contentKey?.startsWith('files:') && state.location === location && (state.fileTarget || null) === file && (_cachedSessionGroups[state.contentKey] || null) === groupId) return paneController.locationKey(pane);
+                if (state.contentKey?.startsWith('files:') && state.location === location && (state.fileTarget || null) === file) return paneController.locationKey(pane);
             }
             const session = await fileSessionRequest({group_id: groupId});
             const query = new URLSearchParams({path: location});

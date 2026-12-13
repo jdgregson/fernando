@@ -83,7 +83,7 @@ Resource adapters expose `reference(value, session)` to validate and describe a 
 
 Supported resources:
 
-* `files:/absolute/path`: open a directory or file with Files. Percent-encode spaces and punctuation belonging to the path. Paths are checked before creating a session. Matching visible locations in the destination group can reuse a session; other locations create one in that group.
+* `files:/absolute/path`: open a directory or file with Files. Percent-encode spaces and punctuation belonging to the path. Paths are checked before creating a session. Matching visible locations reuse their existing session without changing its group; other locations create a session in the source group.
 * `notebook:name`: start and open an existing SilverBullet notebook.
 * `notebook:name#Page%20Name`: start the notebook and open its named page. Notebook page locations are included in pane URL restoration.
 * `jupyter:/jupyter/notebooks/example.ipynb`: open a Jupyter document. `/jupyter/tree/` and `/jupyter/edit/` locations are also supported.
@@ -91,6 +91,8 @@ Supported resources:
 Clicking an existing session reference reveals it in the sidebar. Clicking a resource opens it in the originating pane. Dragging a reference onto a pane or choosing a directional context-menu action opens the target there. Existing-session drags also retain the sidebar group-move payload. Resource drags use a separate payload so a path cannot be mistaken for a group member. Opening in a new tab uses a credential-free `reference` URL parameter, which is consumed into the ordinary serialized pane layout.
 
 The shared bridge validates the live source iframe and exact origin. Hidden/replaced documents cannot initiate reference actions. Pane drop surfaces require a matching locally initiated drag payload. Asynchronous resource resolution is fenced against subsequent opens in its destination pane.
+
+New sessions opened from resource references inherit the originating session's group for clicks, directional opens, and drag/drop, regardless of the destination pane's group. Existing sessions retain their assignment, including being ungrouped. Drag initiation captures the source group from the validated source pane. The shared opening lifecycle passes group context to adapters and suppresses reassignment of identities already present in inventory, pane state, or group mappings, including identities normalized during mounting.
 
 The workspace connects its socket after the adapter, reference, and app handlers are installed. Reference URL restoration waits for session inventory. Files captures completed clicks so editor controls that stop event bubbling still activate their owning pane. SilverBullet page navigation updates the notebook's serialized location through the shared bridge.
 

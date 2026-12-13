@@ -1,6 +1,11 @@
 const sessionReferenceHost = (() => {
     const requests = new Map();
     const operations = new Map();
+    const sourceGroup = pane => {
+        const key = paneController.sessionKey(pane);
+        const session = paneController.inventory({..._cachedData, sessions: _cachedSessions, chat_sessions: _cachedChatSessions}).find(session => session.key === key);
+        return _cachedSessionGroups[session?.groupKey || key] || null;
+    };
     const describe = reference => {
         const target = SessionReferenceTarget.parse(reference);
         if (!target) return null;
@@ -29,7 +34,7 @@ const sessionReferenceHost = (() => {
             }));
         }
     };
-    const open = async (reference, pane, direction = null) => {
+    const open = async (reference, pane, direction = null, sourceGroupId = undefined) => {
         const target = describe(reference);
         if (!target) throw new Error('This reference is unavailable: ' + reference);
         if (!paneController.visibleIds().includes(pane)) return false;
@@ -39,19 +44,19 @@ const sessionReferenceHost = (() => {
         const state = paneController.get(pane);
         const openRequest = state.openRequest;
         const adapter = paneController.sessionTypes.get(target.type);
-        const groupId = _cachedSessionGroups[paneController.sessionKey(pane)] || null;
+        const groupId = sourceGroupId === undefined ? sourceGroup(pane) : sourceGroupId;
         const key = adapter.resolveReference ? await adapter.resolveReference(target, {pane, groupId}) : target.key;
         if (operations.get(pane) !== operation || !paneController.visibleIds().includes(pane) || state.openRequest !== openRequest) return false;
         chatReferenceSidebar.clear();
         if (direction) {
             const adjacent = paneController.adjacentPanes(pane)[direction];
-            if (!adjacent) return paneLayout.createAdjacent(pane, direction, key);
+            if (!adjacent) return paneLayout.createAdjacent(pane, direction, key, () => paneController.open(key, {groupId}));
             pane = adjacent;
         }
         setActiveTerminal(pane, true);
         if (paneController.locationKey(pane) === key) return true;
         if (target.type === 'desktop' && paneController.isEmbedded(pane, 'desktop')) return true;
-        return paneController.open(key);
+        return paneController.open(key, {groupId});
     };
     socket.on('sessions_list', () => queueMicrotask(publish));
     return {
@@ -77,14 +82,15 @@ const sessionReferenceHost = (() => {
             if (target.resource) return open(reference, pane);
             chatReferenceSidebar.revealSession(target.key);
         },
-        drag(reference) {
+        drag(reference, sourcePane) {
             if (!describe(reference)) {
                 showAlert('This reference is unavailable: ' + reference + '. The session may have been closed or renamed.');
                 return;
             }
             chatReferenceSidebar.clear();
             paneLayout.endDrag();
-            paneLayout.startDrag(reference, pane => open(reference, pane).catch(error => showAlert(error.message)), 'application/x-session-reference');
+            const groupId = sourceGroup(sourcePane);
+            paneLayout.startDrag(reference, pane => open(reference, pane, null, groupId).catch(error => showAlert(error.message)), 'application/x-session-reference');
         },
         restore() {
             const reference = new URLSearchParams(window.location.search).get('reference');

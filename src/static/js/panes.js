@@ -75,7 +75,15 @@ const paneController = {
         if (state.openRequest !== request || activeTerminal !== pane) return false;
         const prepared = adapter.prepare ? adapter.prepare(key, options) : { key };
         if (prepared === false) return true;
+        const existingKeys = new Set(this.inventory({..._cachedData, sessions: _cachedSessions, chat_sessions: _cachedChatSessions}).map(session => session.key));
+        for (const id of this.panes.keys()) {
+            const existingKey = this.sessionKey(id);
+            if (existingKey) existingKeys.add(existingKey);
+        }
+        for (const existingKey of Object.keys(_cachedSessionGroups)) existingKeys.add(existingKey);
         const context = { ...prepared, pane, state: this.get(pane), elements: this.elements(pane), options };
+        if (Object.hasOwn(options, 'groupId')) context.groupId = options.groupId;
+        if (existingKeys.has(context.key)) context.groupId = null;
         if (adapter.toggle && this.isEmbedded(pane, adapter.type)) {
             this.showTerminal(pane, adapter.toggle);
         } else {
@@ -86,6 +94,7 @@ const paneController = {
             if (mounted) Object.assign(context, mounted);
         }
         this.finishOpen(adapter.type, context);
+        if (existingKeys.has(this.sessionKey(pane))) context.groupId = null;
         if (adapter.afterOpen) adapter.afterOpen(context);
         return true;
     },
@@ -548,7 +557,7 @@ const paneController = {
             if (!['left', 'right', 'up', 'down'].includes(direction)) return;
             sessionReferenceHost.open(reference, pane, direction).catch(error => showAlert(error.message));
         } else if (message.event === 'session-reference-drag-start') {
-            sessionReferenceHost.drag(message.payload?.reference);
+            sessionReferenceHost.drag(message.payload?.reference, pane);
         } else if (message.event === 'session-reference-drag-end') {
             paneLayout.endDrag();
         } else if (message.event === 'chat-references') {
