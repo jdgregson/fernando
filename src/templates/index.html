@@ -183,10 +183,6 @@
                         <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="vertical-align:-4px;margin-right:6px"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</div>
                         <div class="session-card-desc">Tracked work with independent review</div>
                     </div>
-                    <div class="session-card" onclick="createSessionType('kiro-unchained')">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="vertical-align:-4px;margin-right:6px"><circle cx="8" cy="5" r="3"/><path d="M3 14c0-3 2-5 5-5s5 2 5 5"/></svg>Kiro CLI</div>
-                        <div class="session-card-desc">Kiro CLI chat agent mode</div>
-                    </div>
                     {% for provider in provider_settings.providers %}
                     <div class="session-card" data-provider="{{ provider.id }}" onclick="createChatSession(this.dataset.provider)"{% if not provider.enabled %} style="display: none"{% endif %}>
                         <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:6px"><path d="{{ provider.icon_path }}"/></svg>{{ provider.name }} Chat</div>

@@ -46,9 +46,6 @@ class PTYSession:
         elif session_type == "kiro":
             name = "Kiro"
             cmd = ["bash", "-lc", f"exec kiro-cli chat --legacy-ui --model {kiro_model}"]
-        elif session_type == "kiro-unchained":
-            name = "Kiro-CLI"
-            cmd = ["bash", "-lc", f"exec kiro-cli chat --legacy-ui -a --model {kiro_model}"]
         else:
             name = "Shell"
             cmd = ["bash", "-l"]
@@ -84,7 +81,7 @@ class PTYSession:
 
         context_templates.clear_inherited_context(env)
         launch_cmd = cmd
-        if session_type in ("kiro", "kiro-unchained"):
+        if session_type == "kiro":
             snapshot = context_templates.resolve(group_id, "kiro")
             context_env, context_args = context_templates.prepare(
                 "terminal-" + uuid.uuid4().hex, snapshot, "kiro"

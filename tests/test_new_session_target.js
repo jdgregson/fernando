@@ -38,7 +38,7 @@ test('new session target shows and preserves the destination selected by the use
     assert.equal(target.value, '__ungrouped__');
     assert.equal(target.selectedOptions[0].textContent, 'Other');
     assert.equal(target.style.getPropertyValue('--target-group-color'), '#7ea8e3');
-    win.createSessionType('kiro-unchained');
+    win.createSessionType('shell');
     assert.equal(emitted.at(-1).payload.group_id, null);
     win.openNewSessionModal('one');
     assert.equal(target.value, 'one');

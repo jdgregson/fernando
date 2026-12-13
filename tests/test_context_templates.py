@@ -127,7 +127,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
 
         terminal = PTYSession()
         homes = set()
-        for session_type in ("kiro", "kiro-unchained"):
+        for session_type in ("kiro",):
             for group_id, expected in ((None, {"fernando-tools"}), (self.group["id"], {"fernando-tools"})):
                 with (
                     patch.dict(os.environ, {"KIRO_HOME": "/wrong/chat/home"}),
@@ -151,14 +151,14 @@ class ContextTests(ContextFixture, unittest.TestCase):
         from src.services.pty_service import PTYSession
 
         directory = self.root / "terminals"
-        session_dir = directory / "Kiro-CLI"
+        session_dir = directory / "Shell-2"
         session_dir.mkdir(parents=True)
         (session_dir / "meta.json").write_text(json.dumps({
-            "type": "kiro-unchained",
-            "cmd": ["bash", "-lc", "exec kiro-cli chat --legacy-ui -a"],
+            "type": "shell",
+            "cmd": ["bash", "-l"],
             "cwd": str(self.root),
         }))
-        groups.move_session_to_group("Kiro-CLI", self.group["id"])
+        groups.move_session_to_group("Shell-2", self.group["id"])
         terminal = PTYSession()
         with (
             patch("src.services.pty_service.DATA_DIR", str(directory)),
