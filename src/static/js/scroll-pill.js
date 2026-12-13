@@ -31,12 +31,17 @@
             const pillTop = el.offsetTop + scrollRatio * (el.clientHeight - pillHeight);
             pill.style.height = pillHeight + 'px';
             pill.style.top = pillTop + 'px';
+        }
+
+        function showOnScroll() {
+            update();
+            if (pill.style.display === 'none') return;
             pill.classList.add('visible');
             clearTimeout(timer);
             if (!hovered && !dragging) timer = setTimeout(() => pill.classList.remove('visible'), 1000);
         }
 
-        el.addEventListener('scroll', update);
+        el.addEventListener('scroll', showOnScroll);
         pill.addEventListener('mouseenter', () => { hovered = true; clearTimeout(timer); pill.classList.add('visible'); });
         pill.addEventListener('mouseleave', () => { hovered = false; if (!dragging) timer = setTimeout(() => pill.classList.remove('visible'), 600); });
         function startDrag(startY) {
