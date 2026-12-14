@@ -322,7 +322,7 @@
         return Math.max(0, Math.ceil((repository.expires_at * 1000 - Date.now()) / 60000)) + ' min remaining';
     }
     function iconButton(title, handler, remove = false) {
-        const element = button('', handler, remove ? 'icon-btn sa-btn-danger' : 'icon-btn');
+        const element = button('', handler, 'icon-btn');
         element.classList.remove('modal-close');
         element.title = title;
         element.setAttribute('aria-label', title);
@@ -430,6 +430,8 @@
             });
             toggle.className = 'icon-btn repository-lock';
             toggle.title = repository.unlocked ? 'Lock · ' + statusText(repository) : toggle.textContent;
+            toggle.setAttribute('aria-label', toggle.textContent);
+            toggle.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/>' + (repository.unlocked ? '<path d="M5 7V4a3 3 0 0 1 6 0"/>' : '<path d="M5 7V4a3 3 0 0 1 6 0v3"/>') + '</svg>';
             const controls = node('span', undefined, 'context-col-actions repository-controls');
             controls.append(toggle);
             controls.append(iconButton('Edit', () => { editingRepository = repository.id; render(); }));

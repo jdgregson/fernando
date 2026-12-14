@@ -350,7 +350,6 @@ function renderTemplatesList() {
         } else {
             html = `<div class="context-list-header">
                 <span class="context-col-name">Template</span>
-                <span class="context-col-meta">Contents</span>
                 <span class="context-col-actions"></span>
             </div>`;
             html += templateIds.map(id => {
@@ -358,8 +357,7 @@ function renderTemplatesList() {
                 const docCount = (t.documents || []).length;
                 const jsId = id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `<div class="context-list-row">
-                    <span class="context-col-name"><div class="context-item-name">${escapeHtml(t.name)}</div></span>
-                    <span class="context-col-meta">${docCount} doc${docCount !== 1 ? 's' : ''}${t.initial_prompt?.trim() ? ', initial prompt' : ''}</span>
+                    <span class="context-col-name"><div class="context-item-name">${escapeHtml(t.name)}</div><div class="context-item-desc">${docCount} doc${docCount !== 1 ? 's' : ''}${t.initial_prompt?.trim() ? ', initial prompt' : ''}</div></span>
                     <span class="context-col-actions">
                         <button class="icon-btn" onclick="startEditTemplate('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
                         <button class="icon-btn" onclick="deleteTemplate('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>

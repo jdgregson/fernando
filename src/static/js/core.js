@@ -346,6 +346,9 @@ function switchSettingsTab(tab, btn) {
     document.querySelectorAll('.settings-tab-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('settingsTab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+    if (tab === 'providers') providerProfiles.render().catch(error => {
+        document.getElementById('authenticatedProfiles').textContent = error.message;
+    });
     if (tab === 'repositories') loadRepositories().catch(error => {
         document.getElementById('repositoryMessage').textContent = error.message;
     });
@@ -514,24 +517,15 @@ function saveProviderValue(key, value) {
 }
 
 function setProviderEnabled(input) {
-    document.getElementById('provider-model-' + input.dataset.providerEnabled).disabled = !input.checked;
     saveProviderValue(input.dataset.setting, input.checked);
 }
 
 function applyProviderSettings(data) {
     window.agentProviders = data.providers;
     window.defaultAgentProvider = data.default_backend;
-    const defaultSelect = document.getElementById('defaultAgentProvider');
-    defaultSelect.replaceChildren(...data.providers.filter(provider => provider.enabled).map(provider => new Option(provider.name, provider.id)));
-    defaultSelect.value = data.default_backend || '';
-    openAIUsage.configure(data.providers);
     for (const provider of data.providers) {
         const status = document.querySelector('[data-provider-status="' + CSS.escape(provider.id) + '"]');
         if (status) status.textContent = provider.installed ? 'Installed' : 'Not installed. Run python3 scripts/configure-providers.py';
-        const tile = document.querySelector('[data-provider="' + CSS.escape(provider.id) + '"]');
-        if (!tile) continue;
-        tile.querySelector('.session-card-desc').textContent = `Graphical chat UI (${provider.model})`;
-        tile.style.display = provider.enabled && provider.installed ? '' : 'none';
     }
 }
 

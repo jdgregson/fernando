@@ -81,8 +81,6 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(all(not result.isError for result in results), results)
                     self.assertEqual(names, {'alice': 'alice-renamed', 'bob': 'bob-renamed'})
                     self.assertEqual([json.loads(result.content[0].text)['session_id'] for result in results], ['alice', 'bob'])
-                    canvas = await clients[0].call_tool('call_tool', {'name': 'chat.live_canvas', 'arguments': {'html': '<p>Shared canvas</p>'}})
-                    self.assertIn('```html-canvas\n<p>Shared canvas</p>\n```', canvas.content[0].text)
                     kernel = await clients[0].call_tool('call_tool', {'name': 'jupyter.jupyter_execute', 'arguments': {'code': 'private_value = "alice"; print(private_value)'}})
                     self.assertIn('alice', kernel.content[0].text)
                     other_kernel = await clients[1].call_tool('call_tool', {'name': 'jupyter.jupyter_execute', 'arguments': {'code': 'print("private_value" in globals())'}})

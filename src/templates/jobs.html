@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Job</title>
+    <link rel="stylesheet" href="/static/css/modal.css">
     <link rel="stylesheet" href="/static/css/index.css">
     <link rel="stylesheet" href="/static/css/select.css">
     <script src="/static/js/pane-bridge.js" data-activate-on="click"></script>
@@ -27,8 +28,8 @@
             <label class="sa-form-label" for="jobReuseWorkers">Worker reuse</label>
             <label class="auth-card-checkbox-row" id="jobReuseControl"><input type="checkbox" id="jobReuseWorkers"><span class="session-name">Reuse workers for up to 3 attempts per test</span></label>
             {% for role in ['worker', 'reviewer'] %}
-            <label class="sa-form-label" for="{{ role }}Provider">{{ role | capitalize }} provider</label>
-            <select class="sa-input" id="{{ role }}Provider">{% for provider in providers if provider.enabled and provider.installed %}<option value="{{ provider.id }}">{{ provider.name }}</option>{% endfor %}</select>
+            <label class="sa-form-label" for="{{ role }}Provider">{{ role | capitalize }} account</label>
+            <select class="sa-input" id="{{ role }}Provider"><option value="">Choose an account</option>{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }} · {{ account.backend }}</option>{% endfor %}</select>
             <label class="sa-form-label" for="{{ role }}Model">{{ role | capitalize }} model</label>
             <select class="sa-input" id="{{ role }}Model" required></select>
             {% endfor %}
@@ -36,7 +37,7 @@
         </form>
         <div id="jobView"></div>
     </main>
-    <script>window.jobConfig = {{ {'id': job_id, 'apiKey': api_key, 'providers': providers, 'default_backend': default_backend, 'job': job | default(None)} | tojson }};</script>
+    <script>window.jobConfig = {{ {'id': job_id, 'apiKey': api_key, 'accounts': accounts, 'default_account': default_account, 'job': job | default(None)} | tojson }};</script>
     <script src="/static/js/job-panel.js"></script>
 </body>
 </html>

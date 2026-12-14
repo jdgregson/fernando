@@ -14,14 +14,14 @@ let documentUpload = null;
 const modelLoads = new Map();
 
 function draftValues() {
-    const model = role => ({backend: document.getElementById(role + 'Provider').value, model: document.getElementById(role + 'Model').value});
+    const model = role => ({profile_id: document.getElementById(role + 'Provider').value, model: document.getElementById(role + 'Model').value});
     return {name: document.getElementById('jobName').value, scope: document.getElementById('jobScope').value, source_id: sourceId, source_name: document.getElementById('jobDocumentName').textContent, worker: model('worker'), reviewer: model('reviewer'), max_workers: Number(document.getElementById('jobMaxWorkers').value), reuse_workers: document.getElementById('jobReuseWorkers').checked};
 }
 
 function sameDraft(left, right) {
     return ['name', 'scope', 'source_id', 'source_name'].every(key => left[key] === right[key]) &&
         (left.max_workers ?? 5) === (right.max_workers ?? 5) && !!left.reuse_workers === !!right.reuse_workers &&
-        ['worker', 'reviewer'].every(role => left[role].backend === right[role].backend && left[role].model === right[role].model);
+        ['worker', 'reviewer'].every(role => left[role].profile_id === right[role].profile_id && left[role].model === right[role].model);
 }
 
 function queueDraftSave() {
@@ -251,15 +251,16 @@ async function models(role) {
     const provider = document.getElementById(role + 'Provider').value;
     const select = document.getElementById(role + 'Model');
     select.replaceChildren();
-    const loading = request('/api/providers/' + encodeURIComponent(provider) + '/models');
+    if (!provider) return;
+    const loading = request('/api/provider-profiles/' + encodeURIComponent(provider) + '/models');
     modelLoads.set(role, loading);
     let result;
     try { result = await loading; }
     finally { if (modelLoads.get(role) === loading) modelLoads.delete(role); }
     if (provider !== document.getElementById(role + 'Provider').value) return;
-    select.replaceChildren(...result.models.map(model => new Option(model.name, model.id)));
+    select.replaceChildren(new Option('Choose a model', ''), ...result.models.map(model => new Option(model.name, model.id)));
     const saved = currentJob?.draft?.[role];
-    const preferred = saved?.backend === provider ? saved.model : config.providers.find(item => item.id === provider).model;
+    const preferred = saved?.profile_id === provider ? saved.model : config.accounts.find(item => item.id === provider).default_model;
     if ([...select.options].some(option => option.value === preferred)) select.value = preferred;
 }
 
@@ -326,7 +327,7 @@ async function loadDraft(job) {
     document.getElementById('jobDocumentName').textContent = values.source_name || '';
     try {
         for (const role of ['worker', 'reviewer']) {
-            document.getElementById(role + 'Provider').value = values[role].backend;
+            document.getElementById(role + 'Provider').value = values[role].profile_id;
             await models(role);
             document.getElementById(role + 'Model').value = values[role].model;
         }
@@ -351,9 +352,9 @@ window.FernandoPane.on('job-update', () => refresh().catch(error => { errorBox.t
 
 (async () => {
     if (jobId === 'new') {
-        const provider = config.providers.find(item => item.id === config.default_backend && item.enabled && item.installed);
-        if (!provider) throw new Error('Enable an agent provider before creating a Job');
-        const model = {backend: provider.id, model: provider.model};
+        const account = config.accounts.find(item => item.id === config.default_account);
+        if (!account) throw new Error('Select an available default account for Jobs in Settings > Providers');
+        const model = {profile_id: account.id, backend: account.backend, model: account.default_model};
         currentJob = {id: 'new', name: 'New Job', state: 'draft', updated: 0, draft_revision: 0,
             draft: {name: '', scope: '', source_id: null, source_name: '', worker: model, reviewer: model, max_workers: 5, reuse_workers: false}};
     }

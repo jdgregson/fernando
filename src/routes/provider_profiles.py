@@ -1,0 +1,105 @@
+import requests
+from flask import Blueprint, request
+
+from src.services import provider_profiles as profiles
+
+
+bp = Blueprint('provider_profiles', __name__, url_prefix='/api/provider-profiles')
+
+
+@bp.before_request
+def authenticate_request():
+    from src.routes.web import _check_api_key
+    if not _check_api_key():
+        return {'error': 'Unauthorized'}, 401
+
+
+@bp.errorhandler(ValueError)
+def invalid(error):
+    return {'error': str(error)}, 400
+
+
+@bp.errorhandler(RuntimeError)
+@bp.errorhandler(requests.RequestException)
+def unavailable(error):
+    return {'error': 'Account operation failed. Check authentication and runtime availability.'}, 502
+
+
+@bp.get('')
+def listing():
+    return profiles.public_profiles()
+
+
+@bp.post('')
+def create():
+    data = request.get_json()
+    profile = profiles.create(data['name'], data['backend'], data['provider'])
+    return {'id': profile['id'], 'name': profile['name']}, 201
+
+
+@bp.get('/providers')
+def providers():
+    return profiles.providers()
+
+
+@bp.post('/<profile_id>/default')
+def set_default(profile_id):
+    profiles.set_default(profile_id, request.get_json()['purpose'])
+    return {'ok': True}
+
+
+@bp.post('/<profile_id>/delete')
+def delete(profile_id):
+    profiles.delete(profile_id)
+    return {'ok': True}
+
+
+@bp.post('/<profile_id>/default-model')
+def set_default_model(profile_id):
+    profiles.set_default_model(profile_id, request.get_json()['model'])
+    return {'ok': True}
+
+
+@bp.get('/<profile_id>/catalog')
+def catalog(profile_id):
+    return profiles.catalog(profile_id)
+
+
+@bp.get('/<profile_id>/models')
+def models(profile_id):
+    return profiles.models(profile_id)
+
+
+@bp.post('/<profile_id>/authenticate')
+def authenticate(profile_id):
+    data = request.get_json()
+    return profiles.authenticate(profile_id, data.get('provider'), data.get('method'), data.get('inputs', {}), data.get('key'))
+
+
+@bp.get('/<profile_id>/authentication/<flow_id>')
+def status(profile_id, flow_id):
+    return profiles.flow_status(profile_id, flow_id)
+
+
+@bp.post('/<profile_id>/authentication/<flow_id>')
+def complete(profile_id, flow_id):
+    data = request.get_json()
+    if 'callback_url' in data:
+        profiles.relay_callback(profile_id, flow_id, data['callback_url'])
+    else:
+        profiles.complete(profile_id, flow_id, data.get('code'))
+    return {'ok': True}
+
+
+@bp.post('/<profile_id>/authentication/<flow_id>/cancel')
+def cancel(profile_id, flow_id):
+    profiles.cancel(profile_id, flow_id)
+    return {'ok': True}
+
+
+@bp.post('/chat/<session_id>')
+def switch_chat(session_id):
+    from src.services.acp import acp_manager
+    data = request.get_json()
+    acp_manager.switch_profile(session_id, data.get('profile_id'), data.get('model'))
+    return {'ok': True}

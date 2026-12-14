@@ -42,20 +42,22 @@ class ClaudeCodeProvider(Provider):
     def require_installation(self):
         super().validate_start()
 
-    def environment(self):
+    def environment(self, account_id=None):
         from src.services.context_templates import clear_inherited_context
-        env = dict(os.environ)
+        from src.services.provider_profiles import cli_environment, current_account
+        account = current_account(account_id, self.id)
+        env = cli_environment(account['id'])
         clear_inherited_context(env)
         env['CLAUDE_CODE_EXECUTABLE'] = self.cli_executable
         env['CLAUDE_AGENT_ACP_PROTOCOL'] = 'v1'
         env['DISABLE_AUTOUPDATER'] = '1'
         return env
 
-    def validate_start(self):
+    def validate_start(self, account_id=None):
         self.require_installation()
         result = subprocess.run(
             [self.cli_executable, '--setting-sources', '', 'auth', 'status', '--json'],
-            capture_output=True, text=True, timeout=15, env=self.environment(), cwd=ROOT,
+            capture_output=True, text=True, timeout=15, env=self.environment(account_id), cwd=ROOT,
         )
         if result.returncode not in (0, 1):
             raise ValueError('Claude Code authentication status could not be read. Run ' + self.login_command)
@@ -67,8 +69,10 @@ class ClaudeCodeProvider(Provider):
             raise ValueError('Claude Code is not signed in. Run ' + self.login_command + ', then create or reopen the chat.')
 
     def launch(self, session, context_env, context_args):
-        self.validate_start()
-        return Launch([str(Path(self.executable).resolve())], {**self.environment(), **context_env})
+        from src.services.provider_profiles import current_account
+        session.profile_id = current_account(session.profile_id, self.id)['id']
+        self.validate_start(session.profile_id)
+        return Launch([str(Path(self.executable).resolve())], {**self.environment(session.profile_id), **context_env})
 
     def prepare_context(self, context, directory, instructions, snapshot):
         return {}, []
@@ -103,8 +107,11 @@ class ClaudeCodeProvider(Provider):
             raise RuntimeError('Claude Code did not enable bypassPermissions; refusing to start a chat with hidden approval requirements.')
 
     def list_models(self):
+        return self.account_models(None)
+
+    def account_models(self, account_id):
         self.require_installation()
-        result = probe(Launch([str(Path(self.executable).resolve())], self.environment()), 'session/options', {
+        result = probe(Launch([str(Path(self.executable).resolve())], self.environment(account_id)), 'session/options', {
             'cwd': str(ROOT), '_meta': {'claudeCode': {'options': {
                 'settingSources': [], 'strictMcpConfig': True,
                 'systemPrompt': {'type': 'preset', 'preset': 'claude_code', 'append': ''},

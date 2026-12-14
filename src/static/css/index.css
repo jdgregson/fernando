@@ -458,74 +458,6 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
     color: #ccd;
 }
 
-.modal {
-    display: none;
-    position: fixed;
-    z-index: 1000;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-}
-
-.modal.open {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.modal-content {
-    background: #0d2848;
-    padding: 20px;
-    border: 1px solid #143151;
-    border-radius: 8px;
-    max-width: 500px;
-    width: 90vw;
-    max-height: 90vh;
-    overflow-y: auto;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
-.modal-header {
-    font-size: 18px;
-    font-weight: bold;
-    margin-bottom: 15px;
-}
-
-.modal-body button:not(.tc-copy-btn):not(.sa-tab) {
-    width: auto;
-    display: inline-block;
-    padding: 8px 16px;
-    background: #3465a3;
-    border: 1px solid #143151;
-    color: #fff;
-    cursor: pointer;
-    border-radius: 6px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
-.modal-body button:not(.tc-copy-btn):not(.sa-tab):hover {
-    background: #224674;
-}
-
-.modal-close {
-    width: auto;
-    display: inline-block;
-    padding: 8px 16px;
-    background: #143151;
-    border: 1px solid #143151;
-    color: #fff;
-    cursor: pointer;
-    border-radius: 6px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    margin-top: 20px;
-}
-
-.modal-close:hover {
-    background: #3465a3;
-}
-
 #settingsModal .modal-footer .modal-close {
     margin-top: 0;
 }
@@ -701,7 +633,7 @@ button.notebook-delete-btn {
 :is(#settingsModal, #healthModal) .sa-panel-tabs { overflow-x: auto; position: relative; }
 #settingsModal .modal-content { max-width: 900px; height: 80vh; display: flex; flex-direction: column; background: #0d2848; border-color: #283d5b; box-shadow: 0 24px 80px #0006; color: #d4d4d4; }
 #settingsModal .modal-header { color: #e5edf5; font-weight: 600; letter-spacing: -0.3px; }
-#settingsModal .modal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 0; scrollbar-width: thin; scrollbar-color: #283d5b transparent; }
+#settingsModal .modal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 0; }
 #settingsModal .modal-footer { flex-shrink: 0; padding-top: 15px; border-top: 1px solid #143151; }
 #settingsModal .settings-tab-content { display: none; }
 #settingsModal .settings-tab-content.active { display: block; }
@@ -763,6 +695,15 @@ button.notebook-delete-btn {
 #settingsModal input[type="checkbox"]:checked { background: #3465a3; border-color: #5b9be5; }
 #settingsModal :is(input, select, button):disabled { opacity: 0.55; cursor: default; }
 #settingsModal .settings-provider-card { flex-direction: column; align-items: stretch; gap: 16px; }
+.account-launch-card { cursor: pointer; }
+.account-launch-defaults { display: grid; gap: 12px; margin-bottom: 20px; }
+.account-launch-defaults .repository-field { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 12px; }
+.settings-runtime-control { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.settings-runtime-activation { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.settings-runtime-installation { margin-left: auto; text-align: right; }
+#settingsModal .account-defaults-section { margin-top: 20px; }
+#settingsModal .account-defaults-section .account-launch-defaults { margin-bottom: 0; }
+.account-launch-card .repository-form { margin-top: 12px; }
 #settingsModal .mcp-server-name,
 #settingsModal .context-item-name { color: #dce8f5; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 #settingsModal .mcp-server-desc,
@@ -773,6 +714,30 @@ button.notebook-delete-btn {
 #settingsModal .context-list-row { padding: 14px 12px; border-bottom-color: #1c3552; }
 #settingsModal .context-list-row:hover { background: #ffffff03; }
 #settingsModal .context-col-actions { gap: 6px; }
+#settingsModal #authenticatedProfiles { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.8fr) 124px; }
+#settingsModal #authenticatedProfiles > * { grid-column: 1 / -1; }
+#settingsModal .provider-profile-row { display: grid; grid-template-columns: subgrid; }
+#settingsModal .provider-profile-row > div { min-width: 0; overflow-wrap: anywhere; }
+#settingsModal .provider-profile-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11px; }
+#settingsModal .provider-profile-status { display: inline-flex; align-items: center; gap: 6px; }
+#settingsModal .provider-profile-status.connected::before { content: ''; width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #70b8a8; }
+#settingsModal .provider-profile-email { margin-top: 4px; }
+#settingsModal .provider-profile-row .repository-actions { flex-direction: row; align-items: center; justify-content: flex-end; }
+#settingsModal .provider-profile-quota { display: block; }
+#settingsModal .quota-progress-bar { background: #1a3e72; }
+#settingsModal .provider-profile-quota .quota-window { padding: 0; margin-bottom: 10px; border: 0; border-radius: 0; background: none; }
+#settingsModal .provider-profile-quota .quota-window-header { margin-bottom: 5px; }
+#settingsModal .provider-profile-quota .quota-window-percent { font-size: 12px; }
+#settingsModal .provider-profile-quota .quota-window:last-child { margin-bottom: 0; }
+#settingsModal .provider-profile-quota .quota-progress-bar { height: 5px; }
+@media (max-width: 600px) {
+    #settingsModal #authenticatedProfiles { display: block; }
+    #settingsModal .provider-profile-row { grid-template-columns: minmax(0, 1fr) auto; }
+    #settingsModal .provider-profile-row.context-list-header { display: none; }
+    #settingsModal .provider-profile-identity { grid-column: 1; grid-row: 1; }
+    #settingsModal .provider-profile-quota { grid-column: 1 / -1; grid-row: 2; margin-top: 16px; }
+    #settingsModal .provider-profile-row .repository-actions { grid-column: 2; grid-row: 1; align-self: start; }
+}
 #settingsModal .auth-card-header { border-bottom-color: #1c3552; margin-bottom: 16px; padding-bottom: 12px; }
 #settingsModal .auth-card-name { margin: 0; }
 #settingsModal #authConfigArea { padding-top: 0; }
@@ -815,20 +780,21 @@ button.notebook-delete-btn {
 .context-item-name { color: #d4d4d4; font-size: 13px; font-weight: 500; }
 .context-item-desc { color: #6a7a8a; font-size: 12px; margin-top: 2px; }
 #settingsModal .settings-table .context-list-header,
-#settingsModal .settings-table .context-list-row { display: flex; align-items: center; gap: 12px; padding: 12px; }
-#settingsModal .settings-table .context-list-header { min-height: 48px; box-sizing: border-box; }
-#settingsModal .settings-table .context-list-row { min-height: 64px; box-sizing: border-box; }
+#settingsModal .settings-table .context-list-row { display: flex; align-items: center; gap: 12px; }
+#settingsModal .settings-table .context-list-header { box-sizing: border-box; }
+#settingsModal .settings-table .context-list-row { padding: 12px; min-height: 64px; box-sizing: border-box; }
 #settingsModal .settings-table .context-list-header > span { font: inherit; color: inherit; }
 #settingsModal .settings-table .context-col-name { flex: 1 1 0; min-width: 0; }
 #settingsModal .settings-table .context-col-enable,
 #settingsModal .settings-table .context-col-meta { flex: 0 0 124px; width: 124px; min-width: 0; text-align: center; }
-#settingsModal .settings-table .context-col-actions { align-self: center; flex: 0 0 96px; width: 96px; }
+#settingsModal .settings-table .context-col-actions { align-self: center; flex: 0 0 98px; width: 98px; }
 #settingsModal .settings-table .context-item-name { font-size: 13px; font-weight: 500; }
 #settingsModal .settings-table .context-item-desc { font-size: 12px; overflow-wrap: anywhere; }
 #settingsModal .settings-table .settings-add-row { margin-top: 16px; }
 @media (max-width: 600px) {
     #settingsModal .settings-table .context-list-header,
-    #settingsModal .settings-table .context-list-row { gap: 8px; padding: 10px 4px; }
+    #settingsModal .settings-table .context-list-row { gap: 8px; }
+    #settingsModal .settings-table .context-list-row { padding: 10px 4px; }
     #settingsModal .settings-table .context-col-enable,
     #settingsModal .settings-table .context-col-meta { flex-basis: 96px; width: 96px; }
 }
@@ -837,17 +803,11 @@ button.notebook-delete-btn {
 .steering-inline-input:focus { border-color: #3465a3; outline: none; background: #091d35; }
 .steering-inline-input.path { color: #6a7a8a; font-size: 12px; margin-top: 2px; }
 .steering-row .context-col-name { display: flex; flex-direction: column; }
-.steering-row .context-col-actions { align-self: flex-start; margin-top: 4px; }
 #settingsModal input[type="checkbox"], #archiveSubagentFilter input, #jobReuseControl input { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; border: 1px solid #3465a3; border-radius: 3px; background: #091d35; cursor: pointer; vertical-align: middle; position: relative; flex-shrink: 0; }
 #settingsModal input[type="checkbox"]:checked, #archiveSubagentFilter input:checked, #jobReuseControl input:checked { background: #3465a3; }
 #settingsModal input[type="checkbox"]:checked::after, #archiveSubagentFilter input:checked::after, #jobReuseControl input:checked::after { content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; position: absolute; top: 0px; left: 4px; transform: rotate(45deg); }
 .settings-row { margin-bottom: 16px; }
 .settings-row:first-of-type { padding-top: 10px; }
-.settings-label { display: block; font-size: 12px; color: #8899aa; margin-bottom: 6px; }
-.settings-select { width: 100%; padding: 6px 10px; border-radius: 4px; border: 1px solid #283d5b; background: #091d35; color: #d4d4d4; font-size: 13px; font-family: inherit; outline: none; }
-.settings-select:focus { border-color: #3465a3; }
-.settings-input { width: 60px; padding: 6px 10px; border-radius: 4px; border: 1px solid #283d5b; background: #091d35; color: #d4d4d4; font-size: 13px; font-family: inherit; outline: none; text-align: right; }
-.settings-input:focus { border-color: #3465a3; }
 .settings-unit { color: #8899aa; font-size: 13px; margin-left: 6px; }
 .health-threshold-group { margin-bottom: 16px; padding: 12px; background: #091d35; border: 1px solid #143151; border-radius: 6px; }
 .health-threshold-group .settings-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding-top: 0; }
@@ -2050,11 +2010,11 @@ button.notebook-delete-btn {
 .template-btn.danger, .modal-body .template-btn.danger { color: #e57373; }
 .template-btn.danger:hover, .modal-body .template-btn.danger:hover { background: #3a2020; border-color: #5a3030; }
 .icon-btn, .modal-body .icon-btn { background: #091d35; border: 1px solid #143151; color: #3465a3; padding: 5px; cursor: pointer; border-radius: 3px; vertical-align: middle; display: flex; align-items: center; justify-content: center; }
+.icon-btn { width: 46px !important; flex: none; }
 .icon-btn:hover, .modal-body .icon-btn:hover { background: #1a2a3a; color: #d4d4d4; border-color: #2a4a6a; }
 .template-checklist { max-height: 150px; overflow-y: auto; border: 1px solid #1e3a5f; border-radius: 4px; padding: 8px; background: #091d35; }
 .template-check-item { display: flex; align-items: center; gap: 8px; padding: 6px 4px; color: #aabbcc; font-size: 13px; cursor: pointer; }
 .template-check-item:hover { background: #1a2a3a; }
 .template-check-item input { cursor: pointer; }
-.template-form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .template-submenu .template-item label { cursor: pointer; flex: 1; }
 .template-submenu .template-item input { cursor: pointer; }

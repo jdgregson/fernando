@@ -10,6 +10,7 @@ from src.routes.web import _check_api_key
 from src.services.jobs import store, text, identifier
 from src.services.job_sessions import session_service
 from src.services.settings import get_provider_settings
+from src.services.provider_profiles import public_profiles, launch_selection
 
 
 bp = Blueprint('jobs', __name__)
@@ -32,16 +33,19 @@ def invalid(error):
 def panel(job_id):
     job = store.get(job_id) if job_id != 'new' else None
     configured = get_provider_settings()
-    return render_template('jobs.html', job_id=job_id, job=job, api_key=request.args.get('api_key') or request.headers.get('X-API-Key'), providers=configured['providers'], default_backend=configured['default_backend'])
+    accounts = public_profiles()
+    enabled = {item['id'] for item in configured['providers'] if item['enabled'] and item['installed']}
+    return render_template('jobs.html', job_id=job_id, job=job, api_key=request.args.get('api_key') or request.headers.get('X-API-Key'), accounts=[account for account in accounts['accounts'] if account['connected'] and account['backend'] in enabled], default_account=accounts['defaults']['job'])
 
 
 def selection(value):
     if not isinstance(value, dict):
-        raise ValueError('Select a provider and model')
+        raise ValueError('Select an account and model')
+    selected = launch_selection(value.get('profile_id'), value.get('model'), value.get('backend'), 'job')
     enabled = {item['id'] for item in get_provider_settings()['providers'] if item['enabled'] and item['installed']}
-    if value.get('backend') not in enabled:
+    if selected['backend'] not in enabled:
         raise ValueError('Selected provider is disabled')
-    return {'backend': value['backend'], 'model': text(value.get('model'), 200)}
+    return {**selected, 'model': text(selected['model'], 200)}
 
 
 @bp.get('/api/jobs')
@@ -63,11 +67,7 @@ def create_draft():
     data = request.get_json()
     if not isinstance(data, dict):
         raise ValueError('Expected a draft object')
-    configured = get_provider_settings()
-    provider = next((item for item in configured['providers'] if item['id'] == configured['default_backend'] and item['enabled'] and item['installed']), None)
-    if not provider:
-        raise ValueError('Enable an agent provider before creating a Job')
-    model = {'backend': provider['id'], 'model': provider['model']}
+    model = selection({})
     return session_service.create_draft(model, model, data.get('group_id')), 201
 
 

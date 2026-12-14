@@ -67,8 +67,8 @@ def get_provider_settings():
     from src.services.providers import providers
     from agent_backends import enabled, installed
     settings = get_all()
-    available = [provider.id for provider in providers() if enabled(provider.id, settings) and installed(provider.id, settings)]
-    result = {'providers': [], 'default_backend': settings.get('default_backend', available[0] if available else None)}
+    from src.services.provider_profiles import get as get_account
+    result = {'providers': [], 'default_backend': get_account()['backend']}
     for provider in providers():
         model = settings.get(provider.model_setting) or provider.default_model
         is_enabled = enabled(provider.id, settings)

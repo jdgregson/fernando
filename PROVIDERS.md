@@ -23,11 +23,63 @@ Claude Code requires the ACP adapter as well as its CLI. An existing Claude CLI 
 
 ## Runtime settings
 
-Settings > Providers controls enablement, the default provider, and each provider's model. Installation status indicates executable availability, not successful authentication. New chats, automation without an explicit backend, and subagents without an explicit backend use the configured default. Scheduled subagent launchers record their selected backend.
+Settings > Providers controls runtime enablement and separate default accounts for ACP chats, Subagents, and Jobs. Each account has an explicit default model in its Details dialog. Installation status indicates executable availability, not successful authentication. Automation without an explicit account uses the Subagents default. Scheduled subagent launchers record their selected account, runtime, and model.
 
 Existing chats retain their original provider and native conversation identity. Legacy session records without backend metadata remain identified as Kiro sessions; changing the default does not convert them.
 
-The default provider must be enabled. Select another default before disabling an explicitly configured default. Disabled or missing providers are omitted from new-chat choices. Kiro-specific terminal sessions require an enabled Kiro installation.
+Select default accounts on another runtime before disabling a runtime used by any launch default. Disabled or missing runtimes are omitted from new-chat choices. Kiro-specific terminal sessions require an enabled Kiro installation.
+
+## Saved accounts
+
+Settings > Providers lists individual saved logins for Kiro, OpenCode, and Claude
+Code. Each row represents one account. Multiple logins to the same provider are
+separate rows. Add account selects the provider and an optional label, then starts
+its supported sign-in flow. An OpenCode account belongs to one upstream provider;
+there is no collection of providers inside an account.
+
+Kiro supports Builder ID, IAM Identity Center, Google, and GitHub login. Claude
+Code supports Claude subscription and Anthropic Console login. OpenCode exposes
+the authentication methods supported by its installed version, including OAuth
+and API keys. The native CLI handles authorization and token exchange. API keys
+and authorization codes are entered in password fields. Closing a pending login
+cancels that flow without logging out other accounts.
+
+OpenAI device-code login is selected by default. Browser flows can present an
+authorization code to paste into the dialog. When a browser redirects to an
+unreachable localhost callback, paste the complete callback URL. The relay checks
+the original redirect address, OAuth state, and process ownership of the listener.
+
+The Chat launcher shows Account and Model selectors inline, preselected from the
+ACP chats default account and its saved model. Choosing another account or model
+for one launch does not update those defaults. Jobs select worker and reviewer
+accounts independently, initially using the Jobs default. Existing chats retain
+their current account when a default changes. Session Info's Current account and Model controls select
+another account and model for an idle chat within its runtime, preserving its
+native conversation. A model must belong to the selected account's provider.
+An account without a saved default model requires an explicit model selection.
+
+Sleeping, archival and restoration preserve the current selection. Legacy chats
+without a selection resolve using their runtime's captured migration binding.
+Missing accounts produce an error. Existing Jobs and scheduled launches retain
+their migration account and model rather than following subsequent default changes.
+Account selection does not track conversation ownership.
+
+Existing CLI credentials are adopted in place. Old OpenCode collections are
+represented as separate account records per upstream login, with existing chat
+selections resolved using their current model. Credentials are not copied during
+this migration. Metadata and additional credential stores live outside the
+repository under `~/.local/share/fernando/provider-profiles/`.
+
+Kiro accounts select independent `XDG_DATA_HOME` authentication stores while
+retaining the shared native session directory. Claude Code accounts use separate
+`CLAUDE_CONFIG_DIR` directories with the native projects directory shared for
+conversation continuity. OpenCode accounts use independent authentication stores
+and a shared conversation database. These settings select credentials, not
+execution sandboxes. Credential files are never returned by the account API.
+
+OpenAI account-wide quota bars and reset times appear inline in Settings >
+Providers. Its chat status pill displays usage for the chat's current account.
+Other quota displays show unavailable until a usage adapter exists.
 
 ## Updates
 

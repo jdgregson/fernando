@@ -76,7 +76,7 @@ def install_boundary(app, role):
 
     @app.before_request
     def route_to_owner():
-        runtime_owned = request.endpoint in RUNTIME_ENDPOINTS or request.path == '/api/runtime/status'
+        runtime_owned = request.endpoint in RUNTIME_ENDPOINTS or request.path == '/api/runtime/status' or request.blueprint == 'provider_profiles'
         if runtime_owned == (role == 'runtime'):
             return None
         if request.headers.get('X-Fernando-Service-Hop'):

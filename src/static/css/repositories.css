@@ -1,7 +1,6 @@
 .repository-actions .modal-close, .repository-request .modal-close { margin: 0; }
-.repository-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-#settingsModal .settings-table .repository-controls { flex: 0 0 170px; width: 170px; }
-#settingsModal .settings-table .repository-lock { width: 46px; height: 33px; flex: 0 0 60px; padding: 0; margin: 0; font-size: 12px; line-height: 12px; }
+.repository-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#settingsModal .settings-table .repository-controls { flex: 0 0 150px; width: 150px; }
 #settingsModal .repository-edit .settings-input { width: 100%; box-sizing: border-box; text-align: left; }
 #settingsModal .repository-edit .auth-card-row { margin-bottom: 5px; align-items: baseline; }
 .repository-edit-tools { padding-top: 14px; border-top: 1px solid #1c3552; }
@@ -29,6 +28,8 @@
 .repository-form .repository-field { display: block; margin: 0 0 16px; padding: 0; }
 .repository-form .repository-field[hidden] { display: none; }
 .repository-dialog .settings-label { color: #a8bbce; line-height: 1.5; margin-bottom: 8px; }
+.provider-account-facts { margin: 0 0 20px; }
+.provider-account-facts dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .repository-dialog .settings-input { width: 100%; box-sizing: border-box; min-height: 38px; padding: 8px 10px; border-color: #304967; text-align: left; line-height: 1.4; }
 .repository-dialog .settings-input[type=number] { width: 110px; }
 .repository-dialog .template-form-actions { justify-content: flex-end; border-top: 1px solid #283d5b; padding-top: 16px; margin-top: 20px; }

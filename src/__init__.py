@@ -31,12 +31,13 @@ def create_app(config_name=None):
             path=os.environ.get("SOCKET_PATH", "socket.io"),
         )
 
-    from src.routes import web, file_browser, jobs, repositories
+    from src.routes import web, file_browser, jobs, repositories, provider_profiles
 
     app.register_blueprint(web.bp)
     app.register_blueprint(file_browser.bp)
     app.register_blueprint(jobs.bp)
     app.register_blueprint(repositories.bp)
+    app.register_blueprint(provider_profiles.bp)
     if role != 'web':
         from src.routes import websocket
         websocket.register_handlers(socketio)

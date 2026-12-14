@@ -268,13 +268,23 @@ The `mcp_servers` list in initial context names the registered backend servers; 
 3. Use `call_tool(name="server.tool", arguments={...})` to execute them. Caller identity comes from the runtime, never from model-supplied arguments.
 4. Use `service_status()` to inspect backend availability and connection errors. Disabled servers are enabled globally in Settings, not by reloading the conversation.
 
-Tool discovery and invocation do not require a chat restart. Provider namespaces may appear on the four bridge tools; their meaning is the same across ACP providers. Existing instructions naming tools such as `system.run_steps`, `chat.save_memory`, or `chat.live_canvas` refer to backend tools invoked through `call_tool`.
+Tool discovery and invocation do not require a chat restart. Provider namespaces may appear on the four bridge tools; their meaning is the same across ACP providers. Existing instructions naming tools such as `system.run_steps` or `chat.save_memory` refer to backend tools invoked through `call_tool`.
 
 The bridge is `mcp_servers/tools_bridge.py`, and the shared service is `mcp_servers/tools_service.py`. Session Info displays shared backend status. See `MCP_PROFILES.md` and `SERVICE_LIFECYCLE.md` for supported behavior.
 
-### live_canvas
+### Live Canvas
 
-The `live_canvas` tool works differently from other tools. When called, it returns HTML that you MUST then emit as a triple-backtick `html-canvas` code block in your response text. The chat UI only renders html-canvas blocks that appear in the assistant's message text, not in tool response outputs. The tool is a prompt/reminder mechanism: call it, get the HTML back, then paste it into your response as a code block.
+To render interactive HTML/CSS/JS in a sandboxed iframe within your response, emit a fenced code block with language `html-canvas`:
+
+    ```html-canvas
+    <!DOCTYPE html>
+    <html>
+    <head><style>body { font-family: sans-serif; }</style></head>
+    <body><h1>Hello</h1></body>
+    </html>
+    ```
+
+The chat UI renders this as an interactive iframe. Use it for visualizations, diagrams, formatted output, or any rich HTML content. This is a text output feature, not a tool call.
 
 ## Command Execution
 

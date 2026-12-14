@@ -54,7 +54,10 @@ def index():
             api_key = f.read().strip()
     except:
         api_key = ""
-    return render_template("index.html", sessions=sessions, api_key=api_key, provider_settings=get_provider_settings())
+    from src.services.provider_profiles import get as get_account
+    account = get_account()
+    launch_account = {key: account[key] for key in ('id', 'name', 'backend', 'default_model')}
+    return render_template("index.html", sessions=sessions, api_key=api_key, provider_settings=get_provider_settings(), launch_account=launch_account)
 
 
 @bp.get('/api/chats/<session_id>/download')
@@ -228,7 +231,7 @@ def _spawn_subagent(data, task_id=None):
         from src.services import groups
         group_id = groups.get_session_groups().get('chat:' + parent_session_id)
     try:
-        session_id = acp_manager.create_session(on_event=on_event, model=model, backend=backend, group_id=group_id, use_template_prompt=False)
+        session_id = acp_manager.create_session(on_event=on_event, model=model, backend=backend, group_id=group_id, use_template_prompt=False, profile_id=data.get('profile_id'), purpose='subagent')
     except (ValueError, OSError) as error:
         return {'error': str(error)}, 400
     if name:
@@ -678,14 +681,15 @@ def api_settings_set():
     from agent_backends import PROVIDERS, enabled, read_settings
     provider_settings = read_settings()
     if key == 'default_backend':
-        if not isinstance(value, str) or value not in PROVIDERS or not enabled(value, provider_settings):
-            return {'error': 'Default provider must be enabled'}, 400
+        return {'error': 'Select default accounts for ACP chats, Subagents and Jobs in Settings > Providers'}, 400
     if key.startswith('providers_'):
         backend = next((name for name, item in PROVIDERS.items() if item['setting'] == key), None)
         if backend is None or type(value) is not bool:
             return {'error': 'Invalid provider setting'}, 400
-        if value is False and provider_settings.get('default_backend') == backend:
-            return {'error': 'Select another default provider before disabling this provider'}, 400
+        if value is False:
+            from src.services.provider_profiles import get as get_account, PURPOSES
+            if any(get_account(purpose=purpose)['backend'] == backend for purpose in PURPOSES):
+                return {'error': 'Select default accounts on another runtime before disabling this runtime'}, 400
     if key == 'provider_installations':
         return {'error': 'Manage executable paths with scripts/configure-providers.py'}, 400
     if key == 'file_browser_view' and value not in ('list', 'tile'):
@@ -2048,7 +2052,7 @@ def api_health():
     return json.dumps(health), 200, {"Content-Type": "application/json"}
 
 
-_openai_quota_cache = {"data": None, "ts": 0}
+_openai_quota_cache = {}
 
 
 @bp.route("/api/openai_quota")
@@ -2058,24 +2062,12 @@ def api_openai_quota():
         return json.dumps({"error": "Unauthorized"}), 401, {"Content-Type": "application/json"}
 
     now = time.time()
-    if _openai_quota_cache["data"] and now - _openai_quota_cache["ts"] < 60:
-        return json.dumps(_openai_quota_cache["data"]), 200, {"Content-Type": "application/json"}
-
-    home = os.path.expanduser("~")
-    auth_paths = [
-        os.path.join(home, ".local", "share", "opencode", "auth.json"),
-        os.path.join(home, "Library", "Application Support", "opencode", "auth.json"),
-    ]
-    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    if xdg:
-        auth_paths.insert(0, os.path.join(xdg, "opencode", "auth.json"))
-
-    auth_data = None
-    for path in auth_paths:
-        if os.path.exists(path):
-            with open(path) as f:
-                auth_data = json.load(f)
-            break
+    from src.services.provider_profiles import credentials, require
+    profile = require(request.args.get('profile_id'))
+    cache = _openai_quota_cache.setdefault(profile['id'], {'data': None, 'ts': 0})
+    if cache['data'] and now - cache['ts'] < 60:
+        return json.dumps(cache['data']), 200, {'Content-Type': 'application/json'}
+    auth_data = credentials(profile['id'])
 
     if not auth_data:
         return json.dumps({"error": "OpenCode auth.json not found"}), 404, {"Content-Type": "application/json"}
@@ -2154,8 +2146,8 @@ def api_openai_quota():
         "fetched_at": now,
     }
 
-    _openai_quota_cache["data"] = result
-    _openai_quota_cache["ts"] = now
+    cache['data'] = result
+    cache['ts'] = now
 
     return json.dumps(result), 200, {"Content-Type": "application/json"}
 

@@ -10,7 +10,12 @@ from src.services.providers.base import configured_environment
 
 
 def main():
-    payload = json.loads(Path(sys.argv[1]).read_text())
+    path = Path(sys.argv[1])
+    payload = json.loads(path.read_text())
+    if payload.get('backend') and not payload.get('profile_id'):
+        from src.services.provider_profiles import migrate_selection, _write
+        payload = migrate_selection(payload)
+        _write(path, payload)
     port = int(configured_environment().get('FLASK_PORT', '5000'))
     request = urllib.request.Request(
         f'http://127.0.0.1:{port}/api/spawn_subagent',

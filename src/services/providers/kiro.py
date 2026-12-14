@@ -23,10 +23,18 @@ class KiroProvider(Provider):
         return executable(self.id)
 
     def launch(self, session, context_env, context_args):
+        from src.services.provider_profiles import current_account, environment
+        session.profile_id = current_account(session.profile_id, self.id)['id']
         return Launch(
             [self.executable, 'acp', '-a', '--model', session.model, '--effort', session.effort] + context_args,
-            {**os.environ, **context_env},
+            {**os.environ, **context_env, **environment(session.profile_id)},
         )
+
+    def account_models(self, account_id):
+        from src.services.provider_profiles import cli_environment
+        result = subprocess.run([self.executable, 'chat', '--list-models', '--format', 'json'],
+                                capture_output=True, text=True, timeout=30, check=True, env=cli_environment(account_id))
+        return self.normalize_models(json.loads(result.stdout))
 
     def prepare_context(self, context, directory, instructions, snapshot):
         home = directory / 'kiro'

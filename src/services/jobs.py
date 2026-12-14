@@ -157,6 +157,19 @@ class JobStore:
                     db.execute('UPDATE jobs SET draft=? WHERE id=?', (json.dumps(draft), row['id']))
         os.chmod(self.path, 0o600)
 
+    def migrate_accounts(self):
+        from src.services.provider_profiles import migrate_selection
+        with self.connect() as db:
+            for row in db.execute('SELECT id,worker,reviewer,draft FROM jobs').fetchall():
+                worker = migrate_selection(json.loads(row['worker']))
+                reviewer = migrate_selection(json.loads(row['reviewer']))
+                draft = json.loads(row['draft']) if row['draft'] else None
+                if draft:
+                    for role in ('worker', 'reviewer'):
+                        draft[role] = migrate_selection(draft[role])
+                db.execute('UPDATE jobs SET worker=?,reviewer=?,draft=? WHERE id=?',
+                           (json.dumps(worker), json.dumps(reviewer), json.dumps(draft) if draft else None, row['id']))
+
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=15)
@@ -591,7 +604,7 @@ class JobController:
                 return
         if not active['session_id']:
             model = job['reviewer'] if active['role'] in ('reviewer', 'plan_reviewer') else job['worker']
-            sid = self.manager.create_session(on_event=self.manager.default_on_event, backend=model['backend'], model=model['model'], group_id=job['group_id'], use_template_prompt=False)
+            sid = self.manager.create_session(on_event=self.manager.default_on_event, backend=model['backend'], model=model['model'], profile_id=model['profile_id'], purpose='job', group_id=job['group_id'], use_template_prompt=False)
             with self.store.connect() as db:
                 db.execute('UPDATE assignments SET session_id=? WHERE id=?', (sid, active['id']))
             self.manager.rename_session(sid, job['name'][:60] + ' / ' + active['role'])
@@ -653,6 +666,7 @@ class JobController:
             self.store.event(db, assignment['job_id'], 'interrupted', {'assignment': assignment['id'], 'reason': reason})
 
     def start(self, manager):
+        self.store.migrate_accounts()
         self.manager = manager
         if hasattr(self, 'thread'):
             return

@@ -14,11 +14,16 @@ from src.services.jobs import JobStore, JobController, JobHandler, JobServer
 from src.services.job_sessions import JobSessions
 
 
-MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6'}
+MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6', 'profile_id': 'fixture-kiro'}
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    from src.services import provider_profiles
+    accounts = [{'id': 'fixture-kiro', 'name': 'Fixture Kiro', 'backend': 'kiro', 'provider': 'kiro', 'default_model': MODEL['model']},
+                {'id': 'fixture-openai', 'name': 'Fixture OpenAI', 'backend': 'opencode', 'provider': 'openai', 'default_model': 'openai/test'}]
+    monkeypatch.setattr(provider_profiles, 'registry', lambda: {'profiles': accounts, 'launch_defaults': {'chat': 'fixture-kiro', 'subagent': 'fixture-kiro', 'job': 'fixture-kiro'}})
+    monkeypatch.setattr(provider_profiles, 'account_status', lambda account: {'connected': True})
     ledger = JobStore(tmp_path / 'jobs.sqlite3')
     monkeypatch.setattr(routes, 'store', ledger)
     monkeypatch.setattr(routes, 'session_service', JobSessions(ledger, JobController(ledger)))
@@ -42,8 +47,12 @@ def test_api_authentication(client):
     assert ledger.list() == []
 
 
-def test_job_draft_uses_selected_default_provider(client, monkeypatch):
+def test_job_draft_uses_selected_default_account(client, monkeypatch):
     browser, ledger = client
+    from src.services import provider_profiles
+    saved = provider_profiles.registry()
+    saved['launch_defaults']['job'] = 'fixture-openai'
+    monkeypatch.setattr(provider_profiles, 'registry', lambda: saved)
     monkeypatch.setattr(routes, 'get_provider_settings', lambda: {
         'default_backend': 'opencode', 'providers': [
             {'id': 'kiro', 'name': 'Kiro', 'model': 'kiro-model', 'enabled': True, 'installed': True},
@@ -52,7 +61,7 @@ def test_job_draft_uses_selected_default_provider(client, monkeypatch):
     })
     response = browser.post('/api/jobs/drafts', json={}, headers={'X-API-Key': 'fixture-key'})
     assert response.status_code == 201
-    assert response.json['draft']['worker'] == {'backend': 'opencode', 'model': 'provider/model'}
+    assert response.json['draft']['worker'] == {'backend': 'opencode', 'model': 'openai/test', 'profile_id': 'fixture-openai'}
     assert response.json['draft']['reviewer'] == response.json['draft']['worker']
 
 

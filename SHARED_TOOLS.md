@@ -104,8 +104,7 @@ groups on cancellation and do not execute subsequent steps. Cancellation of othe
 tools follows the backend's MCP implementation and cannot undo completed effects.
 
 MCP content blocks and error results pass through the bridge, including images
-and recordings. `chat.live_canvas` retains its contract: the agent emits the
-returned HTML in an `html-canvas` response block.
+and recordings.
 
 ## Conversation compatibility
 

@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js" integrity="sha384-pcBjnGbkyKeOXaoFkmJiuR9E08/6gkmus6/Strimnxtl3uk0Hx23v345pWyC/MMr" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="/static/css/modal.css">
     <link rel="stylesheet" href="/static/css/chat.css">
+    <link rel="stylesheet" href="/static/css/openai-usage.css">
+    <script src="/static/js/openai-usage.js"></script>
+    <link rel="stylesheet" href="/static/css/repositories.css">
+    <script src="/static/js/provider-profiles.js"></script>
     <link rel="stylesheet" href="/static/css/chat-references.css">
     <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
@@ -32,6 +37,7 @@
     <div class="chat-header" id="chatHeader">
         <div class="status" id="status"></div>
         <span id="statusText">Starting...</span>
+        <span id="chatOpenAIUsage" hidden></span>
         <span class="header-stats" id="headerStats"></span>
     </div>
     <section class="mcp-alert" id="mcpAlert" role="alert" aria-live="assertive" aria-atomic="true" hidden></section>
@@ -143,6 +149,7 @@
     const sessionId = "{{ acp_session_id }}";
     const renderMcpAlert = createMcpAlert(document.getElementById('mcpAlert'));
     const apiKey = "{{ api_key }}";
+    const openAIUsage = createOpenAIUsage(document.getElementById('chatOpenAIUsage'), apiKey);
     let savedPrompts = [];
     let promptSaving = false;
     let editingPromptId = null;
@@ -557,14 +564,8 @@
             showAlert('This provider does not support model switching.');
             return;
         }
-        fetch('/api/providers/' + encodeURIComponent(window._sessionBackend) + '/models',
-            {headers: {'X-API-Key': apiKey}})
-            .then(response => {
-                if (!response.ok) throw new Error('Could not fetch models');
-                return response.json();
-            })
-            .then(data => showModelModal(data.models.map(model => model.id), window._sessionModel))
-            .catch(error => showAlert(error.message));
+        providerProfiles.pick({backend: window._sessionBackend, profileId: window._sessionProfile, modelId: window._sessionModel, switching: true,
+            onSelect: (profile_id, model) => providerProfiles.request('/api/provider-profiles/chat/' + sessionId, {profile_id, model})});
     }
 
     function updateHeaderStats() {
@@ -653,6 +654,10 @@
         
         // Backend
         addMetaRow(sessionSection, 'Backend', backend);
+        addMetaRow(sessionSection, 'Current account', window._sessionProfileName, () => {
+            document.getElementById('sessionMetaOverlay').classList.remove('open');
+            loadProviderModelPicker();
+        });
         
         // Model (clickable to change)
         const modelRow = document.createElement('div');
@@ -744,7 +749,7 @@
         }
     }
     
-    function addMetaRow(container, label, value) {
+    function addMetaRow(container, label, value, onClick) {
         const row = document.createElement('div');
         row.className = 'session-meta-row';
         const labelEl = document.createElement('span');
@@ -753,6 +758,10 @@
         const valueEl = document.createElement('span');
         valueEl.className = 'session-meta-value';
         valueEl.textContent = value || '-';
+        if (onClick) {
+            valueEl.classList.add('clickable');
+            valueEl.onclick = onClick;
+        }
         if (!value) valueEl.classList.add('muted');
         row.appendChild(labelEl);
         row.appendChild(valueEl);
@@ -3234,6 +3243,9 @@
         if (data.model) window._sessionModel = data.model;
         if (data.backend) window._sessionBackend = data.backend;
         if (data.provider) window._sessionProvider = data.provider;
+        if (data.profile_id) window._sessionProfile = data.profile_id;
+        if (data.profile_name) window._sessionProfileName = data.profile_name;
+        openAIUsage.configure({backend: window._sessionBackend, model: window._sessionModel, profileId: window._sessionProfile});
         if (data.history_length !== undefined) {
             historyOffset = data.history_length;
             sessionEventCount = data.history_length;
@@ -3581,8 +3593,17 @@
             messagePins.receive(evt.pins);
             return;
         }
+        if (evt.type === 'profile_changed') {
+            window._sessionProfile = evt.profile_id;
+            window._sessionProfileName = evt.profile_name;
+            window._sessionModel = evt.model;
+            if (!_replayingHistory) openAIUsage.configure({backend: window._sessionBackend, model: window._sessionModel, profileId: window._sessionProfile});
+            addSystemMessage('Current account: ' + evt.profile_name + ' · ' + evt.model + '.');
+            return;
+        }
         if (evt.type === 'model_changed') {
             window._sessionModel = evt.model;
+            if (!_replayingHistory) openAIUsage.configure({backend: window._sessionBackend, model: window._sessionModel, profileId: window._sessionProfile});
             addSystemMessage('Model changed to ' + evt.model + '.');
             return;
         }

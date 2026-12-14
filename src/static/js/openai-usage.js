@@ -1,21 +1,28 @@
-const openAIUsage = {
+function createOpenAIUsage(container, apiKey, {inline = false, onData, onError} = {}) {
+    container.classList.add('openai-usage');
+    const usage = {
+    container,
+    apiKey,
     enabled: false,
     pending: false,
     fetchedAt: 0,
     data: null,
     revision: 0,
+    profileId: null,
 
-    configure(providers) {
-        const enabled = providers.some(provider => provider.enabled && provider.capabilities?.quota);
-        if (enabled !== this.enabled) {
+    configure({backend, model, profileId}) {
+        const enabled = backend === 'opencode' && model?.startsWith('openai/') && Boolean(profileId);
+        if (enabled !== this.enabled || profileId !== this.profileId) {
             this.enabled = enabled;
+            this.profileId = profileId;
             this.revision++;
+            this.pending = false;
             this.fetchedAt = 0;
             this.data = null;
-            document.getElementById('workspaceOpenAIUsage').replaceChildren();
-            document.getElementById('quotaModalOverlay')?.classList.remove('open');
+            this.container.replaceChildren();
+            this.overlay?.remove();
         }
-        document.getElementById('workspaceOpenAIUsage').hidden = !enabled;
+        this.container.hidden = !enabled;
         if (enabled) this.refresh();
     },
 
@@ -23,27 +30,35 @@ const openAIUsage = {
         if (!this.enabled || this.pending || Date.now() - this.fetchedAt < 60000) return;
         this.pending = true;
         const revision = this.revision;
-        const container = document.getElementById('workspaceOpenAIUsage');
+        const container = this.container;
         if (!this.data) container.textContent = 'OpenAI usage…';
-        fetch('/api/openai_quota', {headers: {'X-API-Key': window.FERNANDO_API_KEY}})
-            .then(response => {
-                if (!response.ok) throw new Error('OpenAI usage request failed: ' + response.status);
-                return response.json();
+        fetch('/api/openai_quota?profile_id=' + encodeURIComponent(this.profileId), {headers: {'X-API-Key': this.apiKey}})
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) {
+                    const error = new Error(data.error || 'OpenAI usage request failed: ' + response.status);
+                    error.status = response.status;
+                    throw error;
+                }
+                return data;
             })
             .then(data => {
                 if (data.error) throw new Error(data.error);
                 if (revision !== this.revision || !this.enabled) return;
                 this.data = data;
+                onData?.(data);
                 this.render();
             })
             .catch(error => {
                 if (revision !== this.revision || !this.enabled) return;
                 container.textContent = 'OpenAI usage unavailable';
                 container.title = error.message;
+                onError?.(error);
             })
             .finally(() => {
+                if (revision !== this.revision) return;
                 this.pending = false;
-                if (revision === this.revision) this.fetchedAt = Date.now();
+                this.fetchedAt = Date.now();
             });
     },
 
@@ -52,9 +67,14 @@ const openAIUsage = {
     },
 
     render() {
-        const container = document.getElementById('workspaceOpenAIUsage');
+        const container = this.container;
         container.replaceChildren();
         container.removeAttribute('title');
+        if (inline) {
+            this.renderWindows(container);
+            if (!this.data.windows?.length) container.append(document.createTextNode('Quota unavailable'));
+            return;
+        }
         const pill = document.createElement('button');
         pill.type = 'button';
         pill.className = 'quota-pill';
@@ -65,7 +85,7 @@ const openAIUsage = {
             segment.className = 'qp-seg qp-' + this.color(window.remaining_percent);
             const label = document.createElement('span');
             label.className = 'qp-label';
-            label.textContent = window.label;
+            label.textContent = inline ? ({'7d': 'Weekly', '5h': '5-hour'}[window.label] || window.label) : window.label;
             const value = document.createElement('span');
             value.className = 'qp-val';
             value.textContent = Math.round(window.remaining_percent) + '%';
@@ -78,9 +98,9 @@ const openAIUsage = {
     },
 
     showDetails() {
-        let overlay = document.getElementById('quotaModalOverlay');
-        if (!overlay) {
-            overlay = document.createElement('div');
+        document.getElementById('quotaModalOverlay')?.remove();
+        const overlay = document.createElement('div');
+        this.overlay = overlay;
             overlay.id = 'quotaModalOverlay';
             overlay.className = 'quota-modal-overlay';
             overlay.setAttribute('role', 'dialog');
@@ -92,7 +112,6 @@ const openAIUsage = {
                 if (event.key === 'Escape') this.hideDetails();
                 if (event.key === 'Tab') { event.preventDefault(); overlay.querySelector('button').focus(); }
             });
-        }
         overlay.replaceChildren();
         const modal = document.createElement('div');
         modal.className = 'quota-modal';
@@ -112,6 +131,13 @@ const openAIUsage = {
         plan.className = 'quota-modal-plan';
         plan.textContent = 'Plan: ' + (this.data.plan_type || 'Unknown') + (this.data.email ? ' · ' + this.data.email : '');
         modal.append(header, plan);
+        this.renderWindows(modal);
+        overlay.appendChild(modal);
+        overlay.classList.add('open');
+        close.focus();
+    },
+
+    renderWindows(target) {
         for (const window of this.data.windows || []) {
             const section = document.createElement('div');
             section.className = 'quota-window';
@@ -122,10 +148,15 @@ const openAIUsage = {
             label.textContent = window.label;
             const percent = document.createElement('span');
             percent.className = 'quota-window-percent qw-' + this.color(window.remaining_percent);
-            percent.textContent = Math.round(window.remaining_percent) + '% left';
+            percent.textContent = Math.round(window.remaining_percent) + (inline ? '% remaining' : '% left');
             heading.append(label, percent);
             const bar = document.createElement('div');
             bar.className = 'quota-progress-bar';
+            bar.setAttribute('role', 'progressbar');
+            bar.setAttribute('aria-label', window.label + ' quota remaining');
+            bar.setAttribute('aria-valuemin', '0');
+            bar.setAttribute('aria-valuemax', '100');
+            bar.setAttribute('aria-valuenow', Math.max(0, Math.min(100, window.remaining_percent)));
             const fill = document.createElement('div');
             fill.className = 'quota-progress-fill qw-' + this.color(window.remaining_percent);
             fill.style.width = Math.max(0, Math.min(100, window.remaining_percent)) + '%';
@@ -135,22 +166,28 @@ const openAIUsage = {
             reset.className = 'quota-window-reset';
             const seconds = window.reset_at ? window.reset_at - Date.now() / 1000 : window.reset_after_seconds;
             if (seconds > 0) {
-                reset.textContent = `Resets in ${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
-                if (window.reset_at) reset.textContent += ' (' + new Date(window.reset_at * 1000).toLocaleString([], {hourCycle: 'h23'}) + ')';
+                reset.textContent = inline && seconds >= 86400
+                    ? `Resets in ${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`
+                    : `Resets in ${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
+                if (window.reset_at && !inline) reset.textContent += ' (' + new Date(window.reset_at * 1000).toLocaleString([], {hourCycle: 'h23'}) + ')';
                 section.appendChild(reset);
             }
-            modal.appendChild(section);
+            target.appendChild(section);
         }
-        overlay.appendChild(modal);
-        overlay.classList.add('open');
-        close.focus();
     },
 
     hideDetails() {
-        document.getElementById('quotaModalOverlay').classList.remove('open');
-        document.querySelector('#workspaceOpenAIUsage button')?.focus();
+        this.overlay?.remove();
+        this.container.querySelector('button')?.focus();
+    },
+    destroy() {
+        clearInterval(this.timer);
+        this.enabled = false;
+        this.revision++;
+        this.overlay?.remove();
     },
 };
 
-openAIUsage.configure(window.agentProviders);
-setInterval(() => openAIUsage.refresh(), 60000);
+    usage.timer = setInterval(() => usage.refresh(), 60000);
+    return usage;
+}

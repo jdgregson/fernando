@@ -46,14 +46,20 @@ def create_subagent(
     schedule_timezone="America/Los_Angeles",
     wake_message=None,
     backend=None,
+    profile_id=None,
 ):
     """Spawn a subagent with full workspace/instructions, using ACP instead of tmux."""
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,160}', task_id):
         return {'error': 'task_id must contain 1 to 160 letters, digits, underscores or hyphens'}
-    from agent_backends import default_backend
+    from src.services.provider_profiles import launch_selection
     from src.services.providers import get_provider
-    backend = backend or default_backend()
-    get_provider(backend).validate_start()
+    selection = launch_selection(profile_id, model, backend, 'subagent')
+    backend, model, profile_id = selection['backend'], selection['model'], selection['profile_id']
+    provider = get_provider(backend)
+    if backend == 'claude-code':
+        provider.validate_start(profile_id)
+    else:
+        provider.validate_start()
     if at_schedule and cron_schedule:
         return {'error': 'at_schedule and cron_schedule are mutually exclusive'}
     if schedule_mode is None:
@@ -104,7 +110,7 @@ def create_subagent(
         workspace, task_id, task, context_file, additional_context
     )
     if schedule_mode == 'spawn':
-        script_path = write_spawn_script(workspace, session_name, instructions_file, model, group_id, parent_session_id, backend)
+        script_path = write_spawn_script(workspace, session_name, instructions_file, model, group_id, parent_session_id, backend, profile_id)
 
     if at_schedule:
         schedule_at(script_path, at_schedule)
@@ -129,7 +135,7 @@ def create_subagent(
     # Immediate: spawn via ACP API
     prompt = f"Read the instructions from {instructions_file} and execute the task described there."
     api_key = read_api_key()
-    payload = {"task": prompt, "name": session_name, "backend": backend}
+    payload = {"task": prompt, "name": session_name, "backend": backend, "profile_id": profile_id}
     if schedule_mode == 'resume':
         payload.update(schedule_mode='resume', cron_schedule=cron_schedule,
                        schedule_timezone=schedule_timezone, wake_message=wake_message)
@@ -210,11 +216,15 @@ async def list_tools() -> list[Tool]:
                     },
                     "model": {
                         "type": "string",
-                        "description": "Model ID for the selected provider. Omit to use that provider's configured model.",
+                        "description": "Model ID for the selected account. Omit to use its saved default model.",
                     },
                     "backend": {
                         "type": "string", "enum": ["kiro", "opencode", "claude-code"],
-                        "description": "Agent provider. Omit to use the configured default provider.",
+                        "description": "Optional runtime constraint. Must match the selected account. Omit to derive it from the account.",
+                    },
+                    "profile_id": {
+                        "type": "string",
+                        "description": "Saved account ID from list_agent_accounts. Omit to use the Subagents default account.",
                     },
                     "group_id": {
                         "type": "string",
@@ -223,6 +233,11 @@ async def list_tools() -> list[Tool]:
                 },
                 "required": ["task_id", "task"],
             },
+        ),
+        Tool(
+            name="list_agent_accounts",
+            description="List saved agent accounts, their default models, and default accounts for ACP chats, subagents and Jobs. Pass profile_id to list models for one account.",
+            inputSchema={"type": "object", "properties": {"profile_id": {"type": "string"}}, "additionalProperties": False},
         ),
         Tool(
             name="manage_subagent_schedule",
@@ -345,6 +360,10 @@ async def list_tools() -> list[Tool]:
 
 @concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name == 'list_agent_accounts':
+        from src.services.provider_profiles import public_profiles, models
+        result = models(arguments['profile_id']) if arguments.get('profile_id') else public_profiles()
+        return [TextContent(type='text', text=json.dumps(result))]
     if name == "spawn_subagent":
         # Check if caller is a subagent and if spawning is allowed
         my_session = find_my_session_id()
@@ -369,6 +388,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             schedule_timezone=arguments.get('schedule_timezone', 'America/Los_Angeles'),
             wake_message=arguments.get('wake_message'),
             backend=arguments.get('backend'),
+            profile_id=arguments.get('profile_id'),
         )
     elif name == 'manage_subagent_schedule':
         my_session = find_my_session_id()

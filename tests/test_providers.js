@@ -40,6 +40,7 @@ async function main() {
         getNewSessionGroupId() { return 'chosen-group'; }, closeNewSessionModal() {},
         emitWithCsrf(...args) { emitted.push(args); }, showAlert(message) { alerts.push(message); },
         showModelModal(...args) { picked.push(args); },
+        providerProfiles: {pick(options) { picked.push(options); }},
         fetch(url, options) {
             requests.push({url, options});
             return Promise.resolve({ok: true, json: () => Promise.resolve({models: [{id: 'fixture/model', name: 'Fixture Model'}]})});
@@ -52,26 +53,26 @@ async function main() {
         extract('src/templates/chat.html', 'loadProviderModelPicker', '    '),
     ].join('\n'), sandbox);
     sandbox.applyProviderSettings({providers: definitions, default_backend: 'fixture'});
-    assert.equal(defaultSelect.value, 'fixture');
-    assert.equal(tiles.get('[data-provider="fixture"]').description.textContent, 'Graphical chat UI (fixture/model)');
-    assert.equal(tiles.get('[data-provider="opencode"]').style.display, 'none');
-    assert.equal(tiles.get('[data-provider="claude-code"]').description.textContent, 'Graphical chat UI (default)');
-    assert.equal(tiles.get('[data-provider="claude-code"]').style.display, '');
-    sandbox.createChatSession();
+    assert.equal(sandbox.window.defaultAgentProvider, 'fixture');
+    assert.equal(sandbox.window.agentProviders, definitions);
+    sandbox.createChatSession('selected-account', 'fixture/model');
     assert.equal(emitted[0][0], 'acp_create');
-    assert.equal(emitted[0][1].backend, 'fixture');
+    assert.equal(emitted[0][1].profile_id, 'selected-account');
+    assert.equal(emitted[0][1].model, 'fixture/model');
+    assert.equal(emitted[0][1].backend, undefined);
     assert.equal(emitted[0][1].group_id, 'chosen-group');
     sandbox.saveProviderValue('fixture_model', 'fixture/other');
     sandbox.loadProviderModelPicker();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(requests[0].options.headers['X-API-Key'], 'api-key');
     assert.deepEqual(JSON.parse(requests[0].options.body), {key: 'fixture_model', value: 'fixture/other'});
-    assert.equal(requests[1].url, '/api/providers/fixture/models');
-    assert.equal(requests[1].options.headers['X-API-Key'], 'api-key');
-    assert.equal(picked[0][0][0], 'fixture/model');
+    assert.equal(picked[0].backend, 'fixture');
+    assert.equal(picked[0].modelId, 'fixture/model');
+    assert.equal(picked[0].switching, true);
     sandbox.window._sessionProvider.capabilities.model_switch = false;
     sandbox.loadProviderModelPicker();
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 1);
+    assert.equal(picked.length, 1);
     assert.equal(alerts.length, 1);
     console.log('Provider-driven cards, settings, session creation, model picker, and capability guards passed');
 }

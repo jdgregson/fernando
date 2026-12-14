@@ -1793,6 +1793,7 @@ function openNewSessionModal(targetGroupId = null, keepSidebarOpen = false) {
     target.value = newSessionTargetGroupId;
     updateNewSessionTarget();
     document.getElementById('newSessionModal').classList.add('open');
+    providerProfiles.launcher(document.getElementById('chatAccountLauncher'), createChatSession);
     if (!keepSidebarOpen && window.innerWidth <= 500) document.getElementById('sidebar').classList.remove('open');
 }
 function updateNewSessionTarget() {

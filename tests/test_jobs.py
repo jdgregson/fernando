@@ -8,7 +8,7 @@ import pytest
 from src.services.jobs import JobController, JobStore, guidance
 
 
-MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6'}
+MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6', 'profile_id': 'fixture-kiro'}
 
 
 @pytest.fixture

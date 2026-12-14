@@ -31,7 +31,13 @@ class OpenCodeProvider(Provider):
     def launch(self, session, context_env, context_args):
         env = configured_environment()
         env.update(context_env)
-        config = {'permission': 'allow'}
+        from src.services.provider_profiles import current_account, environment, selected_model
+        account = current_account(session.profile_id, self.id, session.model)
+        session.profile_id = account['id']
+        session.model = selected_model(account['id'], session.model)
+        env.pop('OPENCODE_AUTH_CONTENT', None)
+        env.update(environment(session.profile_id))
+        config = {'permission': 'allow', 'enabled_providers': [account['provider']]}
         if session.model:
             config['model'] = session.model
         env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)

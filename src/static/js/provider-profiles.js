@@ -1,0 +1,537 @@
+window.providerProfiles = (() => {
+    const base = '/api/provider-profiles';
+    let quotaViews = [];
+    let renderGeneration = 0;
+    const cache = new Map();
+    const pending = new Map();
+    let cacheGeneration = 0;
+    const key = () => window.FERNANDO_API_KEY || apiKey;
+    function cached(path) {
+        const entry = cache.get(path);
+        return entry && entry.expires > Date.now() ? entry.value : null;
+    }
+    async function request(path, body) {
+        const cacheable = body === undefined && (path === base || path.endsWith('/models'));
+        if (!cacheable) return fetchData(path, body);
+        const saved = cached(path);
+        if (saved) return saved;
+        if (pending.has(path)) return pending.get(path);
+        const generation = cacheGeneration;
+        const loading = fetchData(path).then(result => {
+            if (generation === cacheGeneration) {
+                cache.set(path, {value: result, expires: Date.now() + 300000});
+                if (path === base) window.accountLauncherDefault = result.accounts.find(account => account.id === result.defaults.chat);
+            }
+            return result;
+        }).finally(() => {
+            if (pending.get(path) === loading) pending.delete(path);
+        });
+        pending.set(path, loading);
+        return loading;
+    }
+    async function fetchData(path, body) {
+        const response = await fetch(path, {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: {'X-API-Key': key(), 'Content-Type': 'application/json'},
+            ...(body === undefined ? {} : {body: JSON.stringify(body)})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Account request failed');
+        if (body !== undefined || result.status === 'complete') {
+            cacheGeneration++;
+            cache.clear();
+            pending.clear();
+        }
+        return result;
+    }
+    function element(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (className) node.className = className;
+        else if (tag === 'button') node.className = 'modal-close';
+        else if (tag === 'input') node.className = 'settings-input';
+        else if (tag === 'select') node.className = 'settings-select';
+        else if (tag === 'a') node.className = 'repository-link';
+        return node;
+    }
+    function dialog(title) {
+        const overlay = element('div', '', 'modal repository-dialog open');
+        const panel = element('div', '', 'modal-content');
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        panel.setAttribute('aria-label', title);
+        panel.append(element('div', title, 'modal-header'));
+        const body = element('div', '', 'modal-body repository-form');
+        const status = element('div', '', 'repository-description');
+        const actions = element('div', '', 'template-form-actions');
+        const close = element('button', 'Close');
+        close.onclick = () => overlay.remove();
+        actions.append(close);
+        body.append(status);
+        panel.append(body, actions);
+        overlay.append(panel);
+        document.body.append(overlay);
+        bindModalBackdrop(overlay, () => close.click());
+        overlay.addEventListener('keydown', event => {
+            if (event.key === 'Escape') close.click();
+        });
+        close.focus();
+        return {overlay, panel, status, actions, close, field(node) { body.insertBefore(node, status); }};
+    }
+    function field(label, node) {
+        const wrapper = element('label', '', 'repository-field');
+        wrapper.append(element('span', label, 'settings-label'));
+        wrapper.append(node);
+        return wrapper;
+    }
+    function report(view, error) {
+        view.status.textContent = error.message;
+        view.status.classList.add('repository-error');
+    }
+    async function render() {
+        const container = document.getElementById('authenticatedProfiles');
+        if (!container) return;
+        const generation = ++renderGeneration;
+        quotaViews.forEach(view => view.destroy());
+        quotaViews = [];
+        container.replaceChildren(element('p', 'Loading accounts...'));
+        const data = await request(base);
+        if (generation !== renderGeneration) return;
+        container.replaceChildren();
+        const accounts = data.accounts.filter(account => account.connected);
+        const defaults = document.getElementById('accountLaunchDefaults');
+        if (defaults) {
+            defaults.replaceChildren();
+            for (const [purpose, label] of [['chat', 'ACP chats'], ['subagent', 'Subagents'], ['job', 'Jobs']]) {
+                const select = element('select');
+                select.append(new Option('Choose an account', ''), ...accounts.map(account => new Option(account.name + ' · ' + runtimeName(account.backend), account.id)));
+                select.value = data.defaults[purpose];
+                select.onchange = async () => {
+                    select.disabled = true;
+                    await request(base + '/' + select.value + '/default', {purpose}).then(render).catch(error => {
+                        select.value = data.defaults[purpose];
+                        select.disabled = false;
+                        showAlert(error.message);
+                    });
+                };
+                defaults.append(field(label, select));
+            }
+        }
+        if (!accounts.length) {
+            container.append(element('p', 'No connected accounts.', 'repository-description'));
+            return;
+        }
+        const header = element('div', '', 'context-list-header provider-profile-row');
+        for (const label of ['Account', 'Capacity', '']) header.append(element('div', label));
+        container.append(header);
+        for (const profile of accounts) {
+            const card = element('div', '', 'context-list-row provider-profile-row');
+            const heading = element('div', '', 'provider-profile-identity');
+            heading.append(element('div', profile.name, 'mcp-server-name'));
+            const metadata = element('div', '', 'provider-profile-meta mcp-server-desc');
+            const provider = profile.provider === 'openai' ? 'OpenAI' : profile.provider;
+            const status = element('span', profile.backend === 'opencode' ? 'Credentials saved' : 'Connected', 'provider-profile-status');
+            status.classList.toggle('connected', status.textContent === 'Connected');
+            metadata.append(status);
+            metadata.append(element('span', profile.backend === 'opencode' ? provider + ' (OpenCode)' : runtimeName(profile.backend)));
+            heading.append(metadata);
+            card.append(heading);
+            const quota = element('div', '', 'provider-profile-quota');
+            card.append(quota);
+            const actions = element('div', '', 'repository-actions');
+            const details = element('button', '', 'icon-btn');
+            details.title = 'Edit';
+            details.setAttribute('aria-label', 'Edit account');
+            details.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>';
+            details.onclick = () => showDetails(profile);
+            actions.append(details);
+            const remove = element('button', '', 'icon-btn');
+            remove.title = 'Delete';
+            remove.setAttribute('aria-label', 'Delete account');
+            remove.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
+            remove.onclick = () => deleteAccount(profile);
+            actions.append(remove);
+            card.append(actions);
+            container.append(card);
+            if (profile.backend === 'opencode' && profile.provider === 'openai' && profile.type === 'oauth') {
+                const email = element('div', '', 'mcp-server-desc provider-profile-email');
+                heading.insertBefore(email, metadata);
+                const usage = createOpenAIUsage(quota, key(), {
+                    inline: true,
+                    onData(data) {
+                        email.textContent = data.email || '';
+                        profile.usage = data;
+                        status.textContent = 'Connected';
+                        status.classList.add('connected');
+                    },
+                    onError(error) {
+                        if (error.status === 401 && error.message === 'OpenAI authentication expired') {
+                            status.textContent = 'Authentication expired';
+                            status.classList.remove('connected');
+                        }
+                    }
+                });
+                quotaViews.push(usage);
+                usage.configure({backend: 'opencode', model: 'openai/', profileId: profile.id});
+            } else {
+                quota.append(element('div', profile.connected ? 'Quota unavailable' : 'Not connected', 'mcp-server-desc'));
+            }
+        }
+    }
+    function deleteAccount(account) {
+        const view = dialog('Delete account: ' + account.name);
+        view.field(element('p', 'Remove this saved account? Its default assignments will be cleared. Chats using it will need another account when reconnecting. Stored credentials and chat history will be kept.', 'repository-description'));
+        const remove = element('button', 'Delete account');
+        remove.onclick = async () => {
+            remove.disabled = true;
+            await request(base + '/' + account.id + '/delete', {}).then(() => {
+                view.overlay.remove();
+                return render();
+            }).catch(error => { report(view, error); remove.disabled = false; });
+        };
+        view.actions.prepend(remove);
+    }
+    function runtimeName(backend) {
+        return {'kiro': 'Kiro', 'opencode': 'OpenCode', 'claude-code': 'Claude Code'}[backend];
+    }
+    async function showDetails(account) {
+        const view = dialog('Account details');
+        view.panel.classList.add('provider-account-details');
+        const details = element('dl', '', 'provider-account-facts');
+        function detail(label, value) {
+            const row = element('div', '', 'context-info-section');
+            row.append(element('dt', label, 'settings-label context-info-label'), element('dd', value, 'context-info-value'));
+            details.append(row);
+        }
+        const values = [
+            ['Account', account.name],
+            ['Runtime', runtimeName(account.backend)],
+            ['Provider', account.backend === 'opencode' ? account.provider : runtimeName(account.backend)],
+            ['Authentication', account.type],
+            ['Plan', account.usage?.plan_type]
+        ];
+        for (const [label, value] of values) {
+            if (value) detail(label, value);
+        }
+        for (const window of account.usage?.windows || []) {
+            if (window.reset_at) detail(window.label + ' reset', new Date(window.reset_at * 1000).toLocaleString([], {hourCycle: 'h23'}));
+        }
+        view.field(details);
+        const reconnect = element('button', 'Sign in again');
+        reconnect.onclick = () => {
+            view.overlay.remove();
+            connectProfile(account);
+        };
+        view.actions.prepend(reconnect);
+        const model = element('select');
+        model.disabled = true;
+        model.append(new Option('Loading models...', ''));
+        const modelField = field('Default model', model);
+        modelField.querySelector('.settings-label').classList.add('context-info-label');
+        view.field(modelField);
+        view.status.setAttribute('role', 'status');
+        view.status.setAttribute('aria-live', 'polite');
+        const result = await request(base + '/' + account.id + '/models').catch(error => report(view, error));
+        if (!result || !view.overlay.isConnected) return;
+        model.replaceChildren(new Option('Choose a model', ''), ...result.models.map(item => new Option(item.name, item.id)));
+        model.options[0].disabled = true;
+        model.value = account.default_model || '';
+        model.disabled = false;
+        model.onchange = async () => {
+            if (model.disabled || !model.value || model.value === account.default_model) return;
+            const selected = model.value;
+            model.disabled = true;
+            view.status.classList.remove('repository-error');
+            view.status.textContent = 'Saving...';
+            await request(base + '/' + account.id + '/default-model', {model: selected}).then(() => {
+                account.default_model = selected;
+                if (window.accountLauncherDefault?.id === account.id) window.accountLauncherDefault.default_model = selected;
+                view.status.textContent = 'Saved';
+            }).catch(error => {
+                model.value = account.default_model || '';
+                report(view, error);
+            }).finally(() => { model.disabled = false; });
+        };
+    }
+    async function add() {
+        const view = dialog('Add account');
+        view.status.textContent = 'Loading supported providers...';
+        const catalog = await request(base + '/providers').catch(error => report(view, error));
+        if (!catalog) return;
+        const provider = element('select');
+        provider.append(...catalog.providers.map((p, index) => new Option(p.name, String(index))));
+        view.field(field('Provider', provider));
+        const name = element('input');
+        name.maxLength = 80;
+        name.placeholder = 'Optional label';
+        view.field(field('Account label', name));
+        view.status.textContent = '';
+        const save = element('button', 'Sign in');
+        save.onclick = async () => {
+            save.disabled = true;
+            const selected = catalog.providers[Number(provider.value)];
+            await request(base, {name: name.value.trim() || selected.name, backend: selected.backend, provider: selected.id}).then(async profile => {
+                view.overlay.remove();
+                await render();
+                connectProfile({...profile, backend: selected.backend, provider: selected.id});
+            }).catch(error => { report(view, error); save.disabled = false; });
+        };
+        view.actions.prepend(save);
+        provider.focus();
+    }
+    async function connectProfile(profile) {
+        const view = dialog('Sign in · ' + profile.name);
+        view.status.textContent = 'Discovering authentication methods...';
+        const catalog = await request(base + '/' + profile.id + '/catalog').catch(error => { report(view, error); });
+        if (!catalog) return;
+        const provider = catalog.providers.find(p => p.id === profile.provider);
+        if (!provider) { report(view, new Error('Provider is unavailable')); return; }
+        const method = element('select');
+        const prompts = element('div');
+        view.field(field('Authentication method', method));
+        view.field(prompts);
+        const connect = element('button', 'Authenticate');
+        view.actions.prepend(connect);
+        let inputs = {};
+        let secret;
+        function renderPrompts() {
+            prompts.replaceChildren();
+            inputs = {};
+            secret = null;
+            const selected = provider.methods[Number(method.value)];
+            for (const prompt of selected.prompts || []) {
+                const input = element(prompt.type === 'select' ? 'select' : 'input');
+                if (prompt.type === 'select') input.append(...prompt.options.map(o => new Option(o.label, o.value)));
+                else input.placeholder = prompt.placeholder || '';
+                inputs[prompt.key] = input;
+                const wrapper = field(prompt.message, input);
+                wrapper.dataset.promptKey = prompt.key;
+                prompts.append(wrapper);
+            }
+            const update = () => {
+                for (const prompt of selected.prompts || []) {
+                    const when = prompt.when;
+                    const visible = !when || (when.op === 'eq' ? inputs[when.key]?.value === when.value : inputs[when.key]?.value !== when.value);
+                    inputs[prompt.key].parentElement.hidden = !visible;
+                }
+            };
+            Object.values(inputs).forEach(input => { input.onchange = update; });
+            update();
+            if (selected.type === 'api') {
+                secret = element('input');
+                secret.type = 'password';
+                secret.autocomplete = 'off';
+                prompts.append(field('API key', secret));
+            }
+            const connected = provider.connected;
+            view.status.textContent = connected ? 'Connected' : '';
+            connect.textContent = connected ? 'Sign in again' : 'Sign in';
+        }
+        function renderMethods() {
+            const methods = provider.methods;
+            method.replaceChildren(...methods.map((m, index) => new Option(m.label, String(index))));
+            const headless = methods.findIndex(m => /headless/i.test(m.label));
+            if (headless >= 0) method.value = String(headless);
+            renderPrompts();
+        }
+        method.onchange = renderPrompts;
+        renderMethods();
+        connect.onclick = async () => {
+            connect.disabled = true;
+            view.close.disabled = true;
+            view.status.classList.remove('repository-error');
+            view.status.textContent = 'Starting authentication...';
+            const body = {provider: provider.id, method: Number(method.value),
+                inputs: Object.fromEntries(Object.entries(inputs).filter(([, input]) => !input.parentElement.hidden).map(([name, input]) => [name, input.value]))};
+            if (secret) { body.key = secret.value; secret.value = ''; }
+            const flow = await request(base + '/' + profile.id + '/authenticate', body).catch(error => {
+                report(view, error); connect.disabled = false;
+            });
+            delete body.key;
+            view.close.disabled = false;
+            if (!flow) return;
+            if (flow.status === 'complete') { view.overlay.remove(); await render(); return; }
+            view.close.onclick = async () => {
+                await request(base + '/' + profile.id + '/authentication/' + flow.id + '/cancel', {}).catch(error => { report(view, error); });
+                view.overlay.remove();
+                await render();
+            };
+            method.disabled = true;
+            view.status.textContent = flow.instructions;
+            const link = element('a', 'Open authorization page');
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            view.field(link);
+            let callbackShown = false;
+            function updateFlow(result) {
+                if (result.instructions) view.status.textContent = result.instructions;
+                if ('url' in result) link.hidden = !result.url;
+                if (result.url) {
+                    const url = new URL(result.url);
+                    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Unsupported authorization URL');
+                    link.href = url.href;
+                    const redirect = url.searchParams.get('redirect_uri');
+                    if (!callbackShown && redirect && ['localhost', '127.0.0.1'].includes(new URL(redirect).hostname)) showCallback();
+                }
+            }
+            function showCallback() {
+                callbackShown = true;
+                const callback = element('input');
+                callback.type = 'password';
+                callback.autocomplete = 'off';
+                view.field(element('div', 'If the browser redirects to an unreachable localhost page, paste that complete URL here.', 'repository-description'));
+                view.field(field('Callback URL', callback));
+                const submit = element('button', 'Submit callback');
+                submit.onclick = async () => {
+                    submit.disabled = true;
+                    await request(base + '/' + profile.id + '/authentication/' + flow.id, {callback_url: callback.value})
+                        .catch(error => { report(view, error); submit.disabled = false; });
+                    callback.value = '';
+                };
+                view.actions.prepend(submit);
+            }
+            updateFlow(flow);
+            if (flow.method === 'code') {
+                const code = element('input');
+                code.type = 'password';
+                code.autocomplete = 'off';
+                view.field(field('Authorization code', code));
+                const submit = element('button', 'Complete sign-in');
+                submit.onclick = async () => {
+                    submit.disabled = true;
+                    await request(base + '/' + profile.id + '/authentication/' + flow.id, {code: code.value})
+                        .catch(error => { report(view, error); submit.disabled = false; });
+                    code.value = '';
+                };
+                view.actions.prepend(submit);
+            }
+            const poll = async () => {
+                if (!view.overlay.isConnected) return;
+                const result = await request(base + '/' + profile.id + '/authentication/' + flow.id).catch(error => { report(view, error); });
+                if (!result) return;
+                if (result.status === 'complete') {
+                    view.overlay.remove();
+                    await render();
+                    return;
+                }
+                if (result.status === 'failed') { report(view, new Error(result.error)); return; }
+                updateFlow(result);
+                setTimeout(poll, 2000);
+            };
+            poll();
+        };
+    }
+    async function pick({backend = 'opencode', profileId, modelId, switching, onSelect}) {
+        const view = dialog(switching ? 'Current account and model' : 'New ' + runtimeName(backend) + ' chat');
+        const data = await request(base).catch(error => { report(view, error); });
+        if (!data) return;
+        const profile = element('select');
+        const accounts = data.accounts.filter(p => p.backend === backend && p.connected);
+        profile.append(...accounts.map(p => new Option(p.name + (backend === 'opencode' ? ' · ' + p.provider : ''), p.id)));
+        profile.prepend(new Option('Choose an account', ''));
+        profile.value = accounts.some(p => p.id === profileId) ? profileId : data.defaults.chat;
+        const model = element('select');
+        view.field(field('Account', profile));
+        view.field(field('Model', model));
+        const select = element('button', switching ? 'Apply' : 'Create chat');
+        select.disabled = true;
+        view.actions.prepend(select);
+        let generation = 0;
+        profile.onchange = async () => {
+            const current = ++generation;
+            select.disabled = true;
+            model.replaceChildren();
+            if (!profile.value) { view.status.textContent = 'Sign in to an account in Settings > Providers first.'; return; }
+            view.status.textContent = 'Loading models...';
+            const result = await request(base + '/' + profile.value + '/models').catch(error => { report(view, error); });
+            if (!result || current !== generation) return;
+            model.replaceChildren(...result.models.map(m => new Option(m.name, m.id)));
+            const preferred = profile.value === profileId && switching ? modelId : accounts.find(account => account.id === profile.value).default_model;
+            model.prepend(new Option('Choose a model', ''));
+            model.value = preferred || '';
+            select.disabled = !model.value;
+            view.status.textContent = result.models.length ? '' : 'No models are available for this account.';
+        };
+        model.onchange = () => { select.disabled = !model.value; };
+        select.onclick = async () => {
+            select.disabled = true;
+            await Promise.resolve(onSelect(profile.value, model.value)).then(() => view.overlay.remove())
+                .catch(error => { report(view, error); select.disabled = false; });
+        };
+        await profile.onchange();
+    }
+    async function launcher(container, onSelect) {
+        const token = {};
+        container.launchToken = token;
+        let accounts = [];
+        let touched = false;
+        let launching = false;
+        const account = element('select');
+        const model = element('select');
+        const status = element('div', '', 'mcp-server-desc');
+        let ready = false;
+        container.replaceChildren(field('Account', account), field('Model', model), status);
+        let generation = 0;
+        function showModels(result, selected) {
+            const choices = result?.models || [];
+            model.replaceChildren(new Option('Choose a model', ''), ...choices.map(item => new Option(item.name, item.id)));
+            if (selected && !result) model.append(new Option(selected, selected));
+            model.value = selected || '';
+            model.disabled = false;
+            ready = Boolean(model.value) && !launching;
+            status.textContent = model.value ? '' : 'Choose a model for this chat, or save a default in account details.';
+        }
+        async function chooseAccount() {
+            const current = ++generation;
+            ready = false;
+            model.disabled = true;
+            model.replaceChildren();
+            if (!account.value) { status.textContent = 'Select an account. Manage defaults in Settings > Providers.'; return; }
+            const path = base + '/' + account.value + '/models';
+            showModels(cached(path), accounts.find(item => item.id === account.value).default_model);
+            const result = await request(path).catch(error => {
+                if (current === generation && container.launchToken === token && container.isConnected) status.textContent = error.message;
+            });
+            if (!result || current !== generation || container.launchToken !== token || !container.isConnected) return;
+            showModels(result, model.value);
+        }
+        function populate(data) {
+            const selected = touched ? account.value : data.defaults.chat;
+            accounts = data.accounts.filter(item => item.connected !== false && window.agentProviders.some(provider => provider.id === item.backend && provider.enabled && provider.installed));
+            account.replaceChildren(new Option('Choose an account', ''), ...accounts.map(item => new Option(item.name + ' · ' + runtimeName(item.backend), item.id)));
+            account.value = selected;
+            if (!touched || !account.value) chooseAccount();
+        }
+        function launch(useDefaults) {
+            if (launching || (!useDefaults && !ready)) return;
+            launching = true;
+            ready = false;
+            if (useDefaults) onSelect();
+            else onSelect(account.value, model.value);
+        }
+        account.onchange = () => { touched = true; return chooseAccount(); };
+        model.onchange = () => { touched = true; ready = Boolean(model.value) && !launching; status.textContent = ''; };
+        const card = container.closest('.account-launch-card');
+        if (card) {
+            card.onclick = event => {
+                if (!event.target.closest('label, button, select, input, a, [role="combobox"]')) launch(!touched);
+            };
+            card.onkeydown = event => {
+                if (event.target === card && ['Enter', ' '].includes(event.key)) {
+                    event.preventDefault();
+                    launch(!touched);
+                }
+            };
+        }
+        const saved = cached(base);
+        const initial = window.accountLauncherDefault;
+        if (saved) populate(saved);
+        else if (initial) populate({accounts: [initial], defaults: {chat: initial.id}});
+        else status.textContent = 'Loading accounts...';
+        const data = await request(base).catch(error => {
+            if (container.launchToken === token && container.isConnected) status.textContent = error.message;
+        });
+        if (data && container.launchToken === token && container.isConnected) populate(data);
+    }
+    return {render, add, pick, request, launcher};
+})();

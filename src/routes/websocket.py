@@ -812,7 +812,7 @@ def register_handlers(socketio):
         backend = data.get("backend")
         group_id = data.get("group_id")
         try:
-            session_id = acp_manager.create_session(on_event=acp_on_event, model=model, backend=backend, group_id=group_id)
+            session_id = acp_manager.create_session(on_event=acp_on_event, model=model, backend=backend, group_id=group_id, profile_id=data.get('profile_id'))
         except (ValueError, OSError) as error:
             emit('error', {'message': str(error)})
             return

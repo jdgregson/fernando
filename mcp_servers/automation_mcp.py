@@ -32,6 +32,7 @@ async def list_tools() -> list[Tool]:
                     "body_contains": {"type": "string", "description": "Optional substring to match in email body"},
                     "fire_once": {"type": "boolean", "description": "If true, rule is deleted after first match (required for agent-created rules by default policy)"},
                     "ttl_hours": {"type": "number", "description": "Hours until rule expires (max 72 for agent-created rules)"},
+                    "profile_id": {"type": "string", "description": "Saved account ID from subagents.list_agent_accounts. Omit to use the Subagents default account."},
                 },
                 "required": ["name", "from_filter", "purpose"],
             },
@@ -64,6 +65,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             "action": arguments.get("action", "dispatch"),
             "fire_once": arguments.get("fire_once", True),
             "created_by": "agent",
+            "profile_id": arguments.get('profile_id'),
             "trigger": {
                 "type": "inbound",
                 "channel": "email",

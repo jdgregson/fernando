@@ -275,6 +275,7 @@ class ACPSession:
         self.id = session_id
         self.on_event = on_event
         self.backend = get_provider(backend).id
+        self.profile_id = None
         self.context_snapshot = None  # Last applied context, refreshed before every process launch
         self._mcp_server_names = ()
         self.pinned_messages = []
@@ -322,6 +323,7 @@ class ACPSession:
                 'mcp_status', 'session_loading', 'session_ready', 'session_working',
                 'session_ended', 'session_error', 'session_slept', 'session_restored', 'session_deleted', 'archived_preview',
                 'message_pins', 'authorization_request', 'authorization_state', 'session_status', 'session_renamed', 'mcp_selection',
+                'profile_changed',
             }
             record = bool(event.get('type')) and not transient
             record = record or event.get('method') == 'session/update' or bool((event.get('result') or {}).get('stopReason'))
@@ -344,6 +346,8 @@ class ACPSession:
                     self._on_interaction()
 
     def subscribe(self, register, offset=0):
+        from src.services.provider_profiles import current_account
+        account = current_account(self.profile_id, self.backend, self.model)
         with self._lock:
             register()
             if self._reloading:
@@ -359,6 +363,8 @@ class ACPSession:
             return {
                 'history': list(self.history[offset:]), 'history_length': len(self.history),
                 'sync_seq': self._stream.sequence, 'model': self.model, 'backend': self.backend,
+                'profile_id': account['id'] if account else None,
+                'profile_name': account['name'] if account else None,
                 'provider': self.provider.metadata(), 'mcp_status': self.mcp_startup.snapshot(),
                 'state': state, 'pending_authorizations': list(self.authorization.pending.values()),
                 'pins': list(self.pinned_messages),
@@ -374,7 +380,10 @@ class ACPSession:
     def _spawn_and_init(self):
         """Launch the selected provider and initialize ACP."""
         from src.services import context_templates, groups
-        self.provider.validate_start()
+        if self.backend == 'claude-code':
+            self.provider.require_installation()
+        else:
+            self.provider.validate_start()
         # Resume the same native conversation, but resolve tools and steering from
         # current settings/membership. Persisted snapshots describe the last launch;
         # they must not pin a chat to a deleted template or its previous group.
@@ -1225,14 +1234,27 @@ class ACPManager:
                 self._save_pid_map()
                 self._broadcast_sessions_list()
 
-    def create_session(self, on_event=None, model=None, backend=None, group_id=None, use_template_prompt=True):
-        from agent_backends import default_backend
-        backend = default_backend() if backend is None else backend
+    def create_session(self, on_event=None, model=None, backend=None, group_id=None, use_template_prompt=True, profile_id=None, purpose='chat'):
+        from src.services.provider_profiles import launch_selection
+        selection = launch_selection(profile_id, model, backend, purpose)
+        backend, model, profile_id = selection['backend'], selection['model'], selection['profile_id']
         from src.services import context_templates, groups
-        get_provider(backend).validate_start()
+        provider = get_provider(backend)
+        if backend == 'claude-code':
+            provider.require_installation()
+        else:
+            provider.validate_start()
         snapshot = context_templates.resolve(group_id, backend)
         session_id = str(uuid.uuid4())[:8]
         session = ACPSession(session_id, on_event=on_event, backend=backend)
+        from src.services.provider_profiles import require, selected_model
+        profile = require(profile_id, backend)
+        session.profile_id = profile['id']
+        if backend == 'claude-code':
+            provider.validate_start(profile['id'])
+        if model and backend == 'opencode' and not model.startswith(profile['provider'] + '/'):
+            raise ValueError('Select a model for the chosen account')
+        model = selected_model(profile['id'], model)
         session.context_snapshot = snapshot
         if group_id:
             groups.move_session_to_group('chat:' + session_id, group_id)
@@ -1338,6 +1360,8 @@ class ACPManager:
                 was_loaded = info.get("loaded", True)  # Default to loaded for backwards compat
             can_load = get_provider(backend).can_resume(acp_id)
             session = ACPSession(fernando_id, on_event=on_event_factory(fernando_id), backend=backend)
+            from src.services.provider_profiles import stored_account
+            session.profile_id = stored_account(info)
             session.last_interaction = info.get('last_interaction', 0) if isinstance(info, dict) else 0
             session.display_name = name
             session.context_snapshot = info.get('context_snapshot') if isinstance(info, dict) else None
@@ -1425,12 +1449,10 @@ class ACPManager:
                             if sid_val:
                                 acp_id = sid_val
                             # Also extract model from history events
-                            if not model and obj.get("model"):
+                            if obj.get("model"):
                                 model = obj["model"]
                             if obj.get('backend'):
                                 backend = get_provider(obj['backend']).id
-                            if acp_id and model:
-                                break
                 except OSError:
                     pass
                 if backend is None:
@@ -1670,6 +1692,11 @@ class ACPManager:
             return False
         if not session.provider.capabilities.model_switch:
             raise ValueError('This provider does not support model switching')
+        if session.backend == 'opencode':
+            from src.services.provider_profiles import current_account
+            account = current_account(session.profile_id, session.backend, session.model)
+            if not new_model.startswith(account['provider'] + '/'):
+                raise ValueError('Select the account for that provider before changing its model')
         with session._lock:
             if session._reloading:
                 raise ValueError('Chat is already reloading')
@@ -1687,6 +1714,29 @@ class ACPManager:
             daemon=True,
         ).start()
         return True
+
+    def switch_profile(self, session_id, profile_id, model):
+        from src.services.provider_profiles import require, models
+        profile = require(profile_id)
+        session = self.get_session(session_id)
+        if not session or not session.acp_session_id:
+            raise ValueError('An existing chat is required')
+        if profile['backend'] != session.backend:
+            raise ValueError('Select an account for this chat runtime')
+        if model not in {item['id'] for item in models(profile['id'])['models']}:
+            raise ValueError('Select a model available to the destination account')
+        with session._lock:
+            if session._reloading or session._is_prompting or session._turn_finishing or session._retry_pending or session._agent_message_queue:
+                raise ValueError('Wait for the chat to finish before switching accounts')
+            session._reloading = True
+            session.ready = False
+        session.stop()
+        session.profile_id = profile['id']
+        session.model = model
+        self._save()
+        session.publish_update({'type': 'profile_changed', 'profile_id': profile['id'], 'profile_name': profile['name'], 'model': model})
+        session.publish_update({'type': 'session_loading'})
+        threading.Thread(target=self._load_existing, args=(session_id, session, session.acp_session_id), daemon=True).start()
 
     def restart_session(self, session_id):
         session = self.get_session(session_id)
@@ -1785,6 +1835,7 @@ class ACPManager:
                 "acp_id": session.acp_session_id,
                 "name": session.display_name,
                 "backend": session.backend,
+                "current_account": session.profile_id,
                 "model": session.model,
                 "parent_id": relation.get('parent'),
                 "session_kind": session_kind,
@@ -1846,6 +1897,8 @@ class ACPManager:
             archived.pop(session_id)
             _save_archived_map(archived)
         session = ACPSession(session_id, on_event=on_event, backend=backend)
+        from src.services.provider_profiles import stored_account
+        session.profile_id = stored_account(info)
         session.display_name = info.get("name", "Chat-" + session_id)
         session.context_snapshot = info.get('context_snapshot')
         session.pinned_messages = list(info.get('pinned_messages', []))
@@ -2005,6 +2058,7 @@ class ACPManager:
             groups.move_session_to_group('chat:' + new_id, source_group)
         chat_history.fork(source.id, new_id, boundary)
         session = ACPSession(new_id, on_event=on_event, backend=source.backend)
+        session.profile_id = source.profile_id
         session.model = source.model
         session.context_snapshot = copy.deepcopy(source.context_snapshot)
         session.effort = source.effort
@@ -2076,6 +2130,7 @@ class ACPManager:
                     "name": s.display_name,
                     "model": s.model,
                     "backend": s.backend,
+                    "current_account": s.profile_id,
                     "loaded": s.is_loaded,
                     "last_interaction": s.last_interaction,
                     "context_snapshot": s.context_snapshot,

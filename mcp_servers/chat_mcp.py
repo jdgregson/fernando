@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fernando MCP server: chat/session utilities.
 
-Tools: schedule_resume, cancel_resume, set_chat_name, save_memory, attach_file, live_canvas,
+Tools: schedule_resume, cancel_resume, set_chat_name, save_memory, attach_file,
        search_conversations, get_conversation
 """
 import _mcp_common  # noqa: F401  (activates venv + sys.path)
@@ -96,17 +96,6 @@ async def list_tools() -> list[Tool]:
                 "required": ["session_id"],
             },
         ),
-        Tool(
-            name="live_canvas",
-            description="Render interactive HTML/CSS/JS inline in a sandboxed chat iframe; suitable for diagrams, visualizations and formatted code.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "html": {"type": "string", "description": "Complete HTML document to render (include <!DOCTYPE html>, <style>, <script> as needed)"},
-                },
-                "required": ["html"],
-            },
-        ),
     ] + JOB_TOOLS
 
 
@@ -158,9 +147,6 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     elif name == "get_conversation":
         conv = rag.get_conversation(arguments["session_id"], offset=arguments.get("offset", 0), limit=arguments.get("limit"))
         result = conv if conv is not None else {"error": "Session history not found"}
-    elif name == "live_canvas":
-        html = arguments["html"]
-        return [TextContent(type="text", text=f"IMPORTANT: To render this canvas, you MUST include the following code block verbatim in your response message (not in a tool call). Copy it exactly:\n\n```html-canvas\n{html}\n```")]
     else:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
     return [TextContent(type="text", text=json.dumps(result, indent=2))]

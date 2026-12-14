@@ -96,7 +96,16 @@ def save_meta_policy(policy):
 # ---------------------------------------------------------------------------
 
 def _load_rules():
-    return _load_json(RULES_FILE, [])
+    from src.services.provider_profiles import migrate_selection
+    rules = _load_json(RULES_FILE, [])
+    changed = False
+    for rule in rules:
+        if rule.get('backend') and not rule.get('profile_id'):
+            rule.update(migrate_selection(rule))
+            changed = True
+    if changed:
+        _save_rules(rules)
+    return rules
 
 
 def _save_rules(rules):
@@ -116,6 +125,11 @@ def validate_rule(rule, meta_policy=None):
     from src.services.providers import provider_ids
     if rule.get("backend") is not None and rule['backend'] not in provider_ids():
         return False, "Unknown agent provider"
+    if rule.get('profile_id'):
+        from src.services.provider_profiles import get
+        account = get(rule['profile_id'])
+        if not account or rule.get('backend') not in (None, account['backend']):
+            return False, 'Select an account for the requested runtime'
     if not isinstance(rule.get("allow_chat_targeting", False), bool):
         return False, "allow_chat_targeting must be a boolean"
     if rule.get("allow_chat_targeting") and rule.get("created_by") == "agent":
@@ -246,7 +260,7 @@ def _dispatch_inbound(rule, message, task):
                     raise RuntimeError(f"Email thread chat {session_id} is unavailable")
                 session = acp_manager.get_session(session_id)
         else:
-            session_id = acp_manager.create_session(on_event=acp_manager.default_on_event, backend=rule.get("backend"), use_template_prompt=False)
+            session_id = acp_manager.create_session(on_event=acp_manager.default_on_event, backend=rule.get("backend"), model=rule.get('model'), profile_id=rule.get('profile_id'), purpose='subagent', use_template_prompt=False)
             session = acp_manager.get_session(session_id)
             acp_manager.rename_session(session_id, "Email: " + (message.get("subject") or "(no subject)")[:120])
             threads[key] = {"session_id": session_id}
@@ -296,7 +310,7 @@ def _execute_rule(rule, inbound_message=None):
     write_task_json(workspace, task_id, task, context_file, additional)
     write_status_json(workspace)
     instructions_file = write_instructions(workspace, task_id, task, context_file, additional)
-    write_spawn_script(workspace, session_name, instructions_file, backend=rule.get('backend'))
+    write_spawn_script(workspace, session_name, instructions_file, model=rule.get('model'), backend=rule.get('backend'), profile_id=rule.get('profile_id'))
     run_immediately(session_name, instructions_file)
     return {"task_id": task_id, "workspace": workspace}
 
@@ -314,7 +328,7 @@ def _setup_schedule(rule):
     write_task_json(workspace, task_id, task, context_file, additional, schedule=schedule_str)
     write_status_json(workspace, scheduled=True)
     instructions_file = write_instructions(workspace, task_id, task, context_file, additional)
-    script_path = write_spawn_script(workspace, session_name, instructions_file, backend=rule.get('backend'))
+    script_path = write_spawn_script(workspace, session_name, instructions_file, model=rule.get('model'), backend=rule.get('backend'), profile_id=rule.get('profile_id'))
     if trigger.get("at"):
         schedule_at(script_path, trigger["at"])
         return {"task_id": task_id, "scheduled_at": trigger["at"]}

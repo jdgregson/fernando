@@ -1,9 +1,9 @@
 // --- ACP Chat Sessions ---
 
-function createChatSession(backend = window.defaultAgentProvider) {
+function createChatSession(profile_id, model) {
     const groupId = typeof getNewSessionGroupId === 'function' ? getNewSessionGroupId() : getActivePaneGroupId();
     closeNewSessionModal();
-    emitWithCsrf('acp_create', {backend, group_id: groupId});
+    emitWithCsrf('acp_create', {group_id: groupId, profile_id, model});
 }
 
 socket.on('acp_created', (data) => { openChatPane(data.session_id); });

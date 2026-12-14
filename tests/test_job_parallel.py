@@ -10,7 +10,7 @@ import pytest
 from src.services.jobs import JobController, JobStore, identifier
 
 
-MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6'}
+MODEL = {'backend': 'kiro', 'model': 'claude-sonnet-4.6', 'profile_id': 'fixture-kiro'}
 
 
 class Manager:

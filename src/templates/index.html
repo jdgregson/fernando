@@ -14,11 +14,14 @@
     <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.5.4/dist/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
     <script src="/static/vendor/wterm/wterm.bundle.js?v=0.5.7-20261202"></script>
     <link rel="stylesheet" href="/static/vendor/wterm/wterm.css?v=0.5.7-20261202" />
+    <link rel="stylesheet" href="/static/css/modal.css">
     <link rel="stylesheet" href="/static/css/index.css">
     <link rel="stylesheet" href="/static/css/chat-references.css">
     <link rel="stylesheet" href="/static/css/pane-layout.css">
-    <link rel="stylesheet" href="/static/css/openai-usage.css">
     <link rel="stylesheet" href="/static/css/repositories.css">
+    <link rel="stylesheet" href="/static/css/openai-usage.css">
+    <script src="/static/js/openai-usage.js"></script>
+    <script src="/static/js/provider-profiles.js"></script>
     <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
     <link rel="stylesheet" href="/static/css/select.css">
@@ -56,7 +59,6 @@
         <div class="top-bar-actions">
             <button id="kbdBtn" onclick="toggleKasmKeyboard(); this.blur()" aria-label="Toggle keyboard" title="Toggle keyboard"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg></button>
             <button id="resizeBtn" onclick="doFit(); this.blur()">⤢</button>
-            <div id="workspaceOpenAIUsage" hidden></div>
             <span id="workspaceLayoutActions" class="pane-layout-controls" aria-label="Pane layout"></span>
             <button id="settingsBtn" onclick="openSettings()">&#8203;<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1.08 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.08z"/></svg></button>
         </div>
@@ -183,12 +185,10 @@
                         <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="vertical-align:-4px;margin-right:6px"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</div>
                         <div class="session-card-desc">Tracked work with independent review</div>
                     </div>
-                    {% for provider in provider_settings.providers %}
-                    <div class="session-card" data-provider="{{ provider.id }}" onclick="createChatSession(this.dataset.provider)"{% if not provider.enabled or not provider.installed %} style="display: none"{% endif %}>
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:6px"><path d="{{ provider.icon_path }}"/></svg>{{ provider.name }} Chat</div>
-                        <div class="session-card-desc">Graphical chat UI ({{ provider.model }})</div>
+                    <div class="session-card account-launch-card" tabindex="0" role="group" aria-label="Chat. Press Enter to launch with defaults.">
+                        <div class="session-card-title">Chat</div>
+                        <div id="chatAccountLauncher" class="repository-form"></div>
                     </div>
-                    {% endfor %}
                 </div>
                 <div class="new-session-actions">
                     <button class="modal-close" onclick="closeNewSessionModal()">Cancel</button>
@@ -344,28 +344,29 @@
                     </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">
-                    <div class="settings-row">
-                        <label class="settings-label" for="defaultAgentProvider">Default provider</label>
-                        <select id="defaultAgentProvider" class="settings-select" onchange="saveProviderValue('default_backend', this.value)">
-                            {% for provider in provider_settings.providers if provider.enabled %}
-                            <option value="{{ provider.id }}"{% if provider.id == provider_settings.default_backend %} selected{% endif %}>{{ provider.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    <div id="authenticatedProfiles"></div>
+                    <button class="modal-close" onclick="providerProfiles.add()">+ Add account</button>
+                    <section class="settings-section account-defaults-section">
+                        <h3 class="settings-section-title">Default accounts</h3>
+                        <div id="accountLaunchDefaults" class="account-launch-defaults"></div>
+                    </section>
+                    <section class="settings-section">
+                    <h3 class="settings-section-title">Agent runtimes</h3>
+                    <div class="account-launch-defaults">
                     {% for provider in provider_settings.providers %}
-                    <div class="mcp-server-item settings-provider-card">
-                        <div style="display:flex;align-items:center;gap:10px;">
+                    <div class="repository-field">
+                        <span class="settings-label">{{ provider.name }}</span>
+                        <span class="settings-runtime-control">
+                            <label class="settings-runtime-activation" for="provider-{{ provider.id }}">
                             <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}>
-                            <label for="provider-{{ provider.id }}" style="display:flex;flex-direction:column;gap:2px;"><div class="mcp-server-name">{{ provider.name }}</div><div class="mcp-server-desc" data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</div></label>
-                        </div>
-                        <div class="settings-row" style="margin:0;padding-left:26px;">
-                            <label class="settings-label" for="provider-model-{{ provider.id }}">Model</label>
-                            <select id="provider-model-{{ provider.id }}" data-provider-model="{{ provider.id }}" data-setting="{{ provider.model_setting }}" class="settings-select" onchange="saveProviderValue(this.dataset.setting, this.value)"{% if not provider.enabled %} disabled{% endif %}>
-                                <option value="">{{ 'Loading...' if provider.enabled else 'Disabled' }}</option>
-                            </select>
-                        </div>
+                            <span>Activated</span>
+                            </label>
+                            <span class="mcp-server-desc settings-runtime-installation" data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</span>
+                        </span>
                     </div>
                     {% endfor %}
+                    </div>
+                    </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabMcp">
                     <div id="mcpServerList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
@@ -579,8 +580,7 @@
     </div>
 
     <script>window.FERNANDO_API_KEY = '{{ api_key }}';</script>
-    <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }};</script>
-    <script src="/static/js/openai-usage.js"></script>
+    <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }}; window.accountLauncherDefault = {{ launch_account | tojson }};</script>
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context.js"></script>

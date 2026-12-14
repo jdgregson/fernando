@@ -385,13 +385,15 @@ def write_instructions(workspace, task_id, task, context_file=None, additional_c
     return instructions_file
 
 
-def write_spawn_script(workspace, session_name, instructions_file, model=None, group_id=None, parent_session_id=None, backend=None):
-    from agent_backends import ROOT, default_backend
+def write_spawn_script(workspace, session_name, instructions_file, model=None, group_id=None, parent_session_id=None, backend=None, profile_id=None):
+    from agent_backends import ROOT
+    from src.services.provider_profiles import launch_selection
+    selection = launch_selection(profile_id, model, backend, 'subagent')
     script_path = f"{workspace}/spawn.sh"
     payload = {
         'task': f'Read the instructions from {instructions_file} and execute the task described there.',
-        'name': session_name, 'backend': backend or default_backend(),
-        'model': model, 'group_id': group_id, 'parent_session_id': parent_session_id,
+        'name': session_name, **selection,
+        'group_id': group_id, 'parent_session_id': parent_session_id,
     }
     payload_path = f'{workspace}/spawn.json'
     with open(payload_path, 'w') as stream:
