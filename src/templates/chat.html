@@ -65,6 +65,7 @@
             <div class="textarea-wrap">
                 <label id="chat-message-label" for="chat-message" hidden>Chat message</label>
                 <textarea id="chat-message" name="chat-message" aria-labelledby="chat-message-label" placeholder="Message Fernando..." rows="1" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
+                <div id="response-border" aria-hidden="true"></div>
                 <div id="slashMenu" style="display:none;position:absolute;bottom:100%;left:0;margin-bottom:4px;background:#1e2030;border:1px solid #333a50;border-radius:6px;padding:4px 0;z-index:100;min-width:160px;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:13px;"></div>
                 <div class="attach-btn" id="attachBtn" onclick="togglePlusMenu(event)"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>
                     <div class="plus-menu" id="plusMenu">
@@ -497,27 +498,15 @@
         button.setAttribute('aria-hidden', String(!visible));
     }
 
+    const responseBorder = document.getElementById('response-border');
+    new ResizeObserver(([entry]) => {
+        responseBorder.style.height = `${entry.borderBoxSize[0].blockSize}px`;
+    }).observe(document.getElementById('chat-message'), {box: 'border-box'});
+
     function updateResponseBorder(state) {
         const input = document.getElementById('chat-message');
-        if (state === 'working') {
-            input.classList.remove('chat-response-finishing');
-            input.classList.add('chat-responding');
-            return;
-        }
-        if (!input.classList.contains('chat-responding')) return;
-        const angle = parseFloat(getComputedStyle(input).getPropertyValue('--chat-activity-angle'));
-        input.style.setProperty('--chat-activity-tail', `${angle + 240}deg`);
-        input.classList.remove('chat-responding');
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            input.classList.add('chat-response-finishing');
-        }
+        input.classList.toggle('chat-responding', state === 'working');
     }
-
-    document.getElementById('chat-message').addEventListener('animationend', event => {
-        if (event.animationName !== 'chat-activity-finish') return;
-        event.target.classList.remove('chat-response-finishing');
-        event.target.style.removeProperty('--chat-activity-tail');
-    });
 
     function setStatus(state, text) {
         if (_replayingHistory) return;
@@ -528,9 +517,6 @@
         btn.style.color = state === 'working' ? '#fff' : '';
         if (state === 'ready') {
             isReady = true;
-            if (document.hasFocus()) {
-                document.getElementById('chat-message').focus();
-            }
             btn.classList.remove('disabled');
             btn.textContent = 'Send';
             btn.onclick = sendMessage;
@@ -539,7 +525,10 @@
         } else if (state === 'working') {
             isReady = true;
             btn.classList.remove('disabled');
-            btn.textContent = 'Stop';
+            const stopLabel = document.createElement('span');
+            stopLabel.className = 'stop-label';
+            stopLabel.textContent = 'Stop';
+            btn.replaceChildren(stopLabel);
             btn.onclick = stopGeneration;
             btn.style.background = '#a03030';
             btn.style.borderColor = '#511414';
