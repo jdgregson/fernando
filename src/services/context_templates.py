@@ -114,10 +114,17 @@ def _initial():
             if name not in imported_servers:
                 servers.pop(name)
     documents = {}
-    for directory in (steering_directory(HOME), ROOT / "steering"):
+    personal = steering_directory(HOME)
+    for directory in (personal, ROOT / "steering"):
         for path in sorted(directory.glob("**/*.md")):
+            if not path.is_file():
+                continue
             key = hashlib.sha256(str(path).encode()).hexdigest()[:12]
-            documents[key] = {"name": path.stem, "path": str(path), "global": False}
+            documents[key] = {
+                "name": path.stem,
+                "path": str(path),
+                "global": path == personal / "FERNANDO.md",
+            }
     return {"revision": 0, "documents": documents, "servers": servers, "templates": {}}
 
 
@@ -196,12 +203,6 @@ def save_config(data):
             raise ValueError("Steering files need a name")
         if not isinstance(item.get("path"), str) or not item["path"].strip():
             raise ValueError("Steering files need a path")
-        path = Path(item["path"]).expanduser()
-        if not path.is_absolute():
-            path = ROOT / path
-        item["path"] = str(path.resolve())
-        if not path.is_file():
-            raise ValueError(f"Steering file does not exist: {path}")
         if type(item.get("global", False)) is not bool:
             raise ValueError("Global selection must be a boolean")
     for name, item in data["servers"].items():
@@ -221,9 +222,6 @@ def save_config(data):
             raise ValueError("Templates need a name")
         if not isinstance(item.get("initial_prompt", ""), str):
             raise ValueError("Template initial prompt must be text")
-        item["documents"] = _ids(
-            item.get("documents", []), data["documents"], "steering"
-        )
         item.pop('servers', None)
     with _config_lock():
         current = get_config()
@@ -231,6 +229,19 @@ def save_config(data):
             raise ValueError(
                 "Context settings changed elsewhere. Reload and try again."
             )
+        previous = current["documents"]
+        for key, item in data["documents"].items():
+            if item["path"] == previous.get(key, {}).get("path"):
+                continue
+            path = ROOT / Path(item["path"]).expanduser()
+            if not path.is_file():
+                raise ValueError(f"Steering file does not exist: {path}")
+            item["path"] = str(path.resolve())
+        removed = previous.keys() - data["documents"].keys()
+        available = previous.keys() | data["documents"].keys()
+        for template in data["templates"].values():
+            selected = _ids(template.get("documents", []), available, "steering")
+            template["documents"] = [key for key in selected if key not in removed]
         data["revision"] = current["revision"] + 1
         _write(STORE, data)
         _push_to_harnesses(data)

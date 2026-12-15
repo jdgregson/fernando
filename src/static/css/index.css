@@ -1092,8 +1092,10 @@ button.notebook-delete-btn {
     border-radius: 6px;
 }
 
-.session-card:hover {
-    background: #143151;
+@media (hover: hover) and (pointer: fine) {
+    .session-card:hover {
+        background: #143151;
+    }
 }
 
 .session-card-title {

@@ -291,9 +291,10 @@ async function updateSteering(id, field, value) {
 }
 
 async function removeSteering(id) {
-    delete contextConfig.documents[id];
+    const documents = {...contextConfig.documents};
+    delete documents[id];
     try {
-        contextConfig = await contextAction('context_save', {config: contextConfig});
+        contextConfig = await contextAction('context_save', {config: {...contextConfig, documents}});
         renderSteeringList();
     } catch (error) {
         showToast('Failed to remove: ' + error.message);
