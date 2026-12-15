@@ -428,7 +428,6 @@ window.providerProfiles = (() => {
         const profile = element('select');
         const accounts = data.accounts.filter(p => p.backend === backend && p.connected);
         profile.append(...accounts.map(p => new Option(p.name + (backend === 'opencode' ? ' · ' + p.provider : ''), p.id)));
-        profile.prepend(new Option('Choose an account', ''));
         profile.value = accounts.some(p => p.id === profileId) ? profileId : data.defaults.chat;
         const model = element('select');
         view.field(field('Account', profile));
@@ -498,7 +497,7 @@ window.providerProfiles = (() => {
         function populate(data) {
             const selected = touched ? account.value : data.defaults.chat;
             accounts = data.accounts.filter(item => item.connected !== false && window.agentProviders.some(provider => provider.id === item.backend && provider.enabled && provider.installed));
-            account.replaceChildren(new Option('Choose an account', ''), ...accounts.map(item => new Option(item.name + ' · ' + runtimeName(item.backend), item.id)));
+            account.replaceChildren(...accounts.map(item => new Option(item.name + ' · ' + runtimeName(item.backend), item.id)));
             account.value = selected;
             if (!touched || !account.value) chooseAccount();
         }
