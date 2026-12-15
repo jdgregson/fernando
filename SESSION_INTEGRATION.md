@@ -41,5 +41,5 @@ Do not report completion while a required shared integration is missing or unver
 
 * `PANE_ARCHITECTURE.md`: shared host, adapter and bridge APIs.
 * `SERVICE_LIFECYCLE.md`: runtime/web ownership and restart rules.
-* `.kiro/steering/security.md`: authentication and CSRF.
+* [AGENTS.md](AGENTS.md#routing-and-security): authentication and CSRF.
 * `tests/test_pane_contract.js`, `tests/test_pane_native_focus.js`, `tests/test_new_session_target.js`: existing shared behavior checks.

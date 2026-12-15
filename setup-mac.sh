@@ -44,14 +44,18 @@ else
     ln -s "$REPO_DIR/jupyter/custom" "$jupyter_custom_dst"
     echo "  Symlinked $jupyter_custom_dst -> $REPO_DIR/jupyter/custom"
 fi
-instructions_dst="$HOME/.config/fernando/steering/instructions.md"
+instructions_dst="$HOME/.config/fernando/steering/FERNANDO.md"
+legacy_link="$HOME/.config/fernando/steering/instructions.md"
+if [ -L "$legacy_link" ] && [ "$(readlink "$legacy_link")" = "$REPO_DIR/instructions.md" ]; then
+    unlink "$legacy_link"
+fi
 if [ -L "$instructions_dst" ]; then
     echo "  Symlink already exists, skipping."
 elif [ -f "$instructions_dst" ]; then
     echo "  WARNING: $instructions_dst is a regular file, not a symlink. Remove it and re-run setup to use the repo copy."
 else
-    ln -s "$REPO_DIR/instructions.md" "$instructions_dst"
-    echo "  Symlinked $instructions_dst -> $REPO_DIR/instructions.md"
+    ln -s "$REPO_DIR/FERNANDO.md" "$instructions_dst"
+    echo "  Symlinked $instructions_dst -> $REPO_DIR/FERNANDO.md"
 fi
 
 echo "Registering the shared MCP bridge..."

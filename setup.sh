@@ -211,8 +211,12 @@ else
     sudo -u "$FERNANDO_USER" ln -s "$INSTALL_DIR/jupyter/custom" "$jupyter_custom_dst"
     gecho "Symlinked $jupyter_custom_dst -> $INSTALL_DIR/jupyter/custom"
 fi
-instructions_src="$INSTALL_DIR/instructions.md"
-instructions_dst="$FERNANDO_HOME/.config/fernando/steering/instructions.md"
+instructions_src="$INSTALL_DIR/FERNANDO.md"
+instructions_dst="$FERNANDO_HOME/.config/fernando/steering/FERNANDO.md"
+legacy_link="$FERNANDO_HOME/.config/fernando/steering/instructions.md"
+if [ -L "$legacy_link" ] && [ "$(readlink "$legacy_link")" = "$INSTALL_DIR/instructions.md" ]; then
+    sudo -u "$FERNANDO_USER" unlink "$legacy_link"
+fi
 if [ -L "$instructions_dst" ]; then
     gecho "Instructions symlink already exists at $instructions_dst, skipping."
 elif [ -f "$instructions_dst" ]; then
