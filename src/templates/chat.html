@@ -385,6 +385,9 @@
 
     socket.on('connected', (data) => {
         csrfToken = data.csrf_token;
+        if (document.getElementById('sessionMetaOverlay')?.classList.contains('open')) {
+            socket.emit('get_sessions', {csrf_token: csrfToken});
+        }
         if (historyOffset === 0) setStatus('connecting', 'Loading...');
         expectedSeq = -1;
         seqBuffer = {};
@@ -624,7 +627,45 @@
         
         renderSessionMetaContent();
         overlay.classList.add('open');
+        if (csrfToken) socket.emit('get_sessions', {csrf_token: csrfToken});
     }
+
+    socket.on('sessions_list', ({chat_sessions, session_groups, groups}) => {
+        if (!document.getElementById('sessionMetaOverlay')?.classList.contains('open')) return;
+        const chat = chat_sessions.find(item => item.id === sessionId);
+        const key = chat?.job_id ? 'job:' + chat.job_id : 'chat:' + sessionId;
+        const groupId = session_groups[key];
+        const group = groups.find(item => item.id === groupId);
+        document.getElementById('sessionMetaName').textContent = chat ? chat.name : 'Unavailable';
+        document.getElementById('sessionMetaGroup').textContent = groupId ? group?.name ?? 'Unavailable' : 'Ungrouped';
+        const details = document.getElementById('sessionMetaDetails');
+        details.replaceChildren();
+        if (!chat) return;
+        if (chat.applied_templates.length) {
+            addMetaRow(details, 'Applied templates', chat.applied_templates.join(', '));
+        }
+        if (chat.parent_id) {
+            const parent = chat_sessions.find(item => item.id === chat.parent_id);
+            const reference = 'chat:' + chat.parent_id;
+            const value = addMetaRow(details, 'Parent chat', reference);
+            const link = document.createElement('a');
+            link.className = 'session-meta-value clickable';
+            link.textContent = parent ? parent.name : reference;
+            link.href = '/chat/' + encodeURIComponent(chat.parent_id);
+            link.onclick = event => {
+                if (window.parent === window) return;
+                event.preventDefault();
+                document.getElementById('sessionMetaOverlay').classList.remove('open');
+                FernandoPane.revealReference(reference);
+            };
+            value.replaceChildren(link);
+        }
+        const status = chat.loaded ? chat.status : 'sleeping';
+        addMetaRow(details, 'Status', status[0].toUpperCase() + status.slice(1));
+        addMetaRow(details, 'Created', chat.created_at ? new Date(chat.created_at * 1000).toLocaleString(undefined, {
+            dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23'
+        }) : 'Unknown');
+    });
     
     function renderSessionMetaContent() {
         const body = document.getElementById('sessionMetaBody');
@@ -639,7 +680,8 @@
         sessionSection.className = 'session-meta-section';
         sessionSection.innerHTML = '<div class="session-meta-section-title">Session</div>';
         
-        // Session ID
+        addMetaRow(sessionSection, 'Chat name', 'Loading…').id = 'sessionMetaName';
+        addMetaRow(sessionSection, 'Group', 'Loading…').id = 'sessionMetaGroup';
         addMetaRow(sessionSection, 'Session ID', sessionId);
         
         // Backend
@@ -668,21 +710,9 @@
         
         body.appendChild(sessionSection);
 
-        const repositoryRow = document.createElement('div');
-        repositoryRow.className = 'session-meta-row';
-        const repositoryLink = document.createElement('a');
-        repositoryLink.className = 'session-meta-value clickable';
-        repositoryLink.textContent = 'Repository entitlements';
-        repositoryLink.href = '/?settings=repositories';
-        repositoryLink.onclick = event => {
-            if (window.parent !== window) {
-                event.preventDefault();
-                window.FernandoPane.openRepositories();
-                document.getElementById('sessionMetaOverlay').classList.remove('open');
-            }
-        };
-        repositoryRow.append(repositoryLink);
-        sessionSection.append(repositoryRow);
+        const details = document.createElement('div');
+        details.id = 'sessionMetaDetails';
+        sessionSection.append(details);
         
         // Stats section
         const statsSection = document.createElement('div');
@@ -756,6 +786,7 @@
         row.appendChild(labelEl);
         row.appendChild(valueEl);
         container.appendChild(row);
+        return valueEl;
     }
 
     let _stopClicks = [];

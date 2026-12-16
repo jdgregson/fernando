@@ -944,10 +944,13 @@ pre code.language-diff .diff-ctx { display: block; padding: 0 10px; min-width: f
 .session-meta-row:last-child { border-bottom: none; }
 
 .session-meta-label {
+    flex-shrink: 0;
+    margin-right: 12px;
     color: #888;
     font-size: 13px;
 }
 .session-meta-value {
+    overflow-wrap: anywhere;
     color: #c0caf5;
     font-size: 13px;
     font-weight: 500;

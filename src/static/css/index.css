@@ -1455,7 +1455,8 @@ button.notebook-delete-btn {
     outline: 2px dashed #3465a3;
     outline-offset: -2px;
 }
-.group-header {
+.group-header,
+.new-group-btn {
     padding: 10px 14px 10px 15px;
     border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
     min-height: 47px;
@@ -1559,14 +1560,8 @@ button.notebook-delete-btn {
     flex: 1;
 }
 .new-group-btn {
-    padding: 10px 15px;
     font-size: 12px;
     color: #6a8caf;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    border-top: 1px solid #143151;
 }
 .new-group-btn:hover {
     background: #091d35;

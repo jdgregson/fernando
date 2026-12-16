@@ -72,22 +72,26 @@ function draw() {
 }
 
 function beam(x, y, barHeight, width, now) {
-        const thickness = barHeight * .6;
-        const top = y - thickness / 2;
-        ctx.fillStyle = '#16000899';
-        ctx.fillRect(x, top + thickness, width, 4);
-        ctx.fillStyle = '#ff180036';
-        ctx.fillRect(x, top - 4, width, thickness + 8);
-        ctx.fillStyle = '#ff320075';
-        ctx.fillRect(x, top - 2, width, thickness + 4);
-        ctx.fillStyle = '#ff3700';
-        ctx.fillRect(x, top, width, thickness);
-        ctx.fillStyle = '#ffb34a';
-        ctx.fillRect(x, top, width, thickness * .7);
-        ctx.fillStyle = '#fffef2';
-        ctx.fillRect(x, top + thickness * .16, width, thickness * .38);
-        ctx.fillRect(x - 3, y - 3, 6, 6);
-        ctx.fillRect(x + width * (1 - (now % 180) / 180), top, Math.min(width, 16), thickness);
+    const radius = Math.min(5, barHeight * .3);
+    const extent = barHeight / 2 + 1;
+    const pulse = .85 * (.96 + .025 * Math.sin(now * .005) + .015 * Math.sin(now * .013));
+    const light = ctx.createLinearGradient(0, y - extent, 0, y + extent);
+    for (const side of [-1, 1]) {
+        for (const fraction of [0, .12, .25, .5, .75, 1]) {
+            const distance = radius + fraction * (extent - radius);
+            const glow = pulse * (1 - fraction) ** 2.15;
+            const core = 1 / (1 + Math.exp((distance - radius) / .48));
+            light.addColorStop(.5 + side * .5 * distance / extent, `rgba(255,0,0,${glow + core * (1 - glow)})`);
+        }
+        light.addColorStop(.5 + side * .4 * radius / extent, '#f00');
+    }
+    ctx.fillStyle = light;
+    ctx.fillRect(x, y - extent, width, extent * 2);
+    const edge = ctx.createLinearGradient(x - 1.5, 0, x, 0);
+    edge.addColorStop(0, '#ff000000');
+    edge.addColorStop(1, `rgba(255,0,0,${pulse})`);
+    ctx.fillStyle = edge;
+    ctx.fillRect(x - 1.5, y - extent, 1.5, extent * 2);
 }
 
 function drawParticles(now) {

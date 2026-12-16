@@ -303,7 +303,8 @@ class ACPSession:
         self._recording = True
         self._broadcasting = True  # gate for on_event dispatch
         self._last_activity = time.time()  # track last stdout data for stall detection
-        self.last_interaction = time.time()
+        self.created_at = time.time()
+        self.last_interaction = self.created_at
         self._on_interaction = None
         self._is_prompting = False  # True while waiting for agent response
         self._has_unread = False  # True when agent turn completed but user hasn't viewed
@@ -1362,6 +1363,7 @@ class ACPManager:
             session = ACPSession(fernando_id, on_event=on_event_factory(fernando_id), backend=backend)
             from src.services.provider_profiles import stored_account
             session.profile_id = stored_account(info)
+            session.created_at = info.get('created_at') if isinstance(info, dict) else None
             session.last_interaction = info.get('last_interaction', 0) if isinstance(info, dict) else 0
             session.display_name = name
             session.context_snapshot = info.get('context_snapshot') if isinstance(info, dict) else None
@@ -1840,6 +1842,7 @@ class ACPManager:
                 "parent_id": relation.get('parent'),
                 "session_kind": session_kind,
                 **(owner or {}),
+                "created_at": session.created_at,
                 "context_snapshot": session.context_snapshot,
                 **({'pinned_messages': session.pinned_messages} if session.pinned_messages else {}),
                 "archived_at": time.time()
@@ -1900,6 +1903,7 @@ class ACPManager:
         from src.services.provider_profiles import stored_account
         session.profile_id = stored_account(info)
         session.display_name = info.get("name", "Chat-" + session_id)
+        session.created_at = info.get('created_at')
         session.context_snapshot = info.get('context_snapshot')
         session.pinned_messages = list(info.get('pinned_messages', []))
         session.model = info.get('model', session.model)
@@ -1957,6 +1961,8 @@ class ACPManager:
                     "id": sid,
                     "name": s.display_name,
                     "history_count": len(s.history),
+                    "created_at": s.created_at,
+                    "applied_templates": [item['name'] for item in s.context_snapshot['templates']] if s.context_snapshot else [],
                     "scheduled_resume": getattr(s, 'scheduled_resume', None),
                     "loaded": s.is_loaded,
                     "status": s.get_status(),
@@ -2133,6 +2139,7 @@ class ACPManager:
                     "current_account": s.profile_id,
                     "loaded": s.is_loaded,
                     "last_interaction": s.last_interaction,
+                    "created_at": s.created_at,
                     "context_snapshot": s.context_snapshot,
                     **({'pinned_messages': s.pinned_messages} if s.pinned_messages else {}),
                 }
