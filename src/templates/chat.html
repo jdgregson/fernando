@@ -562,8 +562,8 @@
         const backend = window._sessionProvider?.name || 'Agent';
         parts.push(backend);
         parts.push(_sessionMetadata.contextTokens === undefined
-            ? sessionEventCount.toLocaleString() + ' events'
-            : _sessionMetadata.contextTokens.toLocaleString() + ' tokens');
+            ? sessionEventCount.toLocaleString() + 'e'
+            : _sessionMetadata.contextTokens.toLocaleString() + 't');
         const statsEl = document.getElementById('headerStats');
         statsEl.innerHTML = '';
         
