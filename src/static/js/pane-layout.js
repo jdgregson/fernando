@@ -495,12 +495,59 @@ const paneLayout = {
         this.dragDataType = null;
     },
 
+    addSidebarResizer() {
+        const sidebar = document.getElementById('sidebar');
+        const handle = document.createElement('div');
+        handle.className = 'sidebar-resizer pane-divider pane-divider-x';
+        handle.tabIndex = 0;
+        handle.setAttribute('role', 'separator');
+        handle.setAttribute('aria-label', 'Resize sidebar');
+        handle.setAttribute('aria-orientation', 'vertical');
+        handle.setAttribute('aria-valuemin', '180');
+        sidebar.appendChild(handle);
+        let preferred = Number(localStorage.getItem('sidebarWidth') ?? 250);
+        let width;
+        const apply = () => {
+            const max = Math.max(180, window.innerWidth - this.minimum(this.tree).width);
+            width = Math.round(Math.max(180, Math.min(preferred, max)));
+            sidebar.style.setProperty('--sidebar-width', width + 'px');
+            handle.setAttribute('aria-valuemax', max);
+            handle.setAttribute('aria-valuenow', width);
+        };
+        const resize = value => {
+            preferred = value;
+            apply();
+            preferred = width;
+        };
+        const save = () => localStorage.setItem('sidebarWidth', width);
+        handle.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            resize(width + (event.key === 'ArrowLeft' ? -10 : 10));
+            save();
+        });
+        let offset;
+        handle.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            event.preventDefault();
+            offset = width - event.clientX;
+            handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener('pointermove', event => {
+            if (handle.hasPointerCapture(event.pointerId)) resize(event.clientX + offset);
+        });
+        handle.addEventListener('lostpointercapture', save);
+        window.addEventListener('resize', apply);
+        apply();
+    },
+
     init() {
         const phone = /iPad|iPhone|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         this.columnsEnabled = !phone && window.innerWidth > 500;
         this.host = document.querySelector('.terminals-wrapper');
         this.host.classList.toggle('desktop-pane-layout', this.columnsEnabled);
         this.addControls();
+        if (this.columnsEnabled) this.addSidebarResizer();
         if (this.columnsEnabled) new ResizeObserver(() => this.render()).observe(this.host);
         document.addEventListener('dragend', () => this.endDrag());
         window.addEventListener('blur', () => this.endDrag());

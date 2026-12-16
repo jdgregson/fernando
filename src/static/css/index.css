@@ -231,6 +231,8 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 
 /* Row-sized segments meet across padding and the 1px row border. */
 .chat-session-item {
+    border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
+    padding-right: 14px;
     --tree-step: 14px;
     padding-left: calc(15px + var(--tree-depth, 0) * var(--tree-step));
 }
@@ -1454,7 +1456,8 @@ button.notebook-delete-btn {
     outline-offset: -2px;
 }
 .group-header {
-    padding: 10px 15px;
+    padding: 10px 14px 10px 15px;
+    border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
     min-height: 47px;
     cursor: pointer;
     display: flex;

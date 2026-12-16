@@ -71,6 +71,22 @@
     cursor: default;
 }
 .top-bar .pane-layout-controls button[hidden] { display: none; }
+.sidebar-resizer { display: none; }
+@media (min-width: 501px) {
+    .sidebar:has(> .sidebar-resizer) { width: var(--sidebar-width); }
+    .sidebar:not(.collapsed) > .sidebar-resizer {
+        display: block;
+        top: 0;
+        bottom: 0;
+        right: -1px;
+        width: 1px;
+    }
+    .sidebar-resizer::after {
+        content: '';
+        position: absolute;
+        inset: 0 -4px;
+    }
+}
 .pane-divider {
     position: absolute;
     z-index: 6;
