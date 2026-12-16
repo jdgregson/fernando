@@ -408,7 +408,7 @@ function setPaneType(paneNum, type) {
 
 // --- Session List ---
 function highlightSidebarItem(sessionKey, isSecondary, fast = false) {
-    const item = document.querySelector(`.session-item[data-session="${sessionKey}"]`);
+    const item = sessionKey == null ? null : document.querySelector(`.session-item[data-session="${sessionKey}"]`);
     
     if (isSecondary) {
         document.querySelectorAll('.session-item').forEach(el => el.classList.remove('secondary'));
@@ -439,7 +439,7 @@ function highlightSidebarItem(sessionKey, isSecondary, fast = false) {
 // Refresh both active and secondary highlights for split mode
 function refreshSidebarHighlights() {
     const active = paneController.sessionKey(activeTerminal);
-    if (active) highlightSidebarItem(active, false);
+    highlightSidebarItem(active, false);
     const secondary = new Set(paneController.visibleIds().filter(id => id !== activeTerminal).map(id => paneController.sessionKey(id)));
     document.querySelectorAll('.session-item').forEach(item => item.classList.toggle('secondary', item.dataset.session !== active && secondary.has(item.dataset.session)));
 }

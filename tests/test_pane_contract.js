@@ -228,6 +228,23 @@ test('one new adapter inherits sidebar, lifecycle, URL restoration, context, mob
     w.close();
 });
 
+test('empty focused pane clears selection and accepts the hidden chat after unsplit', t => {
+    const w = workspace();
+    t.after(() => w.close());
+    w.win._urlParamsProcessed = true;
+    w.win.updateSessionList([], [{id: 'aaaaaaaa', name: 'Chat A', loaded: false}], {});
+    const item = w.win.document.querySelector('[data-session="chat:aaaaaaaa"]');
+    item.click();
+    assert.equal(w.controller.sessionKey(1), 'chat:aaaaaaaa');
+    w.controller.toggleSplit();
+    assert.ok(item.matches('.secondary:not(.active)'));
+    w.controller.toggleSplit();
+    assert.ok(!item.matches('.secondary, .active'));
+    item.click();
+    assert.equal(w.controller.sessionKey(2), 'chat:aaaaaaaa');
+    assert.ok(item.matches('.active:not(.secondary)'));
+});
+
 test('existing adapters preserve reuse, terminal movement, sidebar actions, and notebook readiness', () => {
     const w = workspace();
     const {win, controller} = w;
