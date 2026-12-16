@@ -16,6 +16,7 @@ function extract(name) {
 const { document } = new JSDOM('<div id="message"></div>').window;
 let now = 100000;
 const context = vm.createContext({
+    window: document.defaultView, _replayingHistory: false, _suppressScroll: false,
     ToolPresentation: require('../src/static/js/tool_presentation.js'),
     document, Date: { now: () => now }, toolCalls: {},
     currentAssistantMsg: document.getElementById('message'),

@@ -41,6 +41,12 @@ body { display: flex; flex-direction: column; }
 .chat-header .header-stats { margin-left: auto; font-size: 12px; color: #aeb2b8; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
+@media (prefers-reduced-motion: no-preference) {
+    :root:is([data-mood="happy"], [data-mood="rage"]) .messages-viewport {
+        contain: paint;
+        will-change: translate;
+    }
+}
 .messages {
     flex: 1;
     overflow-x: hidden;

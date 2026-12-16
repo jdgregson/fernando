@@ -31,6 +31,7 @@
     <script src="/static/js/session-references.js"></script>
     <script src="/static/js/mcp-alert.js"></script>
     <script src="/static/js/tool_presentation.js"></script>
+    <script src="/static/js/chat-power.js" defer></script>
     <link rel="stylesheet" href="/static/css/mcp-alert.css">
 </head>
 <body>
@@ -913,6 +914,7 @@
                         bar.style.width = '100%';
                     }
                     if (status === 'failed' && bar) bar.style.background = '#552929d1';
+                    if (bar && !_isReplay && status === 'succeeded') window.chatToolFinish?.(bar, true);
                 } else if (status === 'skipped') {
                     stepEl.className = 'pw-step skipped';
                     stepEl.style = '';
@@ -1507,6 +1509,7 @@
         if (!_chunkRenderPending) {
             _chunkRenderPending = true;
             requestAnimationFrame(_renderCurrentChunk);
+            if (!_replayingHistory && !_suppressScroll) window.chatPower?.(currentContentDiv);
         }
         _scheduleCanvasActivation();
     }
@@ -1998,6 +2001,8 @@
         const presentation = ToolPresentation.present(tc.bridgeTitle, tc.bridgeInput);
         tc.title = presentation.title;
         if (rawInput) rawInput = presentation.input;
+        const finishing = status === 'completed' && tc.status !== status && !_replayingHistory && !_suppressScroll;
+        const finishBar = tc._bar;
         if (status) {
             tc.status = status;
             tc.statusSpan.className = 'tool-status ' + status;
@@ -2022,6 +2027,7 @@
             if (status === 'failed') bar.style.background = '#552929d1';
             tc._bar = null;
         }
+        if (finishing) window.chatToolFinish?.(finishBar || tc.statusSpan, !!finishBar);
         if ((status === 'completed' || status === 'failed') && tc._barStart) {
             const dur = (Math.max(0, (updatedAt ? updatedAt * 1000 : Date.now()) - tc._barStart) / 1000).toFixed(1);
             const durSpan = document.createElement('span');
