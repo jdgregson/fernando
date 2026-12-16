@@ -192,6 +192,10 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
     width: 100%;
 }
 
+.session-item[data-session="desktop"].active {
+    border-right-color: var(--group-color, #3465a3);
+}
+
 .session-item.deselecting::before {
     width: 0;
     transition: width 100ms ease-in;
@@ -230,9 +234,24 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 
 /* Row-sized segments meet across padding and the 1px row border. */
+#archiveSubagentFilter .session-item,
+.session-item[data-session="desktop"] {
+    box-sizing: border-box;
+    min-height: 49px;
+}
+#archiveSubagentFilter .session-item {
+    gap: 4px;
+}
+#archiveSubagentFilter input {
+    margin: 0;
+}
+#archiveSubagentFilter .session-item,
+.session-item[data-session="desktop"],
 .chat-session-item {
     border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
     padding-right: 14px;
+}
+.chat-session-item {
     --tree-step: 14px;
     padding-left: calc(15px + var(--tree-depth, 0) * var(--tree-step));
 }

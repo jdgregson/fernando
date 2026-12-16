@@ -60,6 +60,15 @@ def index():
     return render_template("index.html", sessions=sessions, api_key=api_key, provider_settings=get_provider_settings(), launch_account=launch_account)
 
 
+@bp.get("/api/chats/<session_id>/cache")
+def api_chat_cache(session_id):
+    from src.services.chat_cache import metrics
+
+    if not _check_api_key():
+        return {"error": "Unauthorized"}, 401
+    return metrics(session_id), 200, {"Cache-Control": "no-store"}
+
+
 @bp.get('/api/chats/<session_id>/download')
 def api_download_chat(session_id):
     from src.services import chat_history

@@ -329,7 +329,7 @@ class AgentMessageQueueTests(unittest.TestCase):
         self.assertEqual(self.session.history[-1]['text'], 'clean message')
         self.context.return_value = '[Pane context: changed while queued]'
         self.finish_turn()
-        self.context.assert_called_once_with(self.session.id)
+        self.context.assert_called_once_with(self.session.id, self.session)
         self.assertEqual(self.session._send.call_args.args[0]['params']['prompt'][0]['text'],
                          '[Pane context: changed while queued]\nclean message')
 

@@ -31,28 +31,30 @@ const sandbox = vm.createContext({
     ChatPins: {pinIcon: '<svg></svg>'},
     messagePins: {pins: new Set(), register() {}, toggle() {}},
 });
-vm.runInContext(['addUserMessage', 'showMsgContextMenu', 'formatMessageContext', 'showContinuationModal'].map(extract).join('\n'), sandbox);
+vm.runInContext(['addUserMessage', 'showMsgContextMenu', 'formatMessageContext', 'showContinuationModal', 'addMetaRow'].map(extract).join('\n'), sandbox);
 const prefix = '[Pane context: group_name: "<img src=x onerror=alert(1)>", group_members: notebook:project]';
 for (const collapsed of [false, true]) {
     const message = sandbox.addUserMessage(prefix + '\nRead the notebook.', collapsed);
     assert.equal(message.dataset.promptContext, prefix);
     if (collapsed) assert.equal(message.children[2].textContent, 'Read the notebook.');
     else assert.equal(message.renderedBody, 'Read the notebook.');
-    sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest(selector) { return selector === '.msg' ? message : null; }});
+    sandbox.showMsgContextMenu(10, 10, 1, 'user', {dataset: {}, closest(selector) { return selector === '.msg' ? message : null; }});
     body.children.at(-1).children[0].onclick();
     const modal = body.children.at(-1).children[0];
     assert.equal(modal.children[0].children[0].textContent, 'Message Context');
-    assert.equal(modal.children[1].textContent, 'Group: <img src=x onerror=alert(1)>\n\nGroup members\n  • Notebook: project');
+    assert.equal(modal.children[1].children[0].textContent, prefix);
     assert.equal(modal.children[1].innerHTML, undefined);
 }
 const plain = sandbox.addUserMessage('No prefix', false);
 assert.equal(plain.dataset.promptContext, '');
 assert.equal(plain.renderedBody, 'No prefix');
-sandbox.showMsgContextMenu(10, 10, 1, 'user', {closest(selector) { return selector === '.msg' ? plain : null; }});
+sandbox.showMsgContextMenu(10, 10, 1, 'user', {dataset: {}, closest(selector) { return selector === '.msg' ? plain : null; }});
 body.children.at(-1).children[0].onclick();
-assert.equal(body.children.at(-1).children[0].children[1].textContent, 'No context was attached to this message.');
+const emptyContext = body.children.at(-1).children[0].children[1].children[0];
+assert.equal(emptyContext.children[0].textContent, 'No context was attached to this message.');
 console.log('Per-message context hiding, menu, and safe modal rendering passed');
-assert.equal(sandbox.formatMessageContext('[Pane context: pane1: this chat, pane2: this chat, group_name: "fernando-dev", group_id: a5055f9f, group_color: #b8860b, group_members: notebook:fernando, chat:6b18013a (sleeping), chat:5c6b90f4]'), 'Pane 1: this chat\n\nPane 2: this chat\n\nGroup: fernando-dev\n\nGroup ID: a5055f9f\n\nGroup color: #b8860b\n\nGroup members\n  • Notebook: fernando\n  • Chat: 6b18013a (sleeping)\n  • Chat: 5c6b90f4');
+const context = '[Pane context: chat_id: 439deaad, pane1: chat:439deaad, pane4: chat:6b18013a, group_name: "[dev]"]';
+assert.equal(sandbox.addUserMessage(context + '\nHello', false).dataset.promptContext, context);
 let toggled = null;
 sandbox.messagePins.toggle = message => { toggled = message; };
 plain.dataset.pinKey = 'user:1:0';

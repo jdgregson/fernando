@@ -96,7 +96,7 @@ class ClaudeCodeProvider(Provider):
         params = {
             'cwd': str(ROOT), 'mcpServers': [],
             'configOptions': [{'configId': 'mode', 'value': 'bypassPermissions'}],
-            '_meta': {'claudeCode': {'options': options, 'emitRawSDKMessages': [{'type': 'system', 'subtype': 'init'}]}},
+            '_meta': {'claudeCode': {'options': options, 'emitRawSDKMessages': [{'type': 'system', 'subtype': 'init'}, {'type': 'assistant'}]}},
         }
         if native_id is not None:
             params['sessionId'] = native_id
@@ -166,6 +166,29 @@ class ClaudeCodeProvider(Provider):
         if method != '_claude/sdkMessage':
             return False
         message = params.get('message', {})
+        if message.get("type") == "assistant" and not message.get("parent_tool_use_id"):
+            response = message["message"]
+            usage = response.get("usage") or {}
+            keys = (
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+                "output_tokens",
+            )
+            if response.get("id") and all(
+                isinstance(usage.get(key), int) for key in keys
+            ):
+                session.publish_update(
+                    {
+                        "type": "claude_usage",
+                        "request": response["id"],
+                        "cached": usage["cache_read_input_tokens"],
+                        "written": usage["cache_creation_input_tokens"],
+                        "fresh": usage["input_tokens"]
+                        + usage["cache_creation_input_tokens"],
+                        "output": usage["output_tokens"],
+                    }
+                )
         if message.get('type') == 'system' and message.get('subtype') == 'init':
             for server in message.get('mcp_servers', []):
                 status = server.get('status')

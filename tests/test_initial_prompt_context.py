@@ -37,7 +37,7 @@ class InitialPromptContextTests(unittest.TestCase):
         ])
         manager._save = Mock()
         manager._save_pid_map = Mock()
-        session = Mock()
+        session = Mock(_prompt_fields={})
         manager.sessions = {'self': session}
         group_data = {
             'groups': [{'id': 'group', 'name': 'Project', 'color': 'b8860b'}],
@@ -62,8 +62,7 @@ class InitialPromptContextTests(unittest.TestCase):
             manager._start_new('self', session, 'Read the notebook.')
         session.send_prompt.assert_called_once_with(
             '[Pane context: chat_id: self, subagent_messages: 2 unread, group_name: "Project", '
-            'group_id: group, group_color: #b8860b, group_members: chat:self, '
-            'chat:asleep (sleeping), notebook:project, jupyter:analysis, terminal]\nRead the notebook.',
+            'group_id: group]\nRead the notebook.',
             initial_only=True,
         )
 

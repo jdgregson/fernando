@@ -667,6 +667,58 @@
         }) : 'Unknown');
     });
     
+    async function showCacheMetrics(section, sentAt) {
+        const status = addMetaRow(section, 'Cache usage', 'Loading…');
+        const response = await fetch('/api/chats/' + encodeURIComponent(sessionId) + '/cache', {
+            headers: {'X-API-Key': apiKey}, cache: 'no-store'
+        });
+        if (!response.ok) {
+            status.textContent = 'Request failed (' + response.status + ')';
+            return;
+        }
+        const data = await response.json();
+        const rate = (cached, fresh) => cached + fresh ? (100 * cached / (cached + fresh)).toFixed(1) + '%' : 'N/A';
+        if (sentAt && data.turns) {
+            status.parentElement.remove();
+            const item = data.turns[Math.round(sentAt * 1000)];
+            const timestamp = ms => new Date(ms).toLocaleString(undefined, {
+                dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23'
+            });
+            if (item?.completed) {
+                addMetaRow(section, 'Completed', timestamp(item.completed));
+                addMetaRow(section, 'Input reused', rate(item.actual, item.fresh));
+            }
+            addMetaRow(section, 'Predicted cached', item?.predicted?.toLocaleString() ?? 'Not recorded');
+            addMetaRow(section, 'Actual cached', item?.actual?.toLocaleString() ?? 'Unavailable');
+            addMetaRow(section, 'Actual fresh', item?.fresh?.toLocaleString() ?? 'Unavailable');
+            if (item?.age != null) addMetaRow(section, 'Idle before send', item.age.toLocaleString() + ' s');
+            return;
+        }
+        if (data.matched) {
+            addMetaRow(section, 'Matched turns', data.matched.toLocaleString());
+            addMetaRow(section, 'Total predicted cached', data.predicted.toLocaleString());
+            addMetaRow(section, 'Total actual cached', data.actual.toLocaleString());
+        }
+        if (!data.completed) {
+            status.textContent = 'Not reported';
+            return;
+        }
+        status.parentElement.remove();
+        const totals = document.createElement('div');
+        totals.className = 'session-meta-section';
+        totals.innerHTML = '<div class="session-meta-section-title">Conversation totals · Tokens</div>';
+        const input = data.totalCached + data.totalFresh;
+        addMetaRow(totals, 'Requests', data.requests.toLocaleString());
+        addMetaRow(totals, 'Cached input', data.totalCached.toLocaleString());
+        addMetaRow(totals, 'Uncached input', data.totalFresh.toLocaleString());
+        addMetaRow(totals, 'Total input', input.toLocaleString());
+        addMetaRow(totals, 'Input reused', rate(data.totalCached, data.totalFresh));
+        addMetaRow(totals, 'Output incl. reasoning', data.totalOutput.toLocaleString());
+        addMetaRow(totals, 'Total tokens', (input + data.totalOutput).toLocaleString());
+        section.before(totals);
+        if (!data.matched) section.remove();
+    }
+
     function renderSessionMetaContent() {
         const body = document.getElementById('sessionMetaBody');
         if (!body) return;
@@ -758,6 +810,11 @@
         }
         
         body.appendChild(statsSection);
+        const cacheSection = document.createElement('div');
+        cacheSection.className = 'session-meta-section';
+        cacheSection.innerHTML = '<div class="session-meta-section-title">Prompt cache</div>';
+        body.appendChild(cacheSection);
+        showCacheMetrics(cacheSection);
         
         // Context section (if we have working directory info)
         if (agentCwd) {
@@ -1311,7 +1368,15 @@
         contextBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span>View context</span>';
         contextBtn.onclick = () => {
             dismissMsgContextMenu();
-            showContinuationModal(formatMessageContext(label.closest('.msg').dataset.promptContext), 'Message Context');
+            const {body} = showContinuationModal('', 'Message Context');
+            formatMessageContext(body, label.closest('.msg').dataset.promptContext);
+            if (msgType === 'user' && label.dataset.sentAt) {
+                const section = document.createElement('div');
+                section.className = 'session-meta-section';
+                section.innerHTML = '<div class="session-meta-section-title">Message cache · Tokens</div>';
+                body.appendChild(section);
+                showCacheMetrics(section, Number(label.dataset.sentAt));
+            }
         };
         menu.appendChild(contextBtn);
         
@@ -2817,7 +2882,7 @@
     }
 
     function addUserMessage(text, collapsed, ts, turnIdx) {
-        const context = text.match(/^\[Pane context:[^\]]*\]\n/);
+        const context = text.match(/^\[Pane context:.*\]\n/);
         if (context) text = text.slice(context[0].length);
         // Increment turn index for each user message (unless explicitly provided)
         if (turnIdx !== undefined) {
@@ -2836,6 +2901,7 @@
         if (ts) _addTimestampSpan(label, ts);
         // Add context menu for forking
         el.appendChild(label);
+        if (ts) label.dataset.sentAt = ts;
         addMsgContextMenu(label, currentTurnIndex, 'user');
         messagePins.register(el, 'user', currentTurnIndex);
         if (collapsed) {
@@ -2892,31 +2958,18 @@
         scrollToBottom();
     }
 
-    function formatMessageContext(text) {
-        if (!text) return 'No context was attached to this message.';
-        const labels = {
-            pane1: 'Pane 1', pane2: 'Pane 2', group_name: 'Group',
-            group_id: 'Group ID', group_color: 'Group color',
-            group_members: 'Group members', subagent_messages: 'Child messages',
-        };
-        const content = text.replace(/^\[Pane context: /, '').replace(/\]$/, '');
-        const fields = [...content.matchAll(/(?:^|, )(pane[1-9][0-9]*|group_name|group_id|group_color|group_members|subagent_messages): /g)];
-        return fields.map((field, index) => {
-            const key = field[1];
-            const value = content.slice(field.index + field[0].length, fields[index + 1]?.index ?? content.length);
-            if (key === 'group_members') {
-                const members = value.split(', ').map(member => {
-                    const separator = member.indexOf(':');
-                    if (separator === -1) return '  • Terminal: ' + member;
-                    const type = member.slice(0, separator);
-                    const name = member.slice(separator + 1);
-                    const types = {notebook: 'Notebook', chat: 'Chat', jupyter: 'Jupyter'};
-                    return '  • ' + (types[type] || type) + ': ' + name;
-                });
-                return labels[key] + '\n' + members.join('\n');
-            }
-            return (key.startsWith('pane') ? 'Pane ' + key.slice(4) : labels[key]) + ': ' + (key === 'group_name' ? value.replace(/^"|"$/g, '') : value);
-        }).join('\n\n');
+    function formatMessageContext(body, text) {
+        const field = document.createElement('div');
+        field.className = 'session-meta-section';
+        if (text) {
+            field.textContent = text;
+        } else {
+            const note = document.createElement('small');
+            note.className = 'session-meta-value muted';
+            note.textContent = 'No context was attached to this message.';
+            field.appendChild(note);
+        }
+        body.appendChild(field);
     }
 
     function showContinuationModal(text, modalTitle = 'Continuation Message', actions = []) {

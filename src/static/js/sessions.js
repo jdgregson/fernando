@@ -78,7 +78,7 @@ function syncActiveChatPanes() {
     for (const pane of paneController.contextIds()) {
         const v = paneController.context(pane);
         let description = v.description;
-        if (v.type === 'chat') description = 'this chat';
+        if (v.type === 'chat') description = paneController.get(pane).contentKey;
         else if (v.type === 'jupyter') description = `Jupyter notebook "${v.notebook}"`;
         else if (v.type === 'notebook') description = `SilverBullet notebook "${v.notebook}"`;
         else if (v.type === 'terminal') description = `terminal session "${v.session || 'none'}"`;

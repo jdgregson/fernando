@@ -278,6 +278,8 @@ class ACPSession:
         self.profile_id = None
         self.context_snapshot = None  # Last applied context, refreshed before every process launch
         self._mcp_server_names = ()
+        self._prompt_fields = {}
+        self._context_used = 0
         self.pinned_messages = []
         self.proc = None
         self._on_process_change = None
@@ -330,6 +332,11 @@ class ACPSession:
             record = record or event.get('method') == 'session/update' or bool((event.get('result') or {}).get('stopReason'))
             provider_event = not event.get('type')
             if record and (not provider_event or self._recording):
+                update = (event.get('params') or {}).get('update') or {}
+                if update.get('sessionUpdate') == 'usage_update' and isinstance(update.get('used'), int):
+                    if update['used'] <= self._context_used * 0.75:
+                        self._prompt_fields = {}
+                    self._context_used = update['used']
                 event.setdefault('ts', time.time())
                 event.setdefault('event_id', uuid.uuid4().hex)
                 event.setdefault('model', self.model)
@@ -393,6 +400,8 @@ class ACPSession:
         context_env, context_args = context_templates.prepare(self.id, snapshot, self.backend)
         self.context_snapshot = snapshot
         self._mcp_server_names = tuple(snapshot['mcp_server_names'])
+        self._prompt_fields = {}
+        self._context_used = 0
         generation = self.mcp_startup.begin(snapshot['servers'])
         timer = threading.Timer(120, self.mcp_startup.unconfirmed, args=(
             generation, 'MCP startup has not been confirmed after 120 seconds. Its tools may be unavailable.',
@@ -494,6 +503,14 @@ class ACPSession:
         self.publish_update({'type': 'session_status', 'status': self.get_status()})
         self._last_activity = time.time()
         evt = {"type": "user_prompt", "text": text, "ts": time.time()}
+        if self.backend == "opencode" and (self.model or "").startswith("openai/"):
+            from src.services.chat_cache import forecast
+
+            evt["cache_forecast"] = forecast(self.history, self.model, evt["ts"])
+        elif self.backend == "claude-code":
+            from src.services.chat_cache import claude_forecast
+
+            evt['cache_forecast'] = claude_forecast(self.history, self.model, evt['ts'])
         if queue_id:
             evt['queue_id'] = queue_id
         if error_retry:
@@ -543,8 +560,8 @@ class ACPSession:
             if (not self._is_prompting and not self._turn_finishing and not self._reloading
                     and not self._retry_pending and self.ready and self._alive
                     and self.acp_session_id and not self._agent_message_queue):
-                context = acp_manager._initial_prompt_context(self.id)
-                self.send_prompt(context + '\n' + text)
+                context = acp_manager._initial_prompt_context(self.id, self)
+                self.send_prompt(context + '\n' + text if context else text)
                 return True
             for index, pending in enumerate(self._agent_message_queue):
                 if pending['type'] == 'user_message_queued':
@@ -637,8 +654,9 @@ class ACPSession:
                 return None
             evt = self._agent_message_queue.pop(0)
             if evt['type'] == 'user_message_queued':
-                context = acp_manager._initial_prompt_context(self.id)
-                self.send_prompt(context + '\n' + evt['text'], queue_id=evt['id'])
+                context = acp_manager._initial_prompt_context(self.id, self)
+                text = evt['text']
+                self.send_prompt(context + '\n' + text if context else text, queue_id=evt['id'])
             else:
                 self._deliver_agent_message(evt)
             return evt['id']
@@ -1283,55 +1301,54 @@ class ACPManager:
             self._save_pid_map()
             session.publish_update({"type": "session_ready"})
             if initial_prompt:
-                session.send_prompt(self._initial_prompt_context(session_id) + '\n' + initial_prompt, initial_only=True)
+                session.send_prompt(self._initial_prompt_context(session_id, session) + '\n' + initial_prompt, initial_only=True)
             session._drain_agent_messages()
         except Exception as e:
             logger.error(f"ACP session start failed: {e}")
             session.publish_update({"type": "session_error", "error": str(e)})
             self.destroy_session(session_id)
 
-    def _initial_prompt_context(self, session_id):
+    def _initial_prompt_context(self, session_id, session=None):
         from src.services import groups
-        from src.services.notebooks import list_notebooks
-        from src.services.pty_service import pty_service
-        from src.routes.websocket import _open_jupyter
 
-        parts = [f'chat_id: {session_id}']
+        fields = {"chat_id": session_id}
         with self._lock:
             for sessions, panes in reversed(list(self._pane_contexts.values())):
                 if session_id in sessions:
-                    parts.extend(f'{key}: {value}' for key, value in panes.items())
+                    fields.update(panes)
                     break
         unread = count_unread_child_messages(session_id)
         if unread:
-            parts.append(f'subagent_messages: {unread} unread')
+            fields["subagent_messages"] = f"{unread} unread"
         group_data = groups.get_all()
-        group_id = group_data['session_groups'].get('chat:' + session_id)
-        group = next((g for g in group_data['groups'] if g['id'] == group_id), None)
+        group_id = group_data["session_groups"].get("chat:" + session_id)
+        group = next((g for g in group_data["groups"] if g["id"] == group_id), None)
         if group:
-            color = group['color']
-            if not color.startswith('#'):
-                color = '#' + color
-            parts.append(f'group_name: "{group["name"]}", group_id: {group_id}, group_color: {color}')
-            chats = {'chat:' + chat['id']: chat['loaded'] for chat in self.list_sessions()}
+            fields["group_name"] = json.dumps(group["name"], ensure_ascii=False)
+            fields["group_id"] = group_id
             from src.services.jobs import store as job_store
-            jobs = job_store.list_sessions()
-            active_keys = set(pty_service.list_sessions()) | set(chats)
-            active_keys.update('job:' + job['id'] for job in jobs)
-            active_keys.update('notebook:' + nb['name'] for nb in list_notebooks() if nb['running'])
-            active_keys.update('jupyter:' + name for name in _open_jupyter.copy())
-            members = [
-                key + (' (sleeping)' if key in chats and chats[key] is False else '')
-                for key, gid in group_data['session_groups'].items()
-                if gid == group_id and key in active_keys
+
+            jobs = [
+                {
+                    "key": "job:" + job["id"],
+                    "name": job["name"],
+                    "state": "paused" if job["paused"] else job["state"],
+                }
+                for job in job_store.list_sessions()
+                if group_data["session_groups"].get("job:" + job["id"]) == group_id
             ]
-            if members:
-                parts.append('group_members: ' + ', '.join(members))
-            group_jobs = [{'key': 'job:' + job['id'], 'name': job['name'], 'state': 'paused' if job['paused'] else job['state']}
-                          for job in jobs if group_data['session_groups'].get('job:' + job['id']) == group_id]
-            if group_jobs:
-                parts.append('group_jobs: ' + json.dumps(group_jobs))
-        return '[Pane context: ' + ', '.join(parts) + ']'
+            if jobs:
+                fields["group_jobs"] = json.dumps(jobs)
+        previous = session._prompt_fields if session is not None else {}
+        parts = [
+            f"{key}: {value}"
+            for key, value in fields.items()
+            if previous.get(key) != value
+        ]
+        parts.extend(f"{key}: removed" for key in previous if key not in fields)
+        if session is not None:
+            session._prompt_fields = fields
+        return "[Pane context: " + ", ".join(parts) + "]" if parts else ""
 
     def checkpoint_restart(self):
         with self._lock:
