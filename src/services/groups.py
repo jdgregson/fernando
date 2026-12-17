@@ -28,7 +28,9 @@ def _save(data):
 def list_groups(archived=False):
     with _lock:
         data = _load()
-        return [g for g in data.get("groups", []) if bool(g.get("archived")) == archived]
+        return [
+            g for g in data.get("groups", []) if bool(g.get("archived")) == archived
+        ]
 
 
 def get_session_groups():
@@ -49,11 +51,17 @@ def get_all():
 def create_group(name, color="#7ea8e3", template_ids=None):
     if template_ids:
         from src.services.context_templates import get_config, _ids
-        template_ids = _ids(template_ids, get_config()['templates'], 'template')
+
+        template_ids = _ids(template_ids, get_config()["templates"], "template")
     with _lock:
         data = _load()
         group_id = str(uuid.uuid4())[:8]
-        group = {"id": group_id, "name": name, "color": color, "template_ids": template_ids or []}
+        group = {
+            "id": group_id,
+            "name": name,
+            "color": color,
+            "template_ids": template_ids or [],
+        }
         data.setdefault("groups", []).append(group)
         _save(data)
         return group
@@ -61,15 +69,16 @@ def create_group(name, color="#7ea8e3", template_ids=None):
 
 def set_templates(group_id, template_ids):
     from src.services.context_templates import get_config, _ids
-    template_ids = _ids(template_ids, get_config()['templates'], 'template')
+
+    template_ids = _ids(template_ids, get_config()["templates"], "template")
     with _lock:
         data = _load()
-        for group in data['groups']:
-            if group['id'] == group_id:
-                group['template_ids'] = template_ids
+        for group in data["groups"]:
+            if group["id"] == group_id:
+                group["template_ids"] = template_ids
                 _save(data)
                 return group
-    raise ValueError('Group does not exist')
+    raise ValueError("Group does not exist")
 
 
 def rename_group(group_id, new_name):
@@ -85,15 +94,15 @@ def rename_group(group_id, new_name):
 
 def set_auto_archive(group_id, enabled):
     if not isinstance(group_id, str) or type(enabled) is not bool:
-        raise ValueError('Invalid automatic archive setting')
+        raise ValueError("Invalid automatic archive setting")
     with _lock:
         data = _load()
-        for group in data['groups']:
-            if group['id'] == group_id and not group.get('archived'):
-                group['auto_archive_sleeping_chats'] = enabled
+        for group in data["groups"]:
+            if group["id"] == group_id and not group.get("archived"):
+                group["auto_archive_sleeping_chats"] = enabled
                 _save(data)
                 return group
-    raise ValueError('Active group does not exist')
+    raise ValueError("Active group does not exist")
 
 
 def set_group_color(group_id, color):
@@ -112,7 +121,9 @@ def delete_group(group_id):
         data = _load()
         data["groups"] = [g for g in data.get("groups", []) if g["id"] != group_id]
         session_groups = data.get("session_groups", {})
-        data["session_groups"] = {k: v for k, v in session_groups.items() if v != group_id}
+        data["session_groups"] = {
+            k: v for k, v in session_groups.items() if v != group_id
+        }
         _save(data)
 
 
@@ -123,8 +134,10 @@ def archive_group(group_id, active_chat_ids):
         if group is None or group.get("archived"):
             return None
         group["archived_members"] = [
-            key for key, gid in data.get("session_groups", {}).items()
-            if gid == group_id and (not key.startswith("chat:") or key[5:] in active_chat_ids)
+            key
+            for key, gid in data.get("session_groups", {}).items()
+            if gid == group_id
+            and (not key.startswith("chat:") or key[5:] in active_chat_ids)
         ]
         group["archived"] = True
         _save(data)

@@ -1,4 +1,4 @@
-# Agent providers
+# Installing and configuring agent providers
 
 Fernando supports Kiro, OpenCode, and Claude Code through independent ACP adapters. Any one provider can be the only installed provider. Kiro is optional.
 

@@ -1,0 +1,4 @@
+src/static/vendor/ace/
+src/static/vendor/wterm/wterm.bundle.js
+src/static/js/fake-idb-bundle.js
+silverbullet/Library/Atlas/atlas.plug.js

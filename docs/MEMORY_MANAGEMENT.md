@@ -31,7 +31,7 @@ Do not directly edit managed memory files. Manual edits bypass revision checks a
 
 ## Markdown format and context
 
-Memory remains in the global `~/.kiro/steering/memory.md` and cataloged project `MEMORY.md` files. The `# Fernando Memory v1` format uses an ID heading, JSON metadata and an indented Markdown list item for each entry. Indented continuation lines preserve arbitrary multiline content without interpreting headings inside an entry as record boundaries.
+Global memory lives in `~/.config/fernando/steering/memory.md`. Cataloged projects use `MEMORY.md`. The `# Fernando Memory v1` format uses an ID heading, JSON metadata and an indented Markdown list item for each entry. Indented continuation lines preserve arbitrary multiline content without interpreting headings inside an entry as record boundaries.
 
 The Markdown file is authoritative; the catalog stores locations and aliases, not a second copy of memory content. Ordinary legacy Markdown is imported on first access, preserving original source bytes in revision storage and complete entry text. Entries exceeding the size limit require an explicit migration rather than truncation.
 

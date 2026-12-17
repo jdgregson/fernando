@@ -5,11 +5,14 @@ import subprocess
 import threading
 import time
 import logging
+import requests
 
 logger = logging.getLogger("fernando.notebooks")
 
 _SILVERBULLET_IMAGE = "zefhemel/silverbullet@sha256:6c36ff15f2230dbe3bca7e5d0c85a59c7dc831ce694517850ed5797775824d71"
-_project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_project_root = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
 _CONFIG_PATH = os.path.join(_project_root, "data", "notebooks.json")
 _NOTEBOOKS_DIR = os.path.join(_project_root, "data", "notebooks")
 _BASE_PORT = 3001
@@ -17,7 +20,6 @@ _MAX_PORT = 3020
 _VALID_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 
 _lock = threading.Lock()
-# notebook_name -> {"port": int, "container": str}
 _running = {}
 
 
@@ -41,7 +43,6 @@ def _save_config(config):
 
 
 def _used_ports():
-    """Get ports used by running notebook containers."""
     ports = set()
     for info in _running.values():
         ports.add(info["port"])
@@ -60,17 +61,15 @@ def _allocate_port():
 
 
 def _sync_notebook_config(nb_dir):
-    """Copy SETTINGS.md, STYLES.md, and Library from the canonical repo copies."""
     import shutil
+
     for fname in ("SETTINGS.md", "STYLES.md"):
         dest = os.path.join(nb_dir, fname)
         src = os.path.join(_project_root, "silverbullet", fname)
         if os.path.exists(src):
-            # Remove existing symlink or file before copying
             if os.path.lexists(dest):
                 os.remove(dest)
             shutil.copy2(src, dest)
-    # Sync Library directory (merge, overwriting existing files)
     repo_lib = os.path.join(_project_root, "silverbullet", "Library")
     if os.path.exists(repo_lib):
         nb_lib = os.path.join(nb_dir, "Library")
@@ -84,7 +83,6 @@ def _sync_notebook_config(nb_dir):
 
 
 def _init_notebook_dir(notebook):
-    """Create notebook directory with default files if it doesn't exist."""
     nb_dir = os.path.join(_NOTEBOOKS_DIR, notebook)
     os.makedirs(nb_dir, exist_ok=True)
     index = os.path.join(nb_dir, "index.md")
@@ -92,22 +90,30 @@ def _init_notebook_dir(notebook):
         with open(index, "w") as f:
             f.write(f"# {notebook}\n\nWelcome to the {notebook} notebook.\n")
     _sync_notebook_config(nb_dir)
-    # Copy Library (Atlas plugin etc.) if not present
     lib_dir = os.path.join(nb_dir, "Library")
     if not os.path.exists(lib_dir):
         repo_lib = os.path.join(_project_root, "silverbullet", "Library")
         if os.path.exists(repo_lib):
             import shutil
+
             shutil.copytree(repo_lib, lib_dir)
 
 
 def _get_running_containers():
-    """Query Docker for running notebook containers and their ports."""
     try:
         result = subprocess.run(
-            ["docker", "ps", "--filter", "name=fernando-notebook-",
-             "--format", "{{.Names}} {{.Ports}}"],
-            capture_output=True, text=True, timeout=5,
+            [
+                "docker",
+                "ps",
+                "--filter",
+                "name=fernando-notebook-",
+                "--format",
+                "{{.Names}} {{.Ports}}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
         )
         containers = {}
         for line in result.stdout.strip().split("\n"):
@@ -117,13 +123,13 @@ def _get_running_containers():
             name = parts[0].replace("fernando-notebook-", "")
             port = None
             if len(parts) > 1:
-                import re
-                m = re.search(r':(\d+)->', parts[1])
+                m = re.search(r":(\d+)->", parts[1])
                 if m:
                     port = int(m.group(1))
             containers[name] = port
         return containers
-    except Exception:
+    except (OSError, subprocess.SubprocessError) as error:
+        logger.warning("Cannot list notebook containers: %s", type(error).__name__)
         return {}
 
 
@@ -133,11 +139,13 @@ def list_notebooks():
     result = []
     for name in config.get("notebooks", {}):
         port = running.get(name)
-        result.append({
-            "name": name,
-            "running": port is not None,
-            "port": port,
-        })
+        result.append(
+            {
+                "name": name,
+                "running": port is not None,
+                "port": port,
+            }
+        )
     return result
 
 
@@ -161,8 +169,21 @@ def delete_notebook(name):
         stop_notebook(name)
     del config["notebooks"][name]
     _save_config(config)
-    # Don't delete the data directory — just remove from config
     return None
+
+
+def _remove_container(container):
+    result = subprocess.run(
+        ["docker", "rm", "-f", container], capture_output=True, text=True, timeout=10
+    )
+    if result.returncode and "No such container" not in result.stderr:
+        logger.error(
+            "Cannot remove %s: Docker exited with status %d",
+            container,
+            result.returncode,
+        )
+        return False
+    return True
 
 
 def start_notebook(name):
@@ -173,12 +194,13 @@ def start_notebook(name):
         if name in _running:
             return _running[name], None
 
-        # Check if container is already running (e.g. survived a Flask restart)
         existing_port = _get_running_containers().get(name)
         if existing_port:
             info = {"port": existing_port, "container": _container_name(name)}
             _running[name] = info
-            logger.info(f"Re-registered existing notebook '{name}' on port {existing_port}")
+            logger.info(
+                f"Re-registered existing notebook '{name}' on port {existing_port}"
+            )
             return info, None
 
         port = _allocate_port()
@@ -186,36 +208,41 @@ def start_notebook(name):
         nb_dir = os.path.join(_NOTEBOOKS_DIR, name)
         _init_notebook_dir(name)
 
-        # Stop any leftover container with this name
-        subprocess.run(["docker", "rm", "-f", container],
-                       capture_output=True, timeout=10)
+        _remove_container(container)
 
         result = subprocess.run(
-            ["docker", "run", "-d",
-             "--name", container,
-             "-p", f"127.0.0.1:{port}:3000",
-             "-v", f"{nb_dir}:/space",
-             _SILVERBULLET_IMAGE],
-            capture_output=True, text=True, timeout=30,
+            [
+                "docker",
+                "run",
+                "-d",
+                "--name",
+                container,
+                "-p",
+                f"127.0.0.1:{port}:3000",
+                "-v",
+                f"{nb_dir}:/space",
+                _SILVERBULLET_IMAGE,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if result.returncode != 0:
             return None, f"Failed to start container: {result.stderr.strip()}"
 
-        # Wait for SilverBullet to respond
         ready = False
         for _ in range(30):
             try:
-                import requests as req
-                resp = req.get(f"http://localhost:{port}/", timeout=1)
+                resp = requests.get(f"http://localhost:{port}/", timeout=1)
                 if resp.status_code == 200:
                     ready = True
                     break
-            except Exception:
-                pass
+            except (requests.ConnectionError, requests.Timeout):
+                logger.debug("Waiting for SilverBullet on port %s", port)
             time.sleep(0.2)
 
         if not ready:
-            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+            _remove_container(container)
             return None, "Container started but SilverBullet didn't become ready"
 
         info = {"port": port, "container": container}
@@ -228,16 +255,14 @@ def stop_notebook(name):
     with _lock:
         info = _running.pop(name, None)
         container = info["container"] if info else _container_name(name)
-        subprocess.run(["docker", "rm", "-f", container],
-                       capture_output=True, timeout=10)
-        logger.info(f"Stopped notebook '{name}'")
+        if _remove_container(container):
+            logger.info(f"Stopped notebook '{name}'")
 
 
 def get_notebook_port(name):
     info = _running.get(name)
     if info:
         return info["port"]
-    # Fallback: check Docker directly (survives Flask restarts)
     port = _get_running_containers().get(name)
     if port:
         _running[name] = {"port": port, "container": _container_name(name)}
@@ -245,17 +270,20 @@ def get_notebook_port(name):
 
 
 def stop_all():
-    """Stop all running notebook containers. Called on shutdown."""
     for name in list(_running.keys()):
         stop_notebook(name)
 
 
-notebook_service = type("NotebookService", (), {
-    "list_notebooks": staticmethod(list_notebooks),
-    "create_notebook": staticmethod(create_notebook),
-    "delete_notebook": staticmethod(delete_notebook),
-    "start_notebook": staticmethod(start_notebook),
-    "stop_notebook": staticmethod(stop_notebook),
-    "get_notebook_port": staticmethod(get_notebook_port),
-    "stop_all": staticmethod(stop_all),
-})()
+notebook_service = type(
+    "NotebookService",
+    (),
+    {
+        "list_notebooks": staticmethod(list_notebooks),
+        "create_notebook": staticmethod(create_notebook),
+        "delete_notebook": staticmethod(delete_notebook),
+        "start_notebook": staticmethod(start_notebook),
+        "stop_notebook": staticmethod(stop_notebook),
+        "get_notebook_port": staticmethod(get_notebook_port),
+        "stop_all": staticmethod(stop_all),
+    },
+)()

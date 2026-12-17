@@ -1,18 +1,14 @@
-"""Document generation helpers for PDF and DOCX from markdown-like content."""
-
 import re
 import os
 
 
 def _parse_lines(content):
-    """Parse markdown-like content into structured blocks."""
     blocks = []
     lines = content.split("\n")
     i = 0
     while i < len(lines):
         line = lines[i]
 
-        # Code block
         if line.strip().startswith("```"):
             code_lines = []
             i += 1
@@ -23,28 +19,28 @@ def _parse_lines(content):
             i += 1
             continue
 
-        # Image
         img_m = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$", line.strip())
         if img_m:
             blocks.append(("image", img_m.group(2), img_m.group(1)))
             i += 1
             continue
 
-        # Headings
         m = re.match(r"^(#{1,3})\s+(.*)", line)
         if m:
             blocks.append(("heading", len(m.group(1)), m.group(2).strip()))
             i += 1
             continue
 
-        # Horizontal rule
         if re.match(r"^-{3,}\s*$", line.strip()):
             blocks.append(("hr",))
             i += 1
             continue
 
-        # Table
-        if "|" in line and i + 1 < len(lines) and re.match(r"^\|?[\s\-:|]+\|", lines[i + 1]):
+        if (
+            "|" in line
+            and i + 1 < len(lines)
+            and re.match(r"^\|?[\s\-:|]+\|", lines[i + 1])
+        ):
             rows = []
             while i < len(lines) and "|" in lines[i]:
                 cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
@@ -54,7 +50,6 @@ def _parse_lines(content):
             blocks.append(("table", rows))
             continue
 
-        # Bullet list
         if re.match(r"^\s*[-*]\s+", line):
             items = []
             while i < len(lines) and re.match(r"^\s*[-*]\s+", lines[i]):
@@ -63,7 +58,6 @@ def _parse_lines(content):
             blocks.append(("bullet", items))
             continue
 
-        # Numbered list
         if re.match(r"^\s*\d+\.\s+", line):
             items = []
             while i < len(lines) and re.match(r"^\s*\d+\.\s+", lines[i]):
@@ -72,7 +66,6 @@ def _parse_lines(content):
             blocks.append(("number", items))
             continue
 
-        # Paragraph (skip blank lines)
         if line.strip():
             blocks.append(("para", line))
         i += 1
@@ -81,13 +74,12 @@ def _parse_lines(content):
 
 
 def _inline_parts(text):
-    """Split text into (style, text) parts for bold/italic/code."""
     parts = []
     pattern = re.compile(r"(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`)")
     last = 0
     for m in pattern.finditer(text):
         if m.start() > last:
-            parts.append(("normal", text[last:m.start()]))
+            parts.append(("normal", text[last : m.start()]))
         if m.group(2):
             parts.append(("bold", m.group(2)))
         elif m.group(3):
@@ -101,18 +93,16 @@ def _inline_parts(text):
 
 
 def create_pdf(path, content, title=None):
-    """Create a PDF from markdown-like content using fpdf2."""
     from fpdf import FPDF
 
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=20)
     pdf.add_page()
 
-    # Unicode fonts
     FONTS_DIR = "/usr/share/fonts/truetype/dejavu"
     pdf.add_font("DejaVu", "", os.path.join(FONTS_DIR, "DejaVuSans.ttf"))
     pdf.add_font("DejaVu", "B", os.path.join(FONTS_DIR, "DejaVuSans-Bold.ttf"))
-    pdf.add_font("DejaVu", "I", os.path.join(FONTS_DIR, "DejaVuSerif.ttf"))  # Serif as italic stand-in
+    pdf.add_font("DejaVu", "I", os.path.join(FONTS_DIR, "DejaVuSerif.ttf"))
     pdf.add_font("DejaVuMono", "", os.path.join(FONTS_DIR, "DejaVuSansMono.ttf"))
     pdf.add_font("DejaVuMono", "B", os.path.join(FONTS_DIR, "DejaVuSansMono-Bold.ttf"))
     FONT = "DejaVu"
@@ -197,17 +187,17 @@ def create_pdf(path, content, title=None):
             line_h = 6
 
             def _row_height(row, font_style):
-                """Calculate the max height needed for a row."""
                 max_lines = 1
                 for cell in row:
                     pdf.set_font(FONT, font_style, 10)
-                    lines = pdf.multi_cell(col_w, line_h, cell, border=0, dry_run=True, output="LINES")
+                    lines = pdf.multi_cell(
+                        col_w, line_h, cell, border=0, dry_run=True, output="LINES"
+                    )
                     if len(lines) > max_lines:
                         max_lines = len(lines)
                 return max_lines * line_h
 
             def _render_row(row, font_style, fill=False):
-                """Render a row with equal-height cells using multi_cell."""
                 if fill:
                     pdf.set_fill_color(230, 230, 230)
                 row_h = _row_height(row, font_style)
@@ -216,9 +206,13 @@ def create_pdf(path, content, title=None):
                 for j, cell in enumerate(row):
                     pdf.set_font(FONT, font_style, 10)
                     pdf.set_xy(x_start + j * col_w, y_start)
-                    # Draw cell border/fill background
-                    pdf.rect(x_start + j * col_w, y_start, col_w, row_h, "DF" if fill else "D")
-                    # Render wrapped text inside
+                    pdf.rect(
+                        x_start + j * col_w,
+                        y_start,
+                        col_w,
+                        row_h,
+                        "DF" if fill else "D",
+                    )
                     pdf.multi_cell(col_w, line_h, cell, border=0)
                 pdf.set_xy(x_start, y_start + row_h)
 
@@ -233,14 +227,11 @@ def create_pdf(path, content, title=None):
 
 
 def create_docx(path, content, title=None):
-    """Create a DOCX from markdown-like content using python-docx."""
     from docx import Document
     from docx.shared import Pt, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
 
     doc = Document()
 
-    # Style defaults
     style = doc.styles["Normal"]
     style.font.name = "Calibri"
     style.font.size = Pt(11)
@@ -295,6 +286,7 @@ def create_docx(path, content, title=None):
             img_path = block[1]
             if os.path.isfile(img_path):
                 from docx.shared import Inches
+
                 doc.add_picture(img_path, width=Inches(6))
 
         elif kind == "table":

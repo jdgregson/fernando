@@ -1,5 +1,3 @@
-"""Small stdio server for native context-isolation tests (no external services)."""
-
 import asyncio
 import sys
 

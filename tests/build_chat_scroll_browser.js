@@ -1,8 +1,14 @@
-const fs = require('node:fs');
-const source = fs.readFileSync('src/templates/chat.html', 'utf8');
-const state = source.slice(source.indexOf('    let _userScrolledUp = false;'), source.indexOf('    let _suppressScroll = false;'));
-const follow = source.slice(source.indexOf('    function scrollToBottom(force)'), source.indexOf('    function collapseCodeBlocks('));
-const pill = fs.readFileSync('src/static/js/scroll-pill.js', 'utf8');
+const fs = require("node:fs");
+const source = fs.readFileSync("src/templates/chat.html", "utf8");
+const state = source.slice(
+  source.indexOf("    let _userScrolledUp = false;"),
+  source.indexOf("    let _suppressScroll = false;"),
+);
+const follow = source.slice(
+  source.indexOf("    function scrollToBottom(force)"),
+  source.indexOf("    function collapseCodeBlocks("),
+);
+const pill = fs.readFileSync("src/static/js/scroll-pill.js", "utf8");
 const script = `
 const CopyControls = {observe() {}};
 ${state}
@@ -110,4 +116,7 @@ window.run = async () => {
     return results;
 };
 `;
-fs.writeFileSync('/tmp/opencode/chat-scroll-browser.html', `<!doctype html><meta charset="utf-8"><title>Chat scroll regression fixture</title><style>body{background:#171717;color:#eee;font:16px sans-serif}#messages{height:400px;width:600px;overflow:auto;background:#292929}#messages>div{border-bottom:1px solid #555;box-sizing:border-box}.scroll-pill{position:absolute;right:0;width:8px;background:#888}.scroll-pill.dragging{background:#aaa}</style><h1>Chat scroll regression fixture</h1><div style="position:relative;width:620px"><div id="messages"></div></div><pre id="result"></pre><script>${script.replace(/<\/script/gi, '<\\/script')}</script>`);
+fs.writeFileSync(
+  "/tmp/opencode/chat-scroll-browser.html",
+  `<!doctype html><meta charset="utf-8"><title>Chat scroll regression fixture</title><style>body{background:#171717;color:#eee;font:16px sans-serif}#messages{height:400px;width:600px;overflow:auto;background:#292929}#messages>div{border-bottom:1px solid #555;box-sizing:border-box}.scroll-pill{position:absolute;right:0;width:8px;background:#888}.scroll-pill.dragging{background:#aaa}</style><h1>Chat scroll regression fixture</h1><div style="position:relative;width:620px"><div id="messages"></div></div><pre id="result"></pre><script>${script.replace(/<\/script/gi, "<\\/script")}</script>`,
+);

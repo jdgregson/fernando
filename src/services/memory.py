@@ -26,33 +26,56 @@ def timestamp():
 
 
 def name(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", value):
-        raise ValueError("Project names must be 1-80 ASCII letters, digits, hyphens or underscores, starting with a letter or digit")
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", value
+    ):
+        raise ValueError(
+            "Project names must be 1-80 ASCII letters, digits, hyphens or underscores, starting with a letter or digit"
+        )
     return value
 
 
 def text(value):
-    if not isinstance(value, str) or not value.strip() or len(value.encode("utf-8")) > MAX_TEXT or "\x00" in value or "\r" in value:
-        raise ValueError(f"Memory must contain 1-{MAX_TEXT} UTF-8 bytes, use LF newlines, and contain no NUL")
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value.encode("utf-8")) > MAX_TEXT
+        or "\x00" in value
+        or "\r" in value
+    ):
+        raise ValueError(
+            f"Memory must contain 1-{MAX_TEXT} UTF-8 bytes, use LF newlines, and contain no NUL"
+        )
     return value
 
 
 def record(content, source, status="active", entry_id=None):
     text(content)
-    if source is not None and (not isinstance(source, str) or len(source.encode()) > 2000):
+    if source is not None and (
+        not isinstance(source, str) or len(source.encode()) > 2000
+    ):
         raise ValueError("Memory source must be a string under 2000 bytes")
     if status not in STATUSES:
         raise ValueError("Invalid memory status")
     now = timestamp()
-    return {"id": entry_id or uuid.uuid4().hex, "text": content, "status": status,
-            "created": now, "updated": now, "source": source, "supersedes": None}
+    return {
+        "id": entry_id or uuid.uuid4().hex,
+        "text": content,
+        "status": status,
+        "created": now,
+        "updated": now,
+        "source": source,
+        "supersedes": None,
+    }
 
 
 def encode(entries):
     parts = [HEADER]
     for entry in entries:
         metadata = {key: value for key, value in entry.items() if key != "text"}
-        parts.append(f"## {entry['id']}\n\nMetadata: {json.dumps(metadata, ensure_ascii=True, separators=(',', ':'))}\n\n")
+        parts.append(
+            f"## {entry['id']}\n\nMetadata: {json.dumps(metadata, ensure_ascii=True, separators=(',', ':'))}\n\n"
+        )
         parts.append("- " + entry["text"].replace("\n", "\n  ") + "\n\n")
     raw = "".join(parts).encode("utf-8")
     if len(raw) > 16 * 1024 * 1024:
@@ -67,7 +90,9 @@ def decode(raw):
     entries = []
     position = len(HEADER)
     while position < len(value):
-        match = re.match(r"## ([a-f0-9]{32})\n\nMetadata: ([^\n]+)\n\n- ", value[position:])
+        match = re.match(
+            r"## ([a-f0-9]{32})\n\nMetadata: ([^\n]+)\n\n- ", value[position:]
+        )
         if not match:
             raise ValueError("Malformed memory entry header")
         metadata = json.loads(match[2])
@@ -78,7 +103,12 @@ def decode(raw):
         if any(not line.startswith("  ") for line in lines[1:]):
             raise ValueError("Malformed memory continuation")
         content = "\n".join([lines[0], *(line[2:] for line in lines[1:])])
-        if set(metadata) != {"id", "status", "created", "updated", "source", "supersedes"} or metadata["id"] != match[1] or metadata["status"] not in STATUSES:
+        if (
+            set(metadata)
+            != {"id", "status", "created", "updated", "source", "supersedes"}
+            or metadata["id"] != match[1]
+            or metadata["status"] not in STATUSES
+        ):
             raise ValueError("Malformed memory metadata")
         text(content)
         entries.append({**metadata, "text": content})
@@ -91,7 +121,15 @@ def decode(raw):
 def context_text(content):
     if not content.startswith(HEADER):
         return content
-    return "# Memories\n\n" + "\n".join("- " + entry["text"].replace("\n", "\n  ") for entry in decode(content.encode()) if entry["status"] == "active") + "\n"
+    return (
+        "# Memories\n\n"
+        + "\n".join(
+            "- " + entry["text"].replace("\n", "\n  ")
+            for entry in decode(content.encode())
+            if entry["status"] == "active"
+        )
+        + "\n"
+    )
 
 
 @contextmanager
@@ -117,11 +155,19 @@ def read_bytes(path):
     with directory(path.parent) as fd:
         if path.name not in os.listdir(fd):
             return None
-        handle = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        handle = os.open(
+            path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
+        )
         with os.fdopen(handle, "rb") as stream:
             info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 16 * 1024 * 1024:
-                raise ValueError("Memory must be a regular, single-link file under 16 MiB")
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1
+                or info.st_size > 16 * 1024 * 1024
+            ):
+                raise ValueError(
+                    "Memory must be a regular, single-link file under 16 MiB"
+                )
             return stream.read()
 
 
@@ -135,7 +181,12 @@ def atomic_write(path, raw):
         read_bytes(path)
         temporary = f".memory-{uuid.uuid4().hex}.tmp"
         with ExitStack() as cleanup:
-            handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            handle = os.open(
+                temporary,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o600,
+                dir_fd=fd,
+            )
             cleanup.callback(remove_temporary, fd, temporary)
             with os.fdopen(handle, "wb") as stream:
                 stream.write(raw)
@@ -155,9 +206,14 @@ class MemoryStore:
     @contextmanager
     def locked(self):
         with directory(self.state, create=True) as fd:
-            handle = os.open("store.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            handle = os.open(
+                "store.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=fd
+            )
             with os.fdopen(handle, "r+b") as lock:
-                if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode) or os.fstat(lock.fileno()).st_nlink != 1:
+                if (
+                    not stat.S_ISREG(os.fstat(lock.fileno()).st_mode)
+                    or os.fstat(lock.fileno()).st_nlink != 1
+                ):
                     raise ValueError("Invalid memory lock")
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 yield
@@ -200,12 +256,21 @@ class MemoryStore:
         if len(labels) != len(set(labels)) or "global" in labels:
             raise ValueError("Duplicate or reserved project alias")
         for item in catalog["projects"].values():
-            existing = {item["name"].casefold(), *(alias.casefold() for alias in item["aliases"])}
+            existing = {
+                item["name"].casefold(),
+                *(alias.casefold() for alias in item["aliases"]),
+            }
             if existing.intersection(labels) or item["path"] == str(path / "MEMORY.md"):
-                raise ValueError("Project name, alias or memory path is already registered")
+                raise ValueError(
+                    "Project name, alias or memory path is already registered"
+                )
         with directory(path):
             pass
-        catalog["projects"][project] = {"name": project, "aliases": aliases, "path": str(path / "MEMORY.md")}
+        catalog["projects"][project] = {
+            "name": project,
+            "aliases": aliases,
+            "path": str(path / "MEMORY.md"),
+        }
 
     def _scope(self, catalog, project, create=False):
         if project is None:
@@ -215,14 +280,19 @@ class MemoryStore:
             return "global", path
         name(project)
         for item in catalog["projects"].values():
-            if project.casefold() in {item["name"].casefold(), *(alias.casefold() for alias in item["aliases"])}:
+            if project.casefold() in {
+                item["name"].casefold(),
+                *(alias.casefold() for alias in item["aliases"]),
+            }:
                 return item["name"], Path(item["path"])
         if not create:
             raise ValueError(f"Unknown project: {project}. Use list_memory_projects.")
         path = self.home / "projects" / project
         projects = path.parent
         with directory(projects, create=True) as fd:
-            collisions = [item for item in os.listdir(fd) if item.casefold() == project.casefold()]
+            collisions = [
+                item for item in os.listdir(fd) if item.casefold() == project.casefold()
+            ]
         if len(collisions) > 1:
             raise ValueError("Ambiguous case-colliding project directories")
         if collisions:
@@ -235,21 +305,26 @@ class MemoryStore:
         return project, path / "MEMORY.md"
 
     def _archive(self, path, raw):
-        target = self.state / "history" / digest(str(path).encode()) / (digest(raw) + ".md")
+        target = (
+            self.state / "history" / digest(str(path).encode()) / (digest(raw) + ".md")
+        )
         atomic_write(target, raw)
 
     def _global_path(self):
         from steering_storage import migrate_steering
-        path = migrate_steering(self.home) / 'memory.md'
-        legacy = self.home / '.kiro/steering/memory.md'
-        old_history = self.state / 'history' / digest(str(legacy).encode())
-        new_history = self.state / 'history' / digest(str(path).encode())
+
+        path = migrate_steering(self.home) / "memory.md"
+        legacy = self.home / ".kiro/steering/memory.md"
+        old_history = self.state / "history" / digest(str(legacy).encode())
+        new_history = self.state / "history" / digest(str(path).encode())
         if old_history.exists():
             new_history.mkdir(mode=0o700, parents=True, exist_ok=True)
             for previous in old_history.iterdir():
                 destination = new_history / previous.name
-                if destination.exists() and read_bytes(destination) != read_bytes(previous):
-                    raise ValueError('Conflicting global memory recovery revision')
+                if destination.exists() and read_bytes(destination) != read_bytes(
+                    previous
+                ):
+                    raise ValueError("Conflicting global memory recovery revision")
                 previous.replace(destination)
             old_history.rmdir()
         return path
@@ -267,7 +342,12 @@ class MemoryStore:
             if not chunk.strip():
                 continue
             content = chunk[2:] if chunk.startswith("- ") else chunk
-            entries.append(record(content, f"Imported verbatim from {path}; original sha256:{digest(raw)}"))
+            entries.append(
+                record(
+                    content,
+                    f"Imported verbatim from {path}; original sha256:{digest(raw)}",
+                )
+            )
         self._archive(path, raw)
         encoded = encode(entries)
         atomic_write(path, encoded)
@@ -297,21 +377,56 @@ class MemoryStore:
     def list_projects(self):
         with self.locked():
             catalog = self._catalog()
-            return {"global": str(self._global_path()), "projects": sorted(catalog["projects"].values(), key=lambda item: item["name"].casefold())}
+            return {
+                "global": str(self._global_path()),
+                "projects": sorted(
+                    catalog["projects"].values(),
+                    key=lambda item: item["name"].casefold(),
+                ),
+            }
 
     def save(self, memory, project=None, source=None, status="active"):
         entry = record(memory, source, status)
         with self.locked():
             scope, path = self._scope(self._catalog(), project, create=True)
             entries, previous = self._load(path)
-            duplicate = next((item for item in entries if item["text"] == memory and item["status"] == status), None)
+            duplicate = next(
+                (
+                    item
+                    for item in entries
+                    if item["text"] == memory and item["status"] == status
+                ),
+                None,
+            )
             if duplicate:
-                return {"status": "already_saved", "project": scope, "path": str(path), "revision": digest(previous), "entry": duplicate}
+                return {
+                    "status": "already_saved",
+                    "project": scope,
+                    "path": str(path),
+                    "revision": digest(previous),
+                    "entry": duplicate,
+                }
             entries.append(entry)
             revision = self._commit(path, entries, previous)
-            return {"status": "saved", "project": scope, "path": str(path), "revision": revision, "entry": entry}
+            return {
+                "status": "saved",
+                "project": scope,
+                "path": str(path),
+                "revision": revision,
+                "entry": entry,
+            }
 
-    def change(self, entry_id, expected_revision, project=None, memory=None, status=None, source=None, delete=False, supersedes=None):
+    def change(
+        self,
+        entry_id,
+        expected_revision,
+        project=None,
+        memory=None,
+        status=None,
+        source=None,
+        delete=False,
+        supersedes=None,
+    ):
         if memory is not None:
             text(memory)
         if status is not None and status not in STATUSES:
@@ -330,9 +445,18 @@ class MemoryStore:
                 if memory is None and status is None and supersedes is None:
                     raise ValueError("No memory changes supplied")
                 if supersedes is not None:
-                    older = next((item for item in entries if item["id"] == supersedes and item is not entry), None)
+                    older = next(
+                        (
+                            item
+                            for item in entries
+                            if item["id"] == supersedes and item is not entry
+                        ),
+                        None,
+                    )
                     if older is None:
-                        raise ValueError("Superseded memory must be another entry in this file")
+                        raise ValueError(
+                            "Superseded memory must be another entry in this file"
+                        )
                     links = {item["id"]: item["supersedes"] for item in entries}
                     current = supersedes
                     visited = {entry_id}
@@ -349,13 +473,30 @@ class MemoryStore:
                     entry["status"] = status
                 entry.update(updated=timestamp(), source=source)
             revision = self._commit(path, entries, previous)
-            return {"status": "deleted" if delete else "updated", "project": scope, "path": str(path), "id": entry_id, "revision": revision}
+            return {
+                "status": "deleted" if delete else "updated",
+                "project": scope,
+                "path": str(path),
+                "id": entry_id,
+                "revision": revision,
+            }
 
-    def retrieve(self, query=None, project=None, entry_id=None, include_history=False, limit=10, cursor=None, search=False):
+    def retrieve(
+        self,
+        query=None,
+        project=None,
+        entry_id=None,
+        include_history=False,
+        limit=10,
+        cursor=None,
+        search=False,
+    ):
         if type(limit) is not int or not 1 <= limit <= 50:
             raise ValueError("limit must be 1-50")
         if search and (not isinstance(query, str) or not query.strip()):
-            raise ValueError("Search query must not be empty; use read_memory to browse")
+            raise ValueError(
+                "Search query must not be empty; use read_memory to browse"
+            )
         if query is not None and len(query.encode()) > 2000:
             raise ValueError("Search query must be under 2000 bytes")
         if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 1024):
@@ -366,7 +507,13 @@ class MemoryStore:
             catalog = self._catalog()
             scopes = [self._scope(catalog, project)]
             if search and project is None:
-                scopes += [(item["name"], Path(item["path"])) for item in sorted(catalog["projects"].values(), key=lambda item: item["name"].casefold())]
+                scopes += [
+                    (item["name"], Path(item["path"]))
+                    for item in sorted(
+                        catalog["projects"].values(),
+                        key=lambda item: item["name"].casefold(),
+                    )
+                ]
             rows = []
             revisions = {}
             for scope, path in scopes:
@@ -378,10 +525,25 @@ class MemoryStore:
                         continue
                     if not include_history and entry["status"] != "active":
                         continue
-                    if query is not None and query.casefold() not in entry["text"].casefold():
+                    if (
+                        query is not None
+                        and query.casefold() not in entry["text"].casefold()
+                    ):
                         continue
-                    rows.append({"project": scope, "path": str(path), "revision": revision, **entry})
-            signature = digest(json.dumps([query, project, entry_id, include_history, search, revisions], sort_keys=True).encode())
+                    rows.append(
+                        {
+                            "project": scope,
+                            "path": str(path),
+                            "revision": revision,
+                            **entry,
+                        }
+                    )
+            signature = digest(
+                json.dumps(
+                    [query, project, entry_id, include_history, search, revisions],
+                    sort_keys=True,
+                ).encode()
+            )
             offset = 0
             if cursor is not None:
                 token = json.loads(base64.urlsafe_b64decode(cursor))
@@ -392,12 +554,25 @@ class MemoryStore:
                     raise ValueError("Invalid memory cursor")
             selected = []
             size = 0
-            for row in rows[offset:offset + limit]:
+            for row in rows[offset : offset + limit]:
                 length = len(json.dumps(row, indent=2).encode())
                 if selected and size + length > PAGE_BYTES:
                     break
                 selected.append(row)
                 size += length
             next_offset = offset + len(selected)
-            next_cursor = base64.urlsafe_b64encode(json.dumps({"signature": signature, "offset": next_offset}).encode()).decode() if next_offset < len(rows) else None
-            return {"query": query, "entries": selected, "total": len(rows), "files_searched": len(scopes), "revisions": revisions, "next_cursor": next_cursor}
+            next_cursor = (
+                base64.urlsafe_b64encode(
+                    json.dumps({"signature": signature, "offset": next_offset}).encode()
+                ).decode()
+                if next_offset < len(rows)
+                else None
+            )
+            return {
+                "query": query,
+                "entries": selected,
+                "total": len(rows),
+                "files_searched": len(scopes),
+                "revisions": revisions,
+                "next_cursor": next_cursor,
+            }

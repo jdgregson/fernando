@@ -3,12 +3,15 @@ from src.services.providers.opencode import OpenCodeProvider
 from src.services.providers.claude_code import ClaudeCodeProvider
 
 
-_PROVIDERS = {provider.id: provider for provider in (KiroProvider(), OpenCodeProvider(), ClaudeCodeProvider())}
+_PROVIDERS = {
+    provider.id: provider
+    for provider in (KiroProvider(), OpenCodeProvider(), ClaudeCodeProvider())
+}
 
 
 def get_provider(backend):
     if not isinstance(backend, str) or backend not in _PROVIDERS:
-        raise ValueError('Unknown agent backend')
+        raise ValueError("Unknown agent backend")
     return _PROVIDERS[backend]
 
 
@@ -24,4 +27,4 @@ def legacy_provider(native_id):
     for provider in providers():
         if provider.matches_native_id(native_id):
             return provider.id
-    return 'kiro'
+    return "kiro"

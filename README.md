@@ -1,6 +1,6 @@
 # Fernando
 
-An AI agent runtime: a persistent environment where Kiro, OpenCode, and Claude Code agents live, work, and interact with the outside world through a desktop, terminal sessions, and integrated services. Install any supported provider independently. See [Agent providers](PROVIDERS.md) for installation, detection, defaults, and updates.
+A persistent, single-user workspace for AI agents, terminals, a Linux desktop and integrated services. See [Agent providers](docs/PROVIDERS.md) for installation, detection, defaults and updates.
 
 ## Features
 
@@ -15,22 +15,24 @@ An AI agent runtime: a persistent environment where Kiro, OpenCode, and Claude C
 - **Self-mutation**: Agents can modify and restart Fernando to evolve their own runtime
 - **Mobile-responsive PWA**: Touch-optimized, installable, works on phone and laptop
 
-## Operating Model Warning
+## Access and authentication
 
-The current operating model of Fernando assumes that you are running it on localhost or on a host only accessible by trusted parties. Fernando does not currently support authentication or multi-user scenarios. It is critical that you do not expose Fernando to the internet. If your Fernando instance is accessible over the network or internet, anyone can connect to the websocket and assume complete control of Fernando.
+Anyone who can load the main page can control the workspace. The page supplies the startup API key used by the browser. API-key checks and Socket.IO CSRF tokens protect requests but do not authenticate individual users. Keep Fernando on localhost or put an authenticated access gateway in front of the entire application, including WebSockets and desktop traffic. Block direct access around the gateway.
 
-If you host Fernando on a hostname other than localhost, configure the ALLOWED_ORIGINS setting to allow only the hostnames you use. If the `*` origin is used, any website opened in your browser can connect to the websocket and assume complete control of Fernando.
+Set `ALLOWED_ORIGINS` to the exact browser origins you use, including scheme and port. Never use `*`.
 
 ## Installation
 
-Requires a fresh Ubuntu Server 24.04 system.
+The Linux installer requires a fresh Ubuntu Server 24.04 system. Download and review the script before running it as root. It provisions a service account, clones Fernando, configures providers and installs the systemd units.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jdgregson/fernando/refs/heads/master/setup.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/jdgregson/fernando/refs/heads/master/setup.sh -o setup.sh
+sudo bash setup.sh
 sudo systemctl start fernando
+systemctl is-active fernando fernando-web fernando-runtime fernando-tools
 ```
 
-Access at http://localhost:8080
+Open http://localhost:8080 on the host. See [service lifecycle](docs/SERVICE_LIFECYCLE.md) for startup, recovery and service-specific restarts.
 
 ## Configuration
 
@@ -38,8 +40,8 @@ Fernando can be configured using either a config file or environment variables. 
 
 **Config file (recommended):**
 ```bash
-cp config.example config
-# Edit config with your settings
+cp -n config.example config
+vim config
 ```
 
 **Environment variables:**
@@ -70,10 +72,7 @@ sudo systemctl restart fernando  # Restart
 
 ## Session Types
 
-- **Shell**: Standard bash shell session
-- **Kiro**: Kiro CLI in default mode
-- **Kiro-Unchained**: Kiro CLI with all tools enabled (`-a` flag)
-- **ACP Chat**: Graphical chat UI for conversational interaction
+Open chats, terminals, the desktop, [Files](docs/FILE_BROWSER.md), SilverBullet notebooks, Jupyter and [Jobs](docs/JOBS.md) in the workspace. See [desktop sharing](docs/DESKTOP_SHARING.md) for host files and [repository access](docs/REPOSITORIES.md) for Git credentials.
 
 ## Recurring subagents
 
@@ -97,4 +96,6 @@ The existing `schedule_mode: "spawn"` remains the default: `at_schedule` launche
 
 ## Architecture
 
-Fernando is a Flask + Flask-SocketIO backend with an xterm.js frontend, behind an nginx reverse proxy. A Kasm Workspaces Docker container provides the integrated Linux desktop (VNC on port 6901). Three MCP servers (`mcp_servers/`) extend Kiro CLI with subagent management, desktop automation, and Microsoft 365 integration. A SilverBullet instance provides the integrated notes system, proxied through Flask with iOS PWA compatibility shims. All state-changing actions go through authenticated WebSocket connections; Flask HTTP POST routes require API key authentication.
+nginx fronts the application and desktop. The runtime owns Socket.IO, agents, terminals, scheduling and stateful HTTP. It forwards stateless HTTP to the web service. Agent-local bridges connect to the [shared tools service](docs/SHARED_TOOLS.md). [MCP profiles](docs/MCP_PROFILES.md) control tool exposure.
+
+For development, start with [AGENTS.md](AGENTS.md). The root npm package provides formatting commands. Application dependencies are listed in `requirements.txt`.

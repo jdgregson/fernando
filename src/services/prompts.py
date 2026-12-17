@@ -31,7 +31,9 @@ def add_prompt(text, title=""):
 
 def _save(prompts):
     temporary = _PROMPTS_FILE.with_suffix(".tmp")
-    with open(temporary, "w", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
+    with open(
+        temporary, "w", opener=lambda path, flags: os.open(path, flags, 0o600)
+    ) as stream:
         json.dump(prompts, stream, ensure_ascii=False, indent=2)
     os.replace(temporary, _PROMPTS_FILE)
 

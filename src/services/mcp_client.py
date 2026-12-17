@@ -1,9 +1,8 @@
 import os
+
 _REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _MCP_DIR = os.path.join(_REPO_DIR, "mcp_servers")
 
-# Registry of Fernando-bundled MCP servers.
-# "default_enabled" means setup will enable them on fresh install.
 BUNDLED_SERVERS = {
     "fernando-tools": {
         "description": "Shared tool discovery, schema lookup, execution and backend status",
@@ -85,35 +84,51 @@ BUNDLED_SERVERS = {
     },
 }
 
+
 def list_servers():
     from src.services.context_templates import registered_server_names
+
     return registered_server_names()
 
 
 def list_bundled_servers():
     from src.services.context_templates import get_config
-    return [{'name': name, 'description': item.get('description', name),
-             'enabled': item.get('global', False)}
-            for name, item in get_config()['servers'].items() if name != 'fernando-tools']
+
+    return [
+        {
+            "name": name,
+            "description": item.get("description", name),
+            "enabled": item.get("global", False),
+        }
+        for name, item in get_config()["servers"].items()
+        if name != "fernando-tools"
+    ]
 
 
 def set_server_enabled(name, enabled):
     from src.services.context_templates import get_config, save_config
+
     config = get_config()
-    if name not in config['servers']:
-        return {'error': f'Unknown server: {name}'}
-    config['servers'][name]['global'] = bool(enabled)
+    if name not in config["servers"]:
+        return {"error": f"Unknown server: {name}"}
+    config["servers"][name]["global"] = bool(enabled)
     save_config(config)
     return {"ok": True, "name": name, "enabled": enabled}
 
 
 def list_tools(server=None):
     from src.services.tools_rpc import request
-    tools = request('catalog')
-    return [tool for tool in tools if server is None or tool['server'] == server]
+
+    tools = request("catalog")
+    return [tool for tool in tools if server is None or tool["server"] == server]
 
 
 def call_tool(server_name, tool_name, arguments, session_id=None):
     from src.services.tools_rpc import request
-    caller = {'session_id': session_id, 'kind': 'acp'} if session_id else {}
-    return request('call_tool', {'name': server_name + '.' + tool_name, 'arguments': arguments}, caller=caller)
+
+    caller = {"session_id": session_id, "kind": "acp"} if session_id else {}
+    return request(
+        "call_tool",
+        {"name": server_name + "." + tool_name, "arguments": arguments},
+        caller=caller,
+    )

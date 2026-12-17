@@ -38,7 +38,7 @@ Before project work or saving project memory, use `chat.list_memory_projects` to
 - Global: only durable personal facts, preferences and cross-project rules explicitly requested. Preserve the user's exact wording. Save credential locations, never secrets. Use `chat.save_memory(memory="...")` without a project. An empty name is invalid.
 - Project: workflows, architecture, deployments and requested handoffs. Pass `project="name"`. Unknown names create `~/projects/<name>/MEMORY.md`; register existing directories elsewhere with `register_memory_project` and optional aliases. Use Fernando's registered repository for Fernando memory.
 - Use `update_memory` or `delete_memory` with entry ID and current file revision. Updates retain IDs; stale changes fail. Explicitly supersede replaced instructions. Delete removes live entries; private recovery revisions stay outside steering and search. Never edit memory files directly.
-- Reorganize losslessly unless explicitly authorized to summarize or delete. Preserve text and provenance, record each source entry's disposition, verify destinations before removal and separate active instructions from history. Navigation summaries never replace originals. See [MEMORY_MANAGEMENT.md](MEMORY_MANAGEMENT.md).
+- Reorganize losslessly unless explicitly authorized to summarize or delete. Preserve text and provenance, record each source entry's disposition, verify destinations before removal and separate active instructions from history. Navigation summaries never replace originals. See [MEMORY_MANAGEMENT.md](docs/MEMORY_MANAGEMENT.md).
 
 ## Microsoft 365 and deliverables
 
@@ -58,13 +58,13 @@ Check `list_automation_rules` before creating rules. Use `create_automation_rule
 
 Agent rules are owner-policy constrained. Defaults: dispatch or summary only, `fire_once` required, 72 hours maximum, ten active rules maximum. Respect `allowed_domains` when set. Never silence mail. Owner rules have separate privileges.
 
-For durable multi-agent work, Jobs record decomposition, independent work, review and evidence. Closing a Job pauses it and archives its agents while preserving the ledger. Resume continues the interrupted assignment. See [JOBS.md](JOBS.md).
+For durable multi-agent work, Jobs record decomposition, independent work, review and evidence. Closing a Job pauses it and archives its agents while preserving the ledger. Resume continues the interrupted assignment. See [JOBS.md](docs/JOBS.md).
 
 ## Repository access
 
 Commit locally only when requested. No unlock or additional approval is needed. For registered remotes, including Fernando, use repository tools for key setup or timed unlock and `repositories_access` to configure each checkout's `core.sshCommand`. Passphrases belong only in the UI, never chat or tool arguments. Fernando's OS user owns keys and OpenSSH agents; `ssh-add` sets lifetimes.
 
-An active unlock authorizes task-scoped pushes for that checkout across chats. Do not ask again per push. Request an unlock when locked; never substitute another identity or PAT. Preserve unregistered repositories' approval policy. Never automatically change or remove credentials. See [REPOSITORIES.md](REPOSITORIES.md).
+An active unlock authorizes task-scoped pushes for that checkout across chats. Do not ask again per push. Request an unlock when locked; never substitute another identity or PAT. Preserve unregistered repositories' approval policy. Never automatically change or remove credentials. See [REPOSITORIES.md](docs/REPOSITORIES.md).
 
 ## Desktop and documents
 

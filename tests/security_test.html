@@ -116,24 +116,18 @@
                 return;
             }
             
-            // Test 1: Socket.IO connection without API key
             await testSocketWithoutApiKey(targetUrl);
             
-            // Test 2: Socket.IO connection with API key but no CSRF
             if (apiKey) {
                 await testSocketWithApiKeyNoCsrf(targetUrl, apiKey);
             }
             
-            // Test 3: WebSocket origin enforcement
             await testWebSocketOrigin(targetUrl);
             
-            // Test 4: HTTP endpoints CORS
             await testHttpCors(targetUrl);
             
-            // Test 5: Kasm HTTP endpoint
             await testKasmHttp(targetUrl);
             
-            // Test 6: Kasm WebSocket
             await testKasmWebSocket(targetUrl);
             
             showSummary();
@@ -193,7 +187,6 @@
                     log(testId, 'Connected with API key', 'info');
                     log(testId, 'Attempting operations without CSRF token...', 'info');
                     
-                    // Try operations without CSRF token
                     socket.emit('get_sessions', {});
                     socket.emit('create_session', { type: 'shell' });
                     socket.emit('list_subagents', {});
@@ -299,7 +292,6 @@
                 log(testId, `Response status: ${response.status}`, 'info');
                 
                 if (response.ok) {
-                    // Check if we can read the response (CORS allows it)
                     try {
                         await response.text();
                         failTest(testId, 'CORS allows cross-origin access to main endpoint');

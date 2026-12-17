@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: inbound email automation rules.
-
-Tools: create_automation_rule, list_automation_rules, delete_automation_rule
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
+import _mcp_common
 
 import asyncio
 import json
 
-from src.services.automation import create_rule, list_rules, delete_rule, load_meta_policy
+from src.services.automation import (
+    create_rule,
+    list_rules,
+    delete_rule,
+    load_meta_policy,
+)
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 
@@ -24,15 +25,43 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Human-readable rule name (e.g. 'github-notifications')"},
-                    "purpose": {"type": "string", "description": "Why this rule exists — what the subagent should do with matched messages (e.g. 'Summarize GitHub PR notifications', 'Execute instructions from Jonathan'). This is shown to the subagent to scope its actions."},
-                    "action": {"type": "string", "enum": ["dispatch", "summary"], "description": "What to do when matched. dispatch=spawn subagent with full message, summary=spawn with body stripped"},
-                    "from_filter": {"type": "string", "description": "Email address or domain to match (e.g. 'notifications@github.com' or 'github.com')"},
-                    "subject_contains": {"type": "string", "description": "Optional substring to match in subject"},
-                    "body_contains": {"type": "string", "description": "Optional substring to match in email body"},
-                    "fire_once": {"type": "boolean", "description": "If true, rule is deleted after first match (required for agent-created rules by default policy)"},
-                    "ttl_hours": {"type": "number", "description": "Hours until rule expires (max 72 for agent-created rules)"},
-                    "profile_id": {"type": "string", "description": "Saved account ID from subagents.list_agent_accounts. Omit to use the Subagents default account."},
+                    "name": {
+                        "type": "string",
+                        "description": "Human-readable rule name (e.g. 'github-notifications')",
+                    },
+                    "purpose": {
+                        "type": "string",
+                        "description": "Why this rule exists — what the subagent should do with matched messages (e.g. 'Summarize GitHub PR notifications', 'Execute instructions from Jonathan'). This is shown to the subagent to scope its actions.",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["dispatch", "summary"],
+                        "description": "What to do when matched. dispatch=spawn subagent with full message, summary=spawn with body stripped",
+                    },
+                    "from_filter": {
+                        "type": "string",
+                        "description": "Email address or domain to match (e.g. 'notifications@github.com' or 'github.com')",
+                    },
+                    "subject_contains": {
+                        "type": "string",
+                        "description": "Optional substring to match in subject",
+                    },
+                    "body_contains": {
+                        "type": "string",
+                        "description": "Optional substring to match in email body",
+                    },
+                    "fire_once": {
+                        "type": "boolean",
+                        "description": "If true, rule is deleted after first match (required for agent-created rules by default policy)",
+                    },
+                    "ttl_hours": {
+                        "type": "number",
+                        "description": "Hours until rule expires (max 72 for agent-created rules)",
+                    },
+                    "profile_id": {
+                        "type": "string",
+                        "description": "Saved account ID from subagents.list_agent_accounts. Omit to use the Subagents default account.",
+                    },
                 },
                 "required": ["name", "from_filter", "purpose"],
             },
@@ -48,7 +77,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "rule_id": {"type": "string", "description": "The rule ID to delete"},
+                    "rule_id": {
+                        "type": "string",
+                        "description": "The rule ID to delete",
+                    },
                 },
                 "required": ["rule_id"],
             },
@@ -65,7 +97,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             "action": arguments.get("action", "dispatch"),
             "fire_once": arguments.get("fire_once", True),
             "created_by": "agent",
-            "profile_id": arguments.get('profile_id'),
+            "profile_id": arguments.get("profile_id"),
             "trigger": {
                 "type": "inbound",
                 "channel": "email",

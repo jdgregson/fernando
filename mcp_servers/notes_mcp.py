@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: SilverBullet notebooks & notes.
-
-Tools: notebooks_list, notebook_create, notebook_delete,
-       notes_list, notes_read, notes_write, notes_search
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
+import _mcp_common
 from _mcp_common import PROJECT_ROOT
 
 import asyncio
@@ -24,7 +19,6 @@ _NOTEBOOKS_DIR = os.path.join(PROJECT_ROOT, "data", "notebooks")
 
 
 def _nb_dir(notebook):
-    """Get the data directory for a notebook, with path validation."""
     safe = os.path.basename(notebook)
     d = os.path.join(_NOTEBOOKS_DIR, safe)
     if not os.path.isdir(d):
@@ -33,9 +27,9 @@ def _nb_dir(notebook):
 
 
 def _nb_api(notebook):
-    """Get the SilverBullet API URL for a running notebook."""
     sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
     from services.notebooks import get_notebook_port
+
     port = get_notebook_port(notebook)
     if not port:
         return None
@@ -58,7 +52,6 @@ def _notes_list(notebook):
 def _notes_read(notebook, page):
     api = _nb_api(notebook)
     if not api:
-        # Fall back to reading from disk
         d = _nb_dir(notebook)
         if not d:
             return {"error": f"Notebook '{notebook}' not found"}
@@ -73,7 +66,11 @@ def _notes_read(notebook, page):
     try:
         encoded = urllib.parse.quote(page + ".md", safe="/")
         resp = urllib.request.urlopen(f"{api}/{encoded}", timeout=5)
-        return {"notebook": notebook, "page": page, "content": resp.read().decode("utf-8")}
+        return {
+            "notebook": notebook,
+            "page": page,
+            "content": resp.read().decode("utf-8"),
+        }
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return {"error": f"Page not found: {page}"}
@@ -85,7 +82,6 @@ def _notes_read(notebook, page):
 def _notes_write(notebook, page, content):
     api = _nb_api(notebook)
     if not api:
-        # Fall back to writing to disk
         d = _nb_dir(notebook)
         if not d:
             return {"error": f"Notebook '{notebook}' not found"}
@@ -128,7 +124,12 @@ def _notes_replace(notebook, page, old_str, new_str, replace_all=False):
     write_result = _notes_write(notebook, page, new_content)
     if "error" in write_result:
         return write_result
-    return {"status": "replaced", "notebook": notebook, "page": page, "replacements": count}
+    return {
+        "status": "replaced",
+        "notebook": notebook,
+        "page": page,
+        "replacements": count,
+    }
 
 
 def _notes_delete(notebook, page):
@@ -172,7 +173,9 @@ def _notes_search(notebook, query):
                 with open(fpath, "r") as fh:
                     for i, line in enumerate(fh, 1):
                         if q_lower in line.lower():
-                            results.append({"page": page, "line": i, "text": line.rstrip()})
+                            results.append(
+                                {"page": page, "line": i, "text": line.rstrip()}
+                            )
             except Exception:
                 continue
     return {"notebook": notebook, "query": query, "results": results}
@@ -184,7 +187,13 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="notebooks_list",
             description="List notebooks and running status; key accepts any value.",
-            inputSchema={"type": "object", "properties": {"key": {"type": "string", "description": "Unused, pass any value"}}, "required": ["key"]},
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string", "description": "Unused, pass any value"}
+                },
+                "required": ["key"],
+            },
         ),
         Tool(
             name="notebook_create",
@@ -192,7 +201,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Notebook name (e.g. 'recipes', 'work-notes')"},
+                    "name": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'recipes', 'work-notes')",
+                    },
                 },
                 "required": ["name"],
             },
@@ -203,7 +215,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Notebook name to delete"},
+                    "name": {
+                        "type": "string",
+                        "description": "Notebook name to delete",
+                    },
                 },
                 "required": ["name"],
             },
@@ -214,7 +229,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
                 },
                 "required": ["notebook"],
             },
@@ -225,8 +243,14 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
-                    "page": {"type": "string", "description": "Page name (e.g. 'index', 'Fernando Theme')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Page name (e.g. 'index', 'Fernando Theme')",
+                    },
                 },
                 "required": ["notebook", "page"],
             },
@@ -237,8 +261,14 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
-                    "page": {"type": "string", "description": "Page name (e.g. 'Research/AWS Bedrock')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Page name (e.g. 'Research/AWS Bedrock')",
+                    },
                     "content": {"type": "string", "description": "Markdown content"},
                 },
                 "required": ["notebook", "page", "content"],
@@ -250,7 +280,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
                     "query": {"type": "string", "description": "Search term"},
                 },
                 "required": ["notebook", "query"],
@@ -262,11 +295,26 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
-                    "page": {"type": "string", "description": "Page name (e.g. 'index', 'Research/AWS Bedrock')"},
-                    "old_str": {"type": "string", "description": "The exact string to find and replace"},
-                    "new_str": {"type": "string", "description": "The replacement string"},
-                    "replace_all": {"type": "boolean", "description": "If true, replace all occurrences. Default: false (replace first only)"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Page name (e.g. 'index', 'Research/AWS Bedrock')",
+                    },
+                    "old_str": {
+                        "type": "string",
+                        "description": "The exact string to find and replace",
+                    },
+                    "new_str": {
+                        "type": "string",
+                        "description": "The replacement string",
+                    },
+                    "replace_all": {
+                        "type": "boolean",
+                        "description": "If true, replace all occurrences. Default: false (replace first only)",
+                    },
                 },
                 "required": ["notebook", "page", "old_str", "new_str"],
             },
@@ -277,8 +325,14 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name (e.g. 'default', 'recipes')"},
-                    "page": {"type": "string", "description": "Page name to delete (e.g. 'old-notes', 'Archive/deprecated')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name (e.g. 'default', 'recipes')",
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Page name to delete (e.g. 'old-notes', 'Archive/deprecated')",
+                    },
                 },
                 "required": ["notebook", "page"],
             },
@@ -291,23 +345,30 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "notebooks_list":
         sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
         from services.notebooks import list_notebooks
+
         result = {"notebooks": list_notebooks()}
     elif name == "notebook_create":
         sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
         from services.notebooks import create_notebook
+
         nb, err = create_notebook(arguments["name"])
         result = {"error": err} if err else nb
     elif name == "notebook_delete":
         sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
         from services.notebooks import delete_notebook
+
         err = delete_notebook(arguments["name"])
-        result = {"error": err} if err else {"status": "deleted", "name": arguments["name"]}
+        result = (
+            {"error": err} if err else {"status": "deleted", "name": arguments["name"]}
+        )
     elif name == "notes_list":
         result = _notes_list(arguments["notebook"])
     elif name == "notes_read":
         result = _notes_read(arguments["notebook"], arguments["page"])
     elif name == "notes_write":
-        result = _notes_write(arguments["notebook"], arguments["page"], arguments["content"])
+        result = _notes_write(
+            arguments["notebook"], arguments["page"], arguments["content"]
+        )
     elif name == "notes_search":
         result = _notes_search(arguments["notebook"], arguments["query"])
     elif name == "notes_replace":

@@ -1,0 +1,11 @@
+{
+  "name": "fernando-formatting",
+  "private": true,
+  "scripts": {
+    "format": "venv/bin/python scripts/format_sources.py",
+    "format:check": "venv/bin/python scripts/format_sources.py --check"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}

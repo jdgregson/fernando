@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: subagent orchestration.
-
-Tools: spawn_subagent, get_subagent_status, list_subagents, terminate_subagent
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
-from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, concurrent_tool
+from _mcp_common import read_api_key, find_my_session_id, concurrent_tool
 
 import asyncio
 import json
@@ -22,12 +17,10 @@ from src.services.subagent_core import (
     schedule_cron,
     get_subagent_status,
     list_subagents,
-    terminate_subagent,
 )
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 
-import os
 
 app = Server("subagents")
 
@@ -48,49 +41,62 @@ def create_subagent(
     backend=None,
     profile_id=None,
 ):
-    """Spawn a subagent with full workspace/instructions, using ACP instead of tmux."""
-    if not re.fullmatch(r'[A-Za-z0-9_-]{1,160}', task_id):
-        return {'error': 'task_id must contain 1 to 160 letters, digits, underscores or hyphens'}
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", task_id):
+        return {
+            "error": "task_id must contain 1 to 160 letters, digits, underscores or hyphens"
+        }
     from src.services.provider_profiles import launch_selection
     from src.services.providers import get_provider
-    selection = launch_selection(profile_id, model, backend, 'subagent')
-    backend, model, profile_id = selection['backend'], selection['model'], selection['profile_id']
+
+    selection = launch_selection(profile_id, model, backend, "subagent")
+    backend, model, profile_id = (
+        selection["backend"],
+        selection["model"],
+        selection["profile_id"],
+    )
     provider = get_provider(backend)
-    if backend == 'claude-code':
+    if backend == "claude-code":
         provider.validate_start(profile_id)
     else:
         provider.validate_start()
     if at_schedule and cron_schedule:
-        return {'error': 'at_schedule and cron_schedule are mutually exclusive'}
+        return {"error": "at_schedule and cron_schedule are mutually exclusive"}
     if schedule_mode is None:
-        schedule_mode = 'resume' if cron_schedule else 'spawn'
-    if schedule_mode not in ('spawn', 'resume'):
-        return {'error': 'Unknown schedule_mode'}
-    if schedule_mode == 'resume':
+        schedule_mode = "resume" if cron_schedule else "spawn"
+    if schedule_mode not in ("spawn", "resume"):
+        return {"error": "Unknown schedule_mode"}
+    if schedule_mode == "resume":
         if not cron_schedule or at_schedule or not parent_session_id:
-            return {'error': 'Resume mode requires cron_schedule and an identified parent session'}
+            return {
+                "error": "Resume mode requires cron_schedule and an identified parent session"
+            }
         from src.services.subagent_schedules import DEFAULT_MESSAGE, validate_schedule
+
         if wake_message is None:
             wake_message = DEFAULT_MESSAGE
         try:
             validate_schedule(cron_schedule, schedule_timezone, wake_message)
         except ValueError as error:
-            return {'error': str(error)}
+            return {"error": str(error)}
         additional_context += '\nThis is a recurring resume subagent. Start the task now. Future scheduled checks resume this same conversation. End each check normally while monitoring is ongoing. When finished, use manage_subagent_schedule(action="cancel") to stop your own schedule, then message_parent with the result. Do not create cron entries or replacement agents.'
-    # If no group specified but we have a parent, inherit the parent's group
     if not group_id and parent_session_id:
         try:
             from src.services.groups import get_session_groups
+
             session_groups = get_session_groups()
-            parent_key = 'chat:' + parent_session_id
+            parent_key = "chat:" + parent_session_id
             parent_group = session_groups.get(parent_key)
             if parent_group:
                 group_id = parent_group
-        except Exception:
-            pass  # Fall through to ungrouped if lookup fails
-    
+        except (OSError, ValueError) as error:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Cannot load parent group: %s", type(error).__name__
+            )
+
     task_id, workspace = create_workspace(task_id)
-    if cron_schedule and schedule_mode == 'spawn':
+    if cron_schedule and schedule_mode == "spawn":
         additional_context += f'\nThis task creates a fresh worker on every cron tick. Task ID: {task_id}. When monitoring is complete, call manage_subagent_schedule(action="cancel", task_id="{task_id}") and verify enabled=false before reporting to your parent. Ending this turn does not stop future workers.'
     context_file = resolve_context_path(context_path)
     session_name = f"subagent-{task_id}"
@@ -100,20 +106,37 @@ def create_subagent(
         workspace, task_id, task, context_file, additional_context, schedule=schedule
     )
     from src.services.subagent_core import schedule_guard, read_task, save_task
+
     with schedule_guard():
         task_data = read_task(task_id)
-        task_data.update(parent_session_id=parent_session_id, schedule_mode=schedule_mode,
-                         cron_schedule=cron_schedule, schedule_enabled=bool(schedule))
+        task_data.update(
+            parent_session_id=parent_session_id,
+            schedule_mode=schedule_mode,
+            cron_schedule=cron_schedule,
+            schedule_enabled=bool(schedule),
+        )
         save_task(task_id, task_data)
     write_status_json(workspace, scheduled=bool(schedule))
     instructions_file = write_instructions(
         workspace, task_id, task, context_file, additional_context
     )
-    if schedule_mode == 'spawn':
-        script_path = write_spawn_script(workspace, session_name, instructions_file, model, group_id, parent_session_id, backend, profile_id)
+    if schedule_mode == "spawn":
+        script_path = write_spawn_script(
+            workspace,
+            session_name,
+            instructions_file,
+            model,
+            group_id,
+            parent_session_id,
+            backend,
+            profile_id,
+        )
 
     if at_schedule:
-        schedule_at(script_path, at_schedule)
+        try:
+            schedule_at(script_path, at_schedule)
+        except RuntimeError as error:
+            return {"error": str(error)}
         return {
             "task_id": task_id,
             "session_name": session_name,
@@ -121,7 +144,7 @@ def create_subagent(
             "scheduled_at": at_schedule,
         }
 
-    if cron_schedule and schedule_mode == 'spawn':
+    if cron_schedule and schedule_mode == "spawn":
         schedule_cron(script_path, cron_schedule)
         return {
             "task_id": task_id,
@@ -129,16 +152,28 @@ def create_subagent(
             "workspace": workspace,
             "cron": cron_schedule,
             "schedule_mode": "spawn",
-            "cancel": {"tool": "manage_subagent_schedule", "action": "cancel", "task_id": task_id},
+            "cancel": {
+                "tool": "manage_subagent_schedule",
+                "action": "cancel",
+                "task_id": task_id,
+            },
         }
 
-    # Immediate: spawn via ACP API
     prompt = f"Read the instructions from {instructions_file} and execute the task described there."
     api_key = read_api_key()
-    payload = {"task": prompt, "name": session_name, "backend": backend, "profile_id": profile_id}
-    if schedule_mode == 'resume':
-        payload.update(schedule_mode='resume', cron_schedule=cron_schedule,
-                       schedule_timezone=schedule_timezone, wake_message=wake_message)
+    payload = {
+        "task": prompt,
+        "name": session_name,
+        "backend": backend,
+        "profile_id": profile_id,
+    }
+    if schedule_mode == "resume":
+        payload.update(
+            schedule_mode="resume",
+            cron_schedule=cron_schedule,
+            schedule_timezone=schedule_timezone,
+            wake_message=wake_message,
+        )
     if model:
         payload["model"] = model
     if group_id:
@@ -155,15 +190,23 @@ def create_subagent(
         result = json.loads(resp.read())
         result["task_id"] = task_id
         result["workspace"] = workspace
-        if result.get('session_id'):
+        if result.get("session_id"):
             with schedule_guard():
                 task_data = read_task(task_id)
-                task_data.update(session_id=result['session_id'], schedule_mode=schedule_mode)
+                task_data.update(
+                    session_id=result["session_id"], schedule_mode=schedule_mode
+                )
                 save_task(task_id, task_data)
-        if schedule_mode == 'resume':
-            result.update(schedule_mode='resume', cron_schedule=cron_schedule, timezone=schedule_timezone)
-            if not result.get('schedule'):
-                result['error'] = 'The running Fernando server did not register a resume schedule. Restart Fernando to activate this feature. The returned session exists but has no recurring schedule.'
+        if schedule_mode == "resume":
+            result.update(
+                schedule_mode="resume",
+                cron_schedule=cron_schedule,
+                timezone=schedule_timezone,
+            )
+            if not result.get("schedule"):
+                result["error"] = (
+                    "The running Fernando server did not register a resume schedule. Restart Fernando to activate this feature. The returned session exists but has no recurring schedule."
+                )
         return result
     except Exception as e:
         return {"error": str(e), "task_id": task_id, "workspace": workspace}
@@ -203,11 +246,13 @@ async def list_tools() -> list[Tool]:
                         "description": "Run on cron schedule (e.g., '*/5 * * * *' for every 5 minutes, '0 * * * *' for hourly). Mutually exclusive with at_schedule.",
                     },
                     "schedule_mode": {
-                        "type": "string", "enum": ["spawn", "resume"],
+                        "type": "string",
+                        "enum": ["spawn", "resume"],
                         "description": "With cron_schedule, defaults to resume, reusing one child. Explicit spawn creates a fresh agent each tick. Without cron_schedule, defaults to a single spawn.",
                     },
                     "schedule_timezone": {
-                        "type": "string", "default": "America/Los_Angeles",
+                        "type": "string",
+                        "default": "America/Los_Angeles",
                         "description": "IANA timezone for resume schedules, including daylight-saving transitions.",
                     },
                     "wake_message": {
@@ -219,7 +264,8 @@ async def list_tools() -> list[Tool]:
                         "description": "Model ID for the selected account. Omit to use its saved default model.",
                     },
                     "backend": {
-                        "type": "string", "enum": ["kiro", "opencode", "claude-code"],
+                        "type": "string",
+                        "enum": ["kiro", "opencode", "claude-code"],
                         "description": "Optional runtime constraint. Must match the selected account. Omit to derive it from the account.",
                     },
                     "profile_id": {
@@ -237,7 +283,11 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="list_agent_accounts",
             description="List saved agent accounts, their default models, and default accounts for ACP chats, subagents and Jobs. Pass profile_id to list models for one account.",
-            inputSchema={"type": "object", "properties": {"profile_id": {"type": "string"}}, "additionalProperties": False},
+            inputSchema={
+                "type": "object",
+                "properties": {"profile_id": {"type": "string"}},
+                "additionalProperties": False,
+            },
         ),
         Tool(
             name="manage_subagent_schedule",
@@ -247,9 +297,15 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "action": {"type": "string", "enum": ["get", "update", "cancel"]},
                     "session_id": {"type": "string"},
-                    "task_id": {"type": "string", "description": "Scheduled task ID; mutually exclusive with session_id"},
+                    "task_id": {
+                        "type": "string",
+                        "description": "Scheduled task ID; mutually exclusive with session_id",
+                    },
                     "cron_schedule": {"type": "string"},
-                    "timezone": {"type": "string", "description": "IANA timezone for the updated schedule"},
+                    "timezone": {
+                        "type": "string",
+                        "description": "IANA timezone for the updated schedule",
+                    },
                     "wake_message": {"type": "string"},
                 },
                 "required": ["action"],
@@ -360,20 +416,32 @@ async def list_tools() -> list[Tool]:
 
 @concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    if name == 'list_agent_accounts':
+    if name == "list_agent_accounts":
         from src.services.provider_profiles import public_profiles, models
-        result = models(arguments['profile_id']) if arguments.get('profile_id') else public_profiles()
-        return [TextContent(type='text', text=json.dumps(result))]
+
+        result = (
+            models(arguments["profile_id"])
+            if arguments.get("profile_id")
+            else public_profiles()
+        )
+        return [TextContent(type="text", text=json.dumps(result))]
     if name == "spawn_subagent":
-        # Check if caller is a subagent and if spawning is allowed
         my_session = find_my_session_id()
         if my_session:
             from src.services.acp import get_parent
             from src.services.settings import get as get_setting
+
             if get_parent(my_session) and not get_setting("subagents_can_spawn"):
-                return [TextContent(type="text", text=json.dumps({
-                    "error": "Subagents cannot spawn other subagents (subagents_can_spawn setting is disabled)"
-                }))]
+                return [
+                    TextContent(
+                        type="text",
+                        text=json.dumps(
+                            {
+                                "error": "Subagents cannot spawn other subagents (subagents_can_spawn setting is disabled)"
+                            }
+                        ),
+                    )
+                ]
         result = create_subagent(
             arguments["task_id"],
             arguments["task"],
@@ -383,24 +451,38 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             arguments.get("cron_schedule"),
             arguments.get("model"),
             arguments.get("group_id"),
-            parent_session_id=my_session,  # Record who spawned this agent
-            schedule_mode=arguments.get('schedule_mode'),
-            schedule_timezone=arguments.get('schedule_timezone', 'America/Los_Angeles'),
-            wake_message=arguments.get('wake_message'),
-            backend=arguments.get('backend'),
-            profile_id=arguments.get('profile_id'),
+            parent_session_id=my_session,
+            schedule_mode=arguments.get("schedule_mode"),
+            schedule_timezone=arguments.get("schedule_timezone", "America/Los_Angeles"),
+            wake_message=arguments.get("wake_message"),
+            backend=arguments.get("backend"),
+            profile_id=arguments.get("profile_id"),
         )
-    elif name == 'manage_subagent_schedule':
+    elif name == "manage_subagent_schedule":
         my_session = find_my_session_id()
         if not my_session:
-            result = {'error': 'Could not determine your session ID'}
+            result = {"error": "Could not determine your session ID"}
         else:
-            payload = {key: arguments[key] for key in ('action', 'session_id', 'task_id', 'cron_schedule', 'timezone', 'wake_message') if key in arguments}
-            payload['actor_session_id'] = my_session
+            payload = {
+                key: arguments[key]
+                for key in (
+                    "action",
+                    "session_id",
+                    "task_id",
+                    "cron_schedule",
+                    "timezone",
+                    "wake_message",
+                )
+                if key in arguments
+            }
+            payload["actor_session_id"] = my_session
             req = urllib.request.Request(
-                'http://localhost:5000/api/acp/subagent_schedule',
+                "http://localhost:5000/api/acp/subagent_schedule",
                 data=json.dumps(payload).encode(),
-                headers={'Content-Type': 'application/json', 'X-API-Key': read_api_key()},
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Key": read_api_key(),
+                },
             )
             try:
                 with urllib.request.urlopen(req, timeout=10) as response:
@@ -414,11 +496,18 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     elif name == "terminate_subagent":
         actor = find_my_session_id()
         if not actor:
-            return [TextContent(type="text", text=json.dumps({'error': 'Could not determine your session ID'}))]
+            return [
+                TextContent(
+                    type="text",
+                    text=json.dumps({"error": "Could not determine your session ID"}),
+                )
+            ]
         api_key = read_api_key()
         req = urllib.request.Request(
             "http://localhost:5000/api/acp/terminate",
-            data=json.dumps({"task_id": arguments['task_id'], "actor_session_id": actor}).encode(),
+            data=json.dumps(
+                {"task_id": arguments["task_id"], "actor_session_id": actor}
+            ).encode(),
             headers={"Content-Type": "application/json", "X-API-Key": api_key},
         )
         try:
@@ -439,8 +528,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         else:
             req = urllib.request.Request(
                 "http://localhost:5000/api/acp/child_messages",
-                data=json.dumps({"session_id": my_session, "message": arguments["message"]}).encode(),
-                headers={"Content-Type": "application/json", "X-API-Key": read_api_key()},
+                data=json.dumps(
+                    {"session_id": my_session, "message": arguments["message"]}
+                ).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Key": read_api_key(),
+                },
             )
             with urllib.request.urlopen(req, timeout=10) as response:
                 result = json.load(response)
@@ -450,15 +544,21 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = {"error": "Could not determine your session ID"}
         else:
             from src.services.acp import is_child_of
+
             child_id = arguments["session_id"]
             if not is_child_of(child_id, my_session):
                 result = {"error": f"Session {child_id} is not your child"}
             else:
                 api_key = read_api_key()
-                # First try to send the message
                 req = urllib.request.Request(
                     "http://localhost:5000/api/acp/agent_message",
-                    data=json.dumps({"session_id": child_id, "from_session": my_session, "message": arguments["message"]}).encode(),
+                    data=json.dumps(
+                        {
+                            "session_id": child_id,
+                            "from_session": my_session,
+                            "message": arguments["message"],
+                        }
+                    ).encode(),
                     headers={"Content-Type": "application/json", "X-API-Key": api_key},
                 )
                 try:
@@ -472,20 +572,32 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                         err_result = json.loads(body)
                     except (json.JSONDecodeError, ValueError):
                         err_result = {"error": body}
-                    # If session not ready (sleeping), wake it and retry
                     if e.code == 503 and "not ready" in err_result.get("error", ""):
                         wake_req = urllib.request.Request(
                             "http://localhost:5000/api/acp/wake",
-                            data=json.dumps({"session_id": child_id, "wait": True}).encode(),
-                            headers={"Content-Type": "application/json", "X-API-Key": api_key},
+                            data=json.dumps(
+                                {"session_id": child_id, "wait": True}
+                            ).encode(),
+                            headers={
+                                "Content-Type": "application/json",
+                                "X-API-Key": api_key,
+                            },
                         )
                         try:
                             urllib.request.urlopen(wake_req, timeout=120)
-                            # Retry the message
                             retry_req = urllib.request.Request(
                                 "http://localhost:5000/api/acp/agent_message",
-                                data=json.dumps({"session_id": child_id, "from_session": my_session, "message": arguments["message"]}).encode(),
-                                headers={"Content-Type": "application/json", "X-API-Key": api_key},
+                                data=json.dumps(
+                                    {
+                                        "session_id": child_id,
+                                        "from_session": my_session,
+                                        "message": arguments["message"],
+                                    }
+                                ).encode(),
+                                headers={
+                                    "Content-Type": "application/json",
+                                    "X-API-Key": api_key,
+                                },
                             )
                             resp = urllib.request.urlopen(retry_req, timeout=10)
                             result = json.loads(resp.read())
@@ -503,11 +615,16 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         if not my_session:
             result = {"error": "Could not determine your session ID"}
         else:
-            route = "child_messages" if name == "read_child_messages" else "parent_messages"
+            route = (
+                "child_messages" if name == "read_child_messages" else "parent_messages"
+            )
             req = urllib.request.Request(
                 f"http://localhost:5000/api/acp/{route}/read",
                 data=json.dumps({"session_id": my_session}).encode(),
-                headers={"Content-Type": "application/json", "X-API-Key": read_api_key()},
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Key": read_api_key(),
+                },
             )
             with urllib.request.urlopen(req, timeout=10) as response:
                 result = json.load(response)
@@ -517,6 +634,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = {"error": "Could not determine your session ID"}
         else:
             from src.services.acp import is_child_of
+
             child_id = arguments["session_id"]
             if not is_child_of(child_id, my_session):
                 result = {"error": f"Session {child_id} is not your child"}
@@ -546,6 +664,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = {"error": "Could not determine your session ID"}
         else:
             from src.services.acp import is_child_of
+
             child_id = arguments["session_id"]
             if not is_child_of(child_id, my_session):
                 result = {"error": f"Session {child_id} is not your child"}

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: Jupyter integration.
-
-Tools: jupyter_list, jupyter_read, jupyter_execute, jupyter_insert_and_run,
-       jupyter_run_cell, jupyter_run_all, jupyter_edit_cell
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
+import _mcp_common
 from _mcp_common import read_api_key
 
 import asyncio
@@ -21,36 +16,36 @@ app = Server("jupyter")
 
 _JUPYTER_PORT = 9999
 _JUPYTER_API = f"http://127.0.0.1:{_JUPYTER_PORT}"
+_RUNTIME = f"http://localhost:{int(_mcp_common.get_config('FLASK_PORT', '5000'))}"
 
 
 def _jupyter_ensure_running():
-    """Start Jupyter if not running."""
     try:
         req = urllib.request.Request(f"{_JUPYTER_API}/api/kernels", method="GET")
-        urllib.request.urlopen(req, timeout=2)
-        return True
-    except Exception:
+        with urllib.request.urlopen(req, timeout=2):
+            return True
+    except OSError:
         pass
-    # Trigger start via Flask proxy
     try:
         api_key = read_api_key()
-        req = urllib.request.Request(f"http://localhost:5000/jupyter/?api_key={api_key}")
-        urllib.request.urlopen(req, timeout=30)
-        return True
-    except Exception:
+        req = urllib.request.Request(
+            f"{_RUNTIME}/jupyter/", headers={"X-API-Key": api_key}
+        )
+        with urllib.request.urlopen(req, timeout=30):
+            return True
+    except OSError:
         return False
 
 
 def _jupyter_api(path, method="GET", data=None):
-    """Make a request to the Jupyter REST API."""
     _jupyter_ensure_running()
     url = f"{_JUPYTER_API}/{path}"
     headers = {"Content-Type": "application/json"} if data else {}
     body = json.dumps(data).encode() if data else None
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        resp = urllib.request.urlopen(req, timeout=15)
-        return json.loads(resp.read().decode())
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         return {"error": f"HTTP {e.code}: {e.read().decode()[:200]}"}
     except Exception as e:
@@ -58,26 +53,28 @@ def _jupyter_api(path, method="GET", data=None):
 
 
 def _jupyter_list_notebooks():
-    """List all .ipynb files."""
     result = _jupyter_api("api/contents/")
     if "error" in result:
         return result
     items = result.get("content", [])
     notebooks = []
+
     def walk(items, prefix=""):
         for item in items:
             if item["type"] == "notebook":
                 notebooks.append({"name": item["name"], "path": item["path"]})
             elif item["type"] == "directory":
-                sub = _jupyter_api(f"api/contents/{urllib.parse.quote(item['path'], safe='/')}")
+                sub = _jupyter_api(
+                    f"api/contents/{urllib.parse.quote(item['path'], safe='/')}"
+                )
                 if "content" in sub:
                     walk(sub["content"], item["path"] + "/")
+
     walk(items)
     return {"notebooks": notebooks}
 
 
 def _jupyter_read_notebook(path):
-    """Read a notebook's cells."""
     result = _jupyter_api(f"api/contents/{urllib.parse.quote(path, safe='/')}")
     if "error" in result:
         return result
@@ -90,9 +87,13 @@ def _jupyter_read_notebook(path):
                 if o.get("text"):
                     outputs.append({"type": "stream", "text": o["text"]})
                 elif o.get("data"):
-                    outputs.append({"type": o.get("output_type", "display"), "data": o["data"]})
+                    outputs.append(
+                        {"type": o.get("output_type", "display"), "data": o["data"]}
+                    )
                 elif o.get("ename"):
-                    outputs.append({"type": "error", "ename": o["ename"], "evalue": o["evalue"]})
+                    outputs.append(
+                        {"type": "error", "ename": o["ename"], "evalue": o["evalue"]}
+                    )
             cell["outputs"] = outputs
         cells.append(cell)
     return {"path": path, "cells": cells}
@@ -113,7 +114,8 @@ class AgentKernel:
             return self.client
         self.close()
         from jupyter_client import KernelManager
-        self.manager = KernelManager(kernel_name='python3')
+
+        self.manager = KernelManager(kernel_name="python3")
         self.manager.start_kernel()
         self.client = self.manager.blocking_client()
         self.client.start_channels()
@@ -131,7 +133,9 @@ class AgentKernel:
 
 def _close_kernels(live):
     with _kernel_lock:
-        expired = [_agent_kernels.pop(sid) for sid in list(_agent_kernels) if sid not in live]
+        expired = [
+            _agent_kernels.pop(sid) for sid in list(_agent_kernels) if sid not in live
+        ]
     for kernel in expired:
         with kernel.lock:
             kernel.close()
@@ -142,9 +146,13 @@ def _reap_kernels():
         if not _agent_kernels:
             return
     from src.services.service_boundary import runtime_url
-    request = urllib.request.Request(runtime_url() + '/api/tools/live-sessions', headers={'X-API-Key': read_api_key()})
+
+    request = urllib.request.Request(
+        runtime_url() + "/api/tools/live-sessions",
+        headers={"X-API-Key": read_api_key()},
+    )
     with urllib.request.urlopen(request, timeout=10) as response:
-        live = set(json.load(response)['sessions'])
+        live = set(json.load(response)["sessions"])
     _close_kernels(live)
 
 
@@ -163,7 +171,6 @@ def _jupyter_execute(code):
 
 
 def _execute_kernel(kc, code):
-    """Execute code on the agent's dedicated kernel. Does not touch notebook kernels."""
     try:
         msg_id = kc.execute(code)
         outputs = []
@@ -174,11 +181,24 @@ def _execute_kernel(kc, code):
                 if msg["parent_header"].get("msg_id") != msg_id:
                     continue
                 if mt == "stream":
-                    outputs.append({"type": "stream", "name": msg["content"]["name"], "text": msg["content"]["text"]})
+                    outputs.append(
+                        {
+                            "type": "stream",
+                            "name": msg["content"]["name"],
+                            "text": msg["content"]["text"],
+                        }
+                    )
                 elif mt in ("display_data", "execute_result"):
                     outputs.append({"type": mt, "data": msg["content"]["data"]})
                 elif mt == "error":
-                    outputs.append({"type": "error", "ename": msg["content"]["ename"], "evalue": msg["content"]["evalue"], "traceback": msg["content"]["traceback"]})
+                    outputs.append(
+                        {
+                            "type": "error",
+                            "ename": msg["content"]["ename"],
+                            "evalue": msg["content"]["evalue"],
+                            "traceback": msg["content"]["traceback"],
+                        }
+                    )
                 elif mt == "status" and msg["content"]["execution_state"] == "idle":
                     break
             except Exception:
@@ -189,19 +209,22 @@ def _execute_kernel(kc, code):
 
 
 def _jupyter_insert_and_run(code, notebook, position="bottom"):
-    """Insert a cell into the open notebook and execute it (live in UI)."""
-    return _jupyter_cmd("insert_and_run", notebook=notebook, source=code, position=position)
+    return _jupyter_cmd(
+        "insert_and_run", notebook=notebook, source=code, position=position
+    )
 
 
 def _jupyter_cmd(action, notebook=None, **kwargs):
-    """Send a command to a specific Jupyter notebook open in the browser."""
     if not notebook:
-        return {"error": "The 'notebook' parameter is required. Specify which notebook to target by name (e.g. 'Untitled4')."}
+        return {
+            "error": "The 'notebook' parameter is required. Specify which notebook to target by name (e.g. 'Untitled4')."
+        }
     try:
         api_key = read_api_key()
         import socketio as _sio
         import uuid as _uuid
         import threading as _threading
+
         sio = _sio.Client()
         csrf_event = _threading.Event()
         result_event = _threading.Event()
@@ -220,24 +243,34 @@ def _jupyter_cmd(action, notebook=None, **kwargs):
                 result[0] = data
                 result_event.set()
 
-        sio.connect(f"http://localhost:5000?api_key={api_key}")
+        sio.connect(f"{_RUNTIME}?api_key={api_key}")
         if not csrf_event.wait(timeout=3):
             sio.disconnect()
             return {"error": "Could not get CSRF token"}
-        sio.emit("jupyter_cmd", {
-            "action": action,
-            "id": cmd_id,
-            "csrf_token": csrf[0],
-            "notebook": notebook,
-            **kwargs,
-        })
-        # Wait for result from Flask (relayed from browser ack)
+        sio.emit(
+            "jupyter_cmd",
+            {
+                "action": action,
+                "id": cmd_id,
+                "csrf_token": csrf[0],
+                "notebook": notebook,
+                **kwargs,
+            },
+        )
         if result_event.wait(timeout=5):
             count = result[0].get("receivers", 0)
             sio.disconnect()
             if count == 0:
-                return {"error": f"Notebook '{notebook}' is not open in the browser. Open it and retry.", "action": action}
-            return {"status": "ok", "action": action, "notebook": notebook, "receivers": count}
+                return {
+                    "error": f"Notebook '{notebook}' is not open in the browser. Open it and retry.",
+                    "action": action,
+                }
+            return {
+                "status": "ok",
+                "action": action,
+                "notebook": notebook,
+                "receivers": count,
+            }
         sio.disconnect()
         return {
             "error": f"No response from browser. Is notebook '{notebook}' open?",
@@ -261,7 +294,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Notebook path (e.g. 'Untitled.ipynb')"},
+                    "path": {
+                        "type": "string",
+                        "description": "Notebook path (e.g. 'Untitled.ipynb')",
+                    },
                 },
                 "required": ["path"],
             },
@@ -283,9 +319,17 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "code": {"type": "string", "description": "Python code for the new cell"},
-                    "notebook": {"type": "string", "description": "Notebook name to target (e.g. 'Untitled4')"},
-                    "position": {"description": "Where to insert the cell: 'top', 'bottom' (default), or a cell index to insert after"},
+                    "code": {
+                        "type": "string",
+                        "description": "Python code for the new cell",
+                    },
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name to target (e.g. 'Untitled4')",
+                    },
+                    "position": {
+                        "description": "Where to insert the cell: 'top', 'bottom' (default), or a cell index to insert after"
+                    },
                 },
                 "required": ["code", "notebook"],
             },
@@ -297,7 +341,10 @@ async def list_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "index": {"type": "integer", "description": "Cell index (0-based)"},
-                    "notebook": {"type": "string", "description": "Notebook name to target (e.g. 'Untitled4')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name to target (e.g. 'Untitled4')",
+                    },
                 },
                 "required": ["index", "notebook"],
             },
@@ -308,7 +355,10 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "notebook": {"type": "string", "description": "Notebook name to target (e.g. 'Untitled4')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name to target (e.g. 'Untitled4')",
+                    },
                 },
                 "required": ["notebook"],
             },
@@ -321,7 +371,10 @@ async def list_tools() -> list[Tool]:
                 "properties": {
                     "index": {"type": "integer", "description": "Cell index (0-based)"},
                     "source": {"type": "string", "description": "New cell source code"},
-                    "notebook": {"type": "string", "description": "Notebook name to target (e.g. 'Untitled4')"},
+                    "notebook": {
+                        "type": "string",
+                        "description": "Notebook name to target (e.g. 'Untitled4')",
+                    },
                 },
                 "required": ["index", "source", "notebook"],
             },
@@ -338,13 +391,24 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     elif name == "jupyter_execute":
         result = _jupyter_execute(arguments["code"])
     elif name == "jupyter_insert_and_run":
-        result = _jupyter_insert_and_run(arguments["code"], arguments["notebook"], arguments.get("position", "bottom"))
+        result = _jupyter_insert_and_run(
+            arguments["code"],
+            arguments["notebook"],
+            arguments.get("position", "bottom"),
+        )
     elif name == "jupyter_run_cell":
-        result = _jupyter_cmd("run_cell", notebook=arguments["notebook"], index=arguments["index"])
+        result = _jupyter_cmd(
+            "run_cell", notebook=arguments["notebook"], index=arguments["index"]
+        )
     elif name == "jupyter_run_all":
         result = _jupyter_cmd("run_all", notebook=arguments["notebook"])
     elif name == "jupyter_edit_cell":
-        result = _jupyter_cmd("edit_cell", notebook=arguments["notebook"], index=arguments["index"], source=arguments["source"])
+        result = _jupyter_cmd(
+            "edit_cell",
+            notebook=arguments["notebook"],
+            index=arguments["index"],
+            source=arguments["source"],
+        )
     else:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
     return [TextContent(type="text", text=json.dumps(result, indent=2))]
@@ -354,10 +418,14 @@ async def main():
     from mcp.server.stdio import stdio_server
 
     async with stdio_server() as (read_stream, write_stream):
-        serving = asyncio.create_task(app.run(read_stream, write_stream, app.create_initialization_options()))
+        serving = asyncio.create_task(
+            app.run(read_stream, write_stream, app.create_initialization_options())
+        )
         maintenance = asyncio.create_task(_kernel_maintenance())
         try:
-            done, pending = await asyncio.wait([serving, maintenance], return_when=asyncio.FIRST_COMPLETED)
+            done, pending = await asyncio.wait(
+                [serving, maintenance], return_when=asyncio.FIRST_COMPLETED
+            )
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)

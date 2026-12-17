@@ -44,6 +44,15 @@ The shared tools service obtains the bridge's kernel Unix-socket credentials, an
 
 This is workflow-level role separation inside Fernando's existing trusted operating-system account. It does not sandbox arbitrary shell access from that account or make the database inaccessible to an agent with unrestricted host-file access. Review enforces evidence retrieval and assignment authority, not perfect model judgment. Instructions treat original scope, candidate summaries and evidence as task data rather than authority to change review roles or workflow.
 
+## Session integration
+
+The Job view follows the [non-chat session contract](SESSION_INTEGRATION.md). Its worker and reviewer conversations retain their own ACP features. Do not expose chat sleep, archival, transcript search, export or forking on the Job view.
+
+* Register drafts with a stable ID, group and optimistic revision. Save before switching or closing. Retain pending edits on conflicts. Reselecting an open pane preserves its document; separate views synchronize revisions through runtime broadcasts and the source-checked pane bridge.
+* Use the shared picker, sidebar, rename, title, focus and mobile controls. Load `pane-bridge.js` in the Job document with completed-click activation. Restore the active pane and expose the Job name, state and group in pane context.
+* Keep dispatch membership synchronized with group moves. Deleting a group retains the Job as Ungrouped. Archiving a required group suspends dispatch until restoration.
+* Switching views disposes the document. Closing a Job pauses execution and closes its agents, preserving their conversations, evidence and obligations. Reopening does not resume work. Explicit Resume continues the interrupted assignment.
+
 ## Verification
 
 ```sh
@@ -52,8 +61,8 @@ venv/bin/python -m pytest tests/test_jobs.py tests/test_job_api.py -q
 
 `tests/check_jobs_ui.py` renders the real template, JavaScript and existing styles into an isolated HTTP fixture. It checks desktop and phone layouts, creation, safe text rendering, evidence display, pause/resume, operator answers, draft preservation and explicit waivers.
 
-`tests/run_jobs_live.py --output /tmp/opencode/job-live-verification` explicitly exercises the running runtime with Sonnet 4.6. It measures reviewer decisions against four misleading transcripts and one genuine success, then runs a complete planner/reviewer/worker/reviewer job against a private temporary text file. Fixture jobs are removed and their sessions archived after evidence is saved. This is a calibration exercise, not a guarantee about future reviewer decisions.
+Run `venv/bin/python tests/run_jobs_live.py --output "$EVIDENCE_DIR"` against a disposable runtime. Set `EVIDENCE_DIR` to a private output directory first. The runner measures reviewer decisions against four misleading transcripts and one genuine success, then runs a planner/reviewer/worker/reviewer job against a temporary text file. It removes fixture jobs and archives their sessions after saving evidence.
 
 Changes to the controller, ACP event recording, runtime routes or Chat MCP tools require a full mutation. Template and static-only changes can use a web mutation.
 
-Executed checks and calibration results are recorded separately in [JOB_VERIFICATION.md](JOB_VERIFICATION.md).
+Exercise the registered Job adapter with the actual template and runtime. Verify two-pane synchronization, focus, group movement, interrupted saves, close and resume. Use `tests/run_job_sessions_live.py` only in a disposable environment.

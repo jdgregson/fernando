@@ -17,12 +17,8 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data", "sessions
 
 
 class PTYSession:
-    """Manages direct PTY sessions without tmux."""
-
     def __init__(self):
-        # session_name -> {process, fd, type, cmd, scrollback_buf}
         self.sessions = {}
-        # viewer_id -> {session_name, fd}  (browser tab connections)
         self.viewers = {}
         self._lock = threading.Lock()
         os.makedirs(DATA_DIR, exist_ok=True)
@@ -37,18 +33,26 @@ class PTYSession:
             return list(self.sessions.keys())
 
     def create_session(self, session_type, group_id=None):
-        """Create a new PTY session. Returns the session name."""
         from src.services.settings import get as get_setting
+
         kiro_model = get_setting("default_model") or "claude-opus-4.6"
         if session_type == "shell":
             name = "Shell"
             cmd = ["bash", "-l"]
         elif session_type == "kiro":
             from src.services.providers import get_provider
-            provider = get_provider('kiro')
+
+            provider = get_provider("kiro")
             provider.validate_start()
             name = "Kiro"
-            cmd = ["bash", "-lc", 'exec ' + shlex.join([provider.executable, 'chat', '--legacy-ui', '--model', kiro_model])]
+            cmd = [
+                "bash",
+                "-lc",
+                "exec "
+                + shlex.join(
+                    [provider.executable, "chat", "--legacy-ui", "--model", kiro_model]
+                ),
+            ]
         else:
             name = "Shell"
             cmd = ["bash", "-l"]
@@ -65,7 +69,6 @@ class PTYSession:
         return name
 
     def _spawn(self, name, session_type, cmd, group_id=None):
-        """Spawn a process on a new PTY."""
         env = os.environ.copy()
         env["TERM"] = "xterm-256color"
 
@@ -116,13 +119,11 @@ class PTYSession:
             }
         logger.info(f"Spawned session={name} type={session_type} pid={proc.pid}")
 
-        # Start background reader that buffers scrollback
         t = threading.Thread(target=self._reader_loop, args=(name,), daemon=True)
         t.start()
 
     def _reader_loop(self, name):
-        """Read PTY output, buffer scrollback, forward to viewers."""
-        MAX_SCROLLBACK = 512 * 1024  # 512KB
+        MAX_SCROLLBACK = 512 * 1024
         while True:
             with self._lock:
                 session = self.sessions.get(name)
@@ -132,9 +133,9 @@ class PTYSession:
 
             try:
                 import select
+
                 r, _, _ = select.select([fd], [], [], 0.1)
                 if not r:
-                    # Check if process is still alive
                     with self._lock:
                         session = self.sessions.get(name)
                         if session and session["process"].poll() is not None:
@@ -155,16 +156,15 @@ class PTYSession:
                 if len(buf) > MAX_SCROLLBACK:
                     del buf[: len(buf) - MAX_SCROLLBACK]
 
-            # Forward to all viewers of this session
             self._broadcast(name, data)
 
         logger.info(f"Reader loop ended for session={name}")
 
     def _broadcast(self, session_name, data):
-        """Send data to all viewers attached to a session."""
         with self._lock:
             viewers = [
-                (vid, v) for vid, v in self.viewers.items()
+                (vid, v)
+                for vid, v in self.viewers.items()
                 if v["session_name"] == session_name
             ]
         for vid, v in viewers:
@@ -176,8 +176,6 @@ class PTYSession:
                     logger.warning(f"Broadcast error to viewer {vid}: {e}")
 
     def attach_viewer(self, viewer_id, session_name, callback):
-        """Attach a browser tab to a session. callback(bytes) is called for output.
-        Returns the current scrollback buffer to replay."""
         session_name = self._validate_name(session_name)
         self.detach_viewer(viewer_id)
 
@@ -189,7 +187,6 @@ class PTYSession:
                 "session_name": session_name,
                 "callback": callback,
             }
-            # Return current scrollback for replay
             session["ever_attached"] = True
             scrollback = bytes(session["scrollback"])
         return scrollback
@@ -247,8 +244,9 @@ class PTYSession:
         name = self._validate_name(name)
         with self._lock:
             session = self.sessions.pop(name, None)
-            # Remove viewers for this session
-            to_remove = [vid for vid, v in self.viewers.items() if v["session_name"] == name]
+            to_remove = [
+                vid for vid, v in self.viewers.items() if v["session_name"] == name
+            ]
             for vid in to_remove:
                 self.viewers.pop(vid, None)
         if session:
@@ -271,7 +269,6 @@ class PTYSession:
             return viewer_id in self.viewers
 
     def save_all(self):
-        """Save scrollback and metadata for all sessions (called on shutdown)."""
         with self._lock:
             sessions_copy = {
                 name: {
@@ -286,14 +283,14 @@ class PTYSession:
         for name, info in sessions_copy.items():
             session_dir = os.path.join(DATA_DIR, name)
             os.makedirs(session_dir, exist_ok=True)
-            # Save scrollback
             with open(os.path.join(session_dir, "scrollback.raw"), "wb") as f:
                 f.write(info["scrollback"])
-            # Save metadata
             meta = {"type": info["type"], "cmd": info["cmd"], "cwd": info["cwd"]}
             with open(os.path.join(session_dir, "meta.json"), "w") as f:
                 json.dump(meta, f)
-            logger.info(f"Saved session {name}: {len(info['scrollback'])} bytes scrollback")
+            logger.info(
+                f"Saved session {name}: {len(info['scrollback'])} bytes scrollback"
+            )
 
     def _get_cwd(self, pid):
         try:
@@ -302,7 +299,6 @@ class PTYSession:
             return os.path.expanduser("~")
 
     def restore_all(self):
-        """Restore sessions from saved state (called on startup)."""
         if not os.path.isdir(DATA_DIR):
             return
         for name in os.listdir(DATA_DIR):
@@ -323,30 +319,37 @@ class PTYSession:
                 cmd = meta.get("cmd", ["bash", "-l"])
                 cwd = meta.get("cwd", os.path.expanduser("~"))
 
-                # Build a command that cd's to the saved cwd first
                 if session_type == "shell":
-                    cmd = ["bash", "-lc", f"cd {_shell_quote(cwd)} 2>/dev/null; exec bash -l"]
+                    cmd = [
+                        "bash",
+                        "-lc",
+                        f"cd {_shell_quote(cwd)} 2>/dev/null; exec bash -l",
+                    ]
                 elif cmd and len(cmd) >= 3:
-                    # For kiro sessions, prepend cd
-                    inner = cmd[-1] if cmd[-1].startswith("exec ") else f"exec {cmd[-1]}"
-                    cmd = ["bash", "-lc", f"cd {_shell_quote(cwd)} 2>/dev/null; {inner}"]
+                    inner = (
+                        cmd[-1] if cmd[-1].startswith("exec ") else f"exec {cmd[-1]}"
+                    )
+                    cmd = [
+                        "bash",
+                        "-lc",
+                        f"cd {_shell_quote(cwd)} 2>/dev/null; {inner}",
+                    ]
 
                 from src.services import groups
 
                 self._spawn(
-                    name, session_type, cmd,
+                    name,
+                    session_type,
+                    cmd,
                     group_id=groups.get_session_groups().get(name),
                 )
 
-                # Don't replay saved scrollback — raw escape sequences from a
-                # different terminal size cause blank lines and data corruption.
-                # Session restores in the right directory with bash history intact.
-
-                logger.info(f"Restored session {name} ({len(scrollback)} bytes scrollback)")
+                logger.info(
+                    f"Restored session {name} ({len(scrollback)} bytes scrollback)"
+                )
             except Exception as e:
                 logger.error(f"Failed to restore session {name}: {e}")
             finally:
-                # Clean up saved state
                 try:
                     os.remove(meta_file)
                 except OSError:
@@ -361,7 +364,6 @@ class PTYSession:
                     pass
 
     def cleanup_all(self):
-        """Save state and kill all sessions (called on shutdown)."""
         self.save_all()
         with self._lock:
             names = list(self.sessions.keys())
@@ -370,7 +372,6 @@ class PTYSession:
 
 
 def _shell_quote(s):
-    """Shell-escape a string."""
     return "'" + s.replace("'", "'\\''") + "'"
 
 

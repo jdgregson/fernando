@@ -12,11 +12,10 @@ def forecast(history, model, now):
     for event in reversed(history):
         if event.get("method") != "session/update":
             continue
-        update = event["params"]["update"]
-        if update.get("sessionUpdate") != "usage_update" or not event.get("ts"):
+        context = chat_history.context_token_count(event["params"]["update"])
+        if context is None or not event.get("ts"):
             continue
         age = max(0, now - event["ts"])
-        context = update.get("used") or 0
         rate = 0
         if event.get("model") == model:
             for minutes, reuse in [

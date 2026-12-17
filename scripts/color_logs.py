@@ -21,7 +21,13 @@ def parse_line(line):
     if not match:
         return {"text": line.rstrip("\n")}
     timestamp, logger, level, message = match.groups()
-    return {"text": line.rstrip("\n"), "timestamp": timestamp, "logger": logger, "level": level, "message": message}
+    return {
+        "text": line.rstrip("\n"),
+        "timestamp": timestamp,
+        "logger": logger,
+        "level": level,
+        "message": message,
+    }
 
 
 def tail_lines(path, count):
@@ -60,7 +66,11 @@ def color_line(line):
     level = record.get("level")
     if not level:
         return line
-    timestamp, logger, message = record["timestamp"], record["logger"], record["message"]
+    timestamp, logger, message = (
+        record["timestamp"],
+        record["logger"],
+        record["message"],
+    )
     color = COLORS[level]
     message_color = color if level != "INFO" else "\033[0m"
     ending = "\n" if line.endswith("\n") else ""

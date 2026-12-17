@@ -3,7 +3,6 @@ FROM kasmweb/ubuntu-noble-desktop:1.18.0-rolling-daily
 USER root
 RUN apt-get update && apt-get install -y scrot socat python3-websocket python3-gi gir1.2-atspi-2.0 ffmpeg && rm -rf /var/lib/apt/lists/*
 
-# Replace Google Chrome with Chrome for Testing (supports CDP on default profile)
 RUN CfT_URL=$(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json \
       | python3 -c "import sys,json; [print(x['url']) for x in json.load(sys.stdin)['channels']['Stable']['downloads']['chrome'] if x['platform']=='linux64']") && \
     curl -sL "$CfT_URL" -o /tmp/chrome.zip && \
@@ -14,7 +13,6 @@ RUN CfT_URL=$(curl -s https://googlechromelabs.github.io/chrome-for-testing/last
     rm /tmp/chrome.zip && \
     apt-mark hold google-chrome-stable
 
-# Replace Chrome wrapper: always enable CDP, use default profile, sandbox enabled, disable CfT infobar
 RUN printf '#!/usr/bin/env bash\nif ! pgrep -f "chrome/chrome" > /dev/null; then\n  rm -f $HOME/.config/google-chrome-for-testing/Singleton*\nfi\nPREFS=~/.config/google-chrome-for-testing/Default/Preferences\nsed -i '\''s/"exited_cleanly":false/"exited_cleanly":true/'\'' "$PREFS" 2>/dev/null\nsed -i '\''s/"exit_type":"Crashed"/"exit_type":"None"/'\'' "$PREFS" 2>/dev/null\npython3 -c "import json,sys,os\np=os.path.expanduser(\"~/.config/google-chrome-for-testing/Default/Preferences\")\ntry:\n d=json.load(open(p))\n d.setdefault(\"session\",{})[\"restore_on_startup\"]=5\n json.dump(d,open(p,\"w\"))\nexcept: pass\n" 2>/dev/null\nSANDBOX_FLAG=\nif grep -qi rosetta /proc/self/maps 2>/dev/null || grep -qi qemu /proc/self/maps 2>/dev/null || [ -e /proc/sys/fs/binfmt_misc/rosetta ]; then SANDBOX_FLAG=--no-sandbox; fi\necho "Starting Chrome for Testing${SANDBOX_FLAG:+ [emulated host: --no-sandbox]}"\n/opt/google/chrome/chrome $SANDBOX_FLAG --password-store=basic --no-first-run --disable-search-engine-choice-screen --disable-infobars --remote-debugging-port=9222 --ignore-gpu-blocklist "$@"\n' > /usr/bin/google-chrome && \
     chmod +x /usr/bin/google-chrome && \
     chown root:root /opt/google/chrome/chrome_sandbox && \
@@ -28,22 +26,16 @@ RUN ln -sfn /usr/bin/google-chrome /opt/google/chrome/google-chrome && \
     update-alternatives --force --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/google-chrome 250 && \
     update-alternatives --set gnome-www-browser /usr/bin/google-chrome
 
-# Disable smartcard and pcscd services (they can spin at 100% CPU)
 ENV KASM_SVC_SMARTCARD=0
 
-# Copy wallpaper
 COPY src/static/icons/fernando-wallpaper.png /usr/share/backgrounds/fernando-wallpaper.png
 
-# Create startup script to set wallpaper on all VNC monitors
 RUN echo '#!/bin/bash\nsleep 3\nfor monitor in VNC-0 VNC-1 VNC-2 VNC-3; do\n  for workspace in 0 1 2 3; do\n    xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor$monitor/workspace$workspace/last-image -s /usr/share/backgrounds/fernando-wallpaper.png 2>/dev/null\n  done\ndone\nkillall xfdesktop 2>/dev/null\nxfdesktop 2>/dev/null &\n' > /dockerstartup/set-fernando-wallpaper.sh && \
     chmod +x /dockerstartup/set-fernando-wallpaper.sh
 
-# Pre-kasm cleanup: move old VNC logs so tail -f only picks up the current session,
-# and prune archived logs older than 7 days
 RUN printf '[Unit]\nDescription=Clean up old VNC logs before Kasm starts\nBefore=kasm.service\nAfter=kasm-setup.service\n\n[Service]\nType=oneshot\nUser=kasm-user\nExecStart=/bin/bash -c '\''VNCDIR=/home/kasm-user/.vnc; ARCHIVE=$VNCDIR/old-logs; mkdir -p $ARCHIVE; mv $VNCDIR/*.log $ARCHIVE/ 2>/dev/null; find $ARCHIVE -name "*.log" -mtime +7 -delete 2>/dev/null; true'\''\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/kasm-vnc-log-cleanup.service && \
     systemctl enable kasm-vnc-log-cleanup.service
 
-# Create or append to custom startup
 RUN if [ ! -f /dockerstartup/custom_startup.sh ]; then \
       echo '#!/bin/bash' > /dockerstartup/custom_startup.sh; \
     fi && \
@@ -53,15 +45,12 @@ RUN if [ ! -f /dockerstartup/custom_startup.sh ]; then \
     echo 'GATEWAY=$(ip route | grep default | awk "{print \$3}") && socat TCP-LISTEN:8080,fork,reuseaddr TCP:$GATEWAY:8080 &' >> /dockerstartup/custom_startup.sh && \
     chmod +x /dockerstartup/custom_startup.sh
 
-# Fix Firefox profile config so it doesn't show the profile chooser dialog
 RUN mkdir -p /home/kasm-user/.mozilla/firefox/kasm && \
     printf '[Install4F96D1932A9F858E]\nDefault=kasm\nLocked=1\n\n[Profile0]\nName=default\nIsRelative=1\nPath=kasm\nDefault=1\n' > /home/kasm-user/.mozilla/firefox/profiles.ini && \
     chown -R 1000:1000 /home/kasm-user/.mozilla
 
-# Passwordless sudo for kasm-user
 RUN echo 'kasm-user ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/kasm-user
 
-# Disable services that block/fail in containers
 RUN systemctl mask NetworkManager-wait-online.service colord.service lightdm.service
 
 RUN apt-get update && apt-get install -y acl && rm -rf /var/lib/apt/lists/*

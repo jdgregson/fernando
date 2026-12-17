@@ -9,8 +9,8 @@ socketio = SocketIO()
 def create_app(config_name=None):
     from src.services.context_templates import sync_harness_settings
 
-    role = os.environ.get('FERNANDO_ROLE', 'runtime')
-    if role != 'web':
+    role = os.environ.get("FERNANDO_ROLE", "runtime")
+    if role != "web":
         sync_harness_settings()
 
     if config_name is None:
@@ -19,12 +19,11 @@ def create_app(config_name=None):
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.from_object(config[config_name])
 
-    # Support for proxy path prefix
     from werkzeug.middleware.proxy_fix import ProxyFix
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-    if role != 'web':
+    if role != "web":
         socketio.init_app(
             app,
             cors_allowed_origins=app.config["ALLOWED_ORIGINS"],
@@ -38,12 +37,14 @@ def create_app(config_name=None):
     app.register_blueprint(jobs.bp)
     app.register_blueprint(repositories.bp)
     app.register_blueprint(provider_profiles.bp)
-    if role != 'web':
+    if role != "web":
         from src.routes import websocket
+
         websocket.register_handlers(socketio)
 
-    if 'FERNANDO_ROLE' in os.environ:
+    if "FERNANDO_ROLE" in os.environ:
         from src.services.service_boundary import install_boundary
+
         install_boundary(app, role)
 
     @app.after_request
@@ -55,9 +56,9 @@ def create_app(config_name=None):
         response.headers["Expires"] = "0"
         return response
 
-    # Check if RAG index migration is needed (old format -> sentence-based)
     from src.services import rag
-    if role != 'web':
+
+    if role != "web":
         rag.maybe_start_migration()
 
     return app

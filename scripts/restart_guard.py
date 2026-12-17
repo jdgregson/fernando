@@ -17,12 +17,16 @@ def main():
     response = connection.getresponse()
     body = response.read()
     if response.status != 200:
-        raise SystemExit(f"Restart blocked: working-agent check returned HTTP {response.status}. The running server must support the restart guard.")
+        raise SystemExit(
+            f"Restart blocked: working-agent check returned HTTP {response.status}. The running server must support the restart guard."
+        )
     working_count = json.loads(body).get("working_count")
     if type(working_count) is not int or working_count < 0:
         raise SystemExit("Restart blocked: invalid working-agent count.")
     if working_count > 1 and not args.force:
-        raise SystemExit(f"Restart blocked: {working_count} agents are currently working. Wait until at most one agent is working, or explicitly use force=true (scripts: --force).")
+        raise SystemExit(
+            f"Restart blocked: {working_count} agents are currently working. Wait until at most one agent is working, or explicitly use force=true (scripts: --force)."
+        )
     connection.request(
         "POST",
         "/api/mutating",
@@ -33,9 +37,13 @@ def main():
     payload = json.loads(response.read())
     connection.close()
     if response.status != 200:
-        raise SystemExit(payload.get("error", f"Restart check failed: HTTP {response.status}"))
+        raise SystemExit(
+            payload.get("error", f"Restart check failed: HTTP {response.status}")
+        )
     if payload.get("ok") is not True or type(payload.get("working_count")) is not int:
-        raise SystemExit("Restart blocked: the running server does not support the working-agent guard. A manual service restart is required to activate it.")
+        raise SystemExit(
+            "Restart blocked: the running server does not support the working-agent guard. A manual service restart is required to activate it."
+        )
     print(json.dumps(payload))
 
 

@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: system & process control.
-
-Tools: run_command, run_daemon, run_steps, authorize, mutate, reboot
-
-NOTE: This server intentionally concentrates all shell-execution, process-group
-management, and host-control behavior so it can be isolated (and, if flagged by
-endpoint security, allowlisted) independently of the other Fernando tools.
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
-from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, save_continuation, concurrent_tool
+from _mcp_common import (
+    PROJECT_ROOT,
+    read_api_key,
+    find_my_session_id,
+    save_continuation,
+    concurrent_tool,
+)
 
 import asyncio
 import json
@@ -28,32 +25,31 @@ from src.services.service_boundary import runtime_url
 
 app = Server("system")
 
-# --- run_steps progress ---
 
-
-def _step_progress_emit(api_key, session_id, pipeline_id, steps, results, running_index):
-    """POST step progress to Flask for broadcast to chat UI."""
+def _step_progress_emit(
+    api_key, session_id, pipeline_id, steps, results, running_index
+):
     if not session_id:
         return
-    payload = json.dumps({
-        "session_id": session_id,
-        "pipeline_id": pipeline_id,
-        "steps": [s["label"] for s in steps],
-        "commands": [s["command"] for s in steps],
-        "timeouts": [s.get("timeout", 30) for s in steps],
-        "results": results,
-        "running_index": running_index,
-    }).encode()
+    payload = json.dumps(
+        {
+            "session_id": session_id,
+            "pipeline_id": pipeline_id,
+            "steps": [s["label"] for s in steps],
+            "commands": [s["command"] for s in steps],
+            "timeouts": [s.get("timeout", 30) for s in steps],
+            "results": results,
+            "running_index": running_index,
+        }
+    ).encode()
     req = urllib.request.Request(
-        runtime_url() + '/api/step_progress',
+        runtime_url() + "/api/step_progress",
         data=payload,
-        headers={'Content-Type': 'application/json', 'X-API-Key': api_key},
+        headers={"Content-Type": "application/json", "X-API-Key": api_key},
     )
     with urllib.request.urlopen(req, timeout=5) as response:
         response.read()
 
-
-# --- Authorization system ---
 
 _AUTH_CONFIG_PATH = os.path.join(PROJECT_ROOT, "data", "authorization.json")
 _AUTH_DIR = "/tmp/agent_authorization"
@@ -69,55 +65,68 @@ def _load_auth_config():
 
 def _authorization_state(session_id):
     request = urllib.request.Request(
-        runtime_url() + '/api/authorization/state?' + urllib.parse.urlencode({'session_id': session_id}),
-        headers={'X-API-Key': read_api_key()},
+        runtime_url()
+        + "/api/authorization/state?"
+        + urllib.parse.urlencode({"session_id": session_id}),
+        headers={"X-API-Key": read_api_key()},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        return json.load(response)['authorizations']
+        return json.load(response)["authorizations"]
 
 
 def _check_authorization(cmd, session_id, directory=PROJECT_ROOT):
-    """Check if cmd requires authorization. Returns (allowed, auth_name) tuple."""
     config = _load_auth_config()
     for auth_name, auth in config.items():
         pattern = auth["match_command"]
-        # Match as a command invocation: at start, after &&, after ;, or after |
-        if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd):
-            if auth_name in {'commit', 'push'} and repository_tools.checkout_grant(directory):
+        if re.search(r"(?:^|&&|;|\|)\s*" + re.escape(pattern), cmd):
+            if auth_name in {"commit", "push"} and repository_tools.checkout_grant(
+                directory
+            ):
                 continue
-            if not _authorization_state(session_id).get(auth_name, {}).get('granted'):
+            if not _authorization_state(session_id).get(auth_name, {}).get("granted"):
                 return False, auth_name
     return True, None
 
 
 def _consume_authorization(cmd, session_id, directory=PROJECT_ROOT):
-    """If the command matched an expire_on_use authorization, delete the grant file."""
     config = _load_auth_config()
     for auth_name, auth in config.items():
         pattern = auth["match_command"]
-        if re.search(r'(?:^|&&|;|\|)\s*' + re.escape(pattern), cmd) and auth.get("expire_on_use"):
-            if auth_name in {'commit', 'push'} and repository_tools.checkout_repository(directory):
+        if re.search(r"(?:^|&&|;|\|)\s*" + re.escape(pattern), cmd) and auth.get(
+            "expire_on_use"
+        ):
+            if auth_name in {"commit", "push"} and repository_tools.checkout_repository(
+                directory
+            ):
                 continue
             request = urllib.request.Request(
-                runtime_url() + '/api/authorization/consume',
-                data=json.dumps({'session_id': session_id, 'action': auth_name}).encode(),
-                headers={'Content-Type': 'application/json', 'X-API-Key': read_api_key()},
+                runtime_url() + "/api/authorization/consume",
+                data=json.dumps(
+                    {"session_id": session_id, "action": auth_name}
+                ).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Key": read_api_key(),
+                },
             )
             with urllib.request.urlopen(request, timeout=10) as response:
                 response.read()
 
 
 def _health_check():
-    """Gather system health info for Fernando."""
     import multiprocessing
+
     health = {}
 
-    # Load average + CPU count
     load1, load5, load15 = os.getloadavg()
     cpus = multiprocessing.cpu_count()
-    health["load_average"] = {"1min": round(load1, 2), "5min": round(load5, 2), "15min": round(load15, 2), "cpu_count": cpus}
+    health["load_average"] = {
+        "1min": round(load1, 2),
+        "5min": round(load5, 2),
+        "15min": round(load15, 2),
+        "cpu_count": cpus,
+    }
 
-    # Memory
     try:
         with open("/proc/meminfo") as f:
             meminfo = {}
@@ -137,25 +146,6 @@ def _health_check():
     except Exception as e:
         health["memory"] = {"error": str(e)}
 
-    # Process summary
-    try:
-        ps_out = subprocess.run(
-            ["ps", "aux"], capture_output=True, text=True, timeout=5
-        ).stdout
-        kiro_chat = sum(1 for l in ps_out.splitlines() if "kiro-cli-chat" in l)
-        kiro_cli = sum(1 for l in ps_out.splitlines() if "kiro-cli acp" in l and "kiro-cli-chat" not in l)
-        mcp_servers = sum(1 for l in ps_out.splitlines() if "mcp_servers/" in l)
-        python_total = sum(1 for l in ps_out.splitlines() if "python" in l.lower() and "grep" not in l)
-        health["processes"] = {
-            "kiro_cli_sessions": kiro_chat,
-            "kiro_cli_wrappers": kiro_cli,
-            "mcp_servers": mcp_servers,
-            "python_total": python_total,
-        }
-    except Exception as e:
-        health["processes"] = {"error": str(e)}
-
-    # Last 50 lines from available logs
     log_files = [
         ("/tmp/fernando-flask.log", "flask"),
         ("/tmp/fernando-mutate.log", "mutate"),
@@ -176,7 +166,6 @@ def _health_check():
         except OSError:
             pass
 
-    # Session load times (from current Flask log - read more for this)
     try:
         load_times = []
         starts = {}
@@ -200,6 +189,7 @@ def _health_check():
                     ts = line[:23]
                     if sid in starts:
                         from datetime import datetime
+
                         t0 = datetime.strptime(starts[sid], "%Y-%m-%d %H:%M:%S,%f")
                         t1 = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S,%f")
                         dur = (t1 - t0).total_seconds()
@@ -284,9 +274,18 @@ async def list_tools() -> list[Tool]:
                         "items": {
                             "type": "object",
                             "properties": {
-                                "label": {"type": "string", "description": "Human-readable description of the step"},
-                                "command": {"type": "string", "description": "Shell command to execute"},
-                                "timeout": {"type": "integer", "description": "Optional timeout in seconds for this step (default: 30). Set higher for long-running commands."},
+                                "label": {
+                                    "type": "string",
+                                    "description": "Human-readable description of the step",
+                                },
+                                "command": {
+                                    "type": "string",
+                                    "description": "Shell command to execute",
+                                },
+                                "timeout": {
+                                    "type": "integer",
+                                    "description": "Optional timeout in seconds for this step (default: 30). Set higher for long-running commands.",
+                                },
                             },
                             "required": ["label", "command"],
                         },
@@ -340,7 +339,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="health_check",
-            description="Fernando health: load/CPU, memory, recent Flask errors, session load times and process counts.",
+            description="Fernando health: load/CPU, memory, recent Flask errors and session load times.",
             inputSchema={
                 "type": "object",
                 "properties": {},
@@ -353,25 +352,32 @@ async def list_tools() -> list[Tool]:
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name in {tool.name for tool in repository_tools.TOOLS}:
         result = await asyncio.to_thread(repository_tools.call, name, arguments)
-        return [TextContent(type='text', text=json.dumps(result, indent=2))]
+        return [TextContent(type="text", text=json.dumps(result, indent=2))]
     if name == "run_command":
         cmd = arguments["command"]
         timeout_secs = arguments["timeout"]
         cwd = arguments.get("working_dir", PROJECT_ROOT)
 
-        # Authorization check
         session_id = find_my_session_id() or "unknown"
         allowed, needed_auth = _check_authorization(cmd, session_id, cwd)
         if not allowed:
-            return [TextContent(type="text", text=json.dumps({
-                "error": f"Authorization required: '{needed_auth}'. Use the authorize tool to request permission first.",
-                "authorization_needed": needed_auth,
-            }, indent=2))]
+            return [
+                TextContent(
+                    type="text",
+                    text=json.dumps(
+                        {
+                            "error": f"Authorization required: '{needed_auth}'. Use the authorize tool to request permission first.",
+                            "authorization_needed": needed_auth,
+                        },
+                        indent=2,
+                    ),
+                )
+            ]
 
         from command_execution import execute
+
         cmd_pid_path = f"/tmp/fernando-cmd-{session_id}-{secrets.token_hex(8)}.pid"
         result = await asyncio.to_thread(execute, cmd, timeout_secs, cwd, cmd_pid_path)
-        # Consume authorization on successful execution
         if result.get("exit_code", -1) == 0:
             _consume_authorization(cmd, session_id, cwd)
     elif name == "authorize":
@@ -383,25 +389,33 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             result = {"error": f"Unknown authorization: '{action}'"}
         else:
             auth_file = os.path.join(_AUTH_DIR, session_id, action)
-            already_granted = _authorization_state(session_id).get(action, {}).get('granted', False)
+            already_granted = (
+                _authorization_state(session_id).get(action, {}).get("granted", False)
+            )
             if already_granted:
                 result = {"status": "authorized", "action": action}
             else:
+
                 def _do_authorize():
                     auth_id = secrets.token_hex(8)
                     api_key = read_api_key()
-                    req_data = json.dumps({
-                        "session_id": session_id,
-                        "auth_id": auth_id,
-                        "action": action,
-                        "reason": reason,
-                        "description": config[action].get("description", action),
-                    }).encode()
+                    req_data = json.dumps(
+                        {
+                            "session_id": session_id,
+                            "auth_id": auth_id,
+                            "action": action,
+                            "reason": reason,
+                            "description": config[action].get("description", action),
+                        }
+                    ).encode()
                     try:
                         req = urllib.request.Request(
-                            runtime_url() + '/api/authorization/request',
+                            runtime_url() + "/api/authorization/request",
                             data=req_data,
-                            headers={"Content-Type": "application/json", "X-API-Key": api_key},
+                            headers={
+                                "Content-Type": "application/json",
+                                "X-API-Key": api_key,
+                            },
                         )
                         resp = urllib.request.urlopen(req, timeout=10)
                         resp.read()
@@ -430,6 +444,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                     if deny_reason:
                         r["reason"] = deny_reason
                     return r
+
                 result = await asyncio.to_thread(_do_authorize)
     elif name == "run_daemon":
         cmd = arguments["command"]
@@ -442,27 +457,32 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             start_new_session=True,
         )
         proc.wait()
-        # Find the actual daemon PID (child of the bash -c)
         time.sleep(0.5)
         try:
             ps = subprocess.run(
-                ["pgrep", "-f", cmd[:60]],
-                capture_output=True, text=True, timeout=5
+                ["pgrep", "-f", cmd[:60]], capture_output=True, text=True, timeout=5
             )
             pids = [p for p in ps.stdout.strip().split("\n") if p]
-            result = {"status": "started", "command": cmd, "pids": pids, "working_dir": cwd}
+            result = {
+                "status": "started",
+                "command": cmd,
+                "pids": pids,
+                "working_dir": cwd,
+            }
         except Exception:
             result = {"status": "started", "command": cmd, "working_dir": cwd}
     elif name == "run_steps":
         steps = arguments["steps"]
         session_id = find_my_session_id() or ""
 
-        # Authorization check: verify all step commands before executing any
         auth_blocked = False
         for step in steps:
             allowed, needed_auth = _check_authorization(step["command"], session_id)
             if not allowed:
-                result = {"error": f"Authorization required: '{needed_auth}' (in step '{step['label']}'). Use the authorize tool to request permission first.", "authorization_needed": needed_auth}
+                result = {
+                    "error": f"Authorization required: '{needed_auth}' (in step '{step['label']}'). Use the authorize tool to request permission first.",
+                    "authorization_needed": needed_auth,
+                }
                 auth_blocked = True
                 break
 
@@ -472,58 +492,119 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             pid_path = f"/tmp/fernando-pipeline-{pipeline_id}.pid"
             results = []
             cancelled = False
-            # Send initial state
             _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -1)
             for i, step in enumerate(steps):
-                # Mark step as running
                 _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
                 from command_execution import execute
+
                 try:
-                    execution = await asyncio.to_thread(execute, step['command'], step.get('timeout', 30), PROJECT_ROOT, pid_path)
+                    execution = await asyncio.to_thread(
+                        execute,
+                        step["command"],
+                        step.get("timeout", 30),
+                        PROJECT_ROOT,
+                        pid_path,
+                    )
                 except asyncio.CancelledError:
                     for pending in steps[i:]:
-                        results.append({'label': pending['label'], 'status': 'cancelled', 'exit_code': None, 'stdout': '', 'stderr': 'Caller cancelled', 'duration': 0})
-                    _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
+                        results.append(
+                            {
+                                "label": pending["label"],
+                                "status": "cancelled",
+                                "exit_code": None,
+                                "stdout": "",
+                                "stderr": "Caller cancelled",
+                                "duration": 0,
+                            }
+                        )
+                    _step_progress_emit(
+                        api_key, session_id, pipeline_id, steps, results, -2
+                    )
                     raise
-                cancelled = execution['exit_code'] == -signal.SIGKILL
-                status = 'cancelled' if cancelled else 'succeeded' if execution['exit_code'] == 0 else 'failed'
-                results.append({**execution, 'label': step['label'], 'status': status})
+                cancelled = execution["exit_code"] == -signal.SIGKILL
+                status = (
+                    "cancelled"
+                    if cancelled
+                    else "succeeded"
+                    if execution["exit_code"] == 0
+                    else "failed"
+                )
+                results.append({**execution, "label": step["label"], "status": status})
                 _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                # Stop on failure
-                if results[-1]["status"] in {'failed', 'cancelled'}:
+                if results[-1]["status"] in {"failed", "cancelled"}:
                     for j in range(i + 1, len(steps)):
-                        results.append({"label": steps[j]["label"], "status": 'cancelled' if cancelled else 'skipped', "exit_code": None, "stdout": "", "stderr": "", "duration": 0})
-                    _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
+                        results.append(
+                            {
+                                "label": steps[j]["label"],
+                                "status": "cancelled" if cancelled else "skipped",
+                                "exit_code": None,
+                                "stdout": "",
+                                "stderr": "",
+                                "duration": 0,
+                            }
+                        )
+                    _step_progress_emit(
+                        api_key, session_id, pipeline_id, steps, results, i
+                    )
                     break
-            # Clean up PID file if it still exists
             try:
                 os.unlink(pid_path)
             except OSError:
                 pass
-            # Send final state
             _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
-            # Consume authorizations for successfully executed steps
             for i, step_result in enumerate(results):
                 if step_result.get("exit_code") == 0:
                     _consume_authorization(steps[i]["command"], session_id)
-            result = {"pipeline_id": pipeline_id, "cancelled": cancelled, "steps": results}
+            result = {
+                "pipeline_id": pipeline_id,
+                "cancelled": cancelled,
+                "steps": results,
+            }
     elif name == "mutate":
         if type(arguments.get("force", False)) is not bool:
             return [TextContent(type="text", text="force must be a boolean")]
-        mode = arguments.get('mode', 'flask')
-        if mode not in {'flask', 'tools', 'all'}:
-            return [TextContent(type='text', text='mode must be flask, tools or all')]
-        if mode == 'all' and not arguments.get('force', False):
-            return [TextContent(type='text', text=json.dumps({'status': 'blocked', 'message': 'Full restart requires force=true.'}))]
-        command = ["bash", os.path.join(PROJECT_ROOT, "scripts", "mutate.sh"), '--mode', mode]
+        mode = arguments.get("mode", "flask")
+        if mode not in {"flask", "tools", "all"}:
+            return [TextContent(type="text", text="mode must be flask, tools or all")]
+        if mode == "all" and not arguments.get("force", False):
+            return [
+                TextContent(
+                    type="text",
+                    text=json.dumps(
+                        {
+                            "status": "blocked",
+                            "message": "Full restart requires force=true.",
+                        }
+                    ),
+                )
+            ]
+        command = [
+            "bash",
+            os.path.join(PROJECT_ROOT, "scripts", "mutate.sh"),
+            "--mode",
+            mode,
+        ]
         if arguments.get("force", False):
             command.append("--force")
         restart = subprocess.run(
-            command, capture_output=True, text=True, timeout=100,
+            command,
+            capture_output=True,
+            text=True,
+            timeout=100,
         )
         if restart.returncode != 0:
-            return [TextContent(type="text", text=json.dumps({"status": "blocked", "message": restart.stderr.strip() or restart.stdout.strip()}))]
-        if mode == 'all':
+            return [
+                TextContent(
+                    type="text",
+                    text=json.dumps(
+                        {
+                            "status": "blocked",
+                            "message": restart.stderr.strip() or restart.stdout.strip(),
+                        }
+                    ),
+                )
+            ]
+        if mode == "all":
             save_continuation(arguments.get("continuation"))
         result = json.loads(restart.stdout)
     elif name == "reboot":
@@ -534,7 +615,17 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             command.append("--force")
         guard = subprocess.run(command, capture_output=True, text=True, timeout=15)
         if guard.returncode != 0:
-            return [TextContent(type="text", text=json.dumps({"status": "blocked", "message": guard.stderr.strip() or guard.stdout.strip()}))]
+            return [
+                TextContent(
+                    type="text",
+                    text=json.dumps(
+                        {
+                            "status": "blocked",
+                            "message": guard.stderr.strip() or guard.stdout.strip(),
+                        }
+                    ),
+                )
+            ]
         save_continuation(arguments.get("continuation"))
         subprocess.Popen(
             ["nohup", "bash", "-c", "sleep 5 && sudo reboot"],

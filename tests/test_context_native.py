@@ -1,5 +1,3 @@
-"""Opt-in real ACP tests: local fake OpenCode model; explicitly opted-in Kiro turn."""
-
 import copy
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,7 +15,6 @@ from src.services import acp, chat_history, context_templates as context, groups
 
 
 def configure_groups(root, stack):
-    """Exercise the real resolver without reading or editing live group settings."""
     stack.enter_context(patch.object(context, "STORE", root / "context.json"))
     stack.enter_context(patch.object(groups, "GROUPS_FILE", str(root / "groups.json")))
     config = {"revision": 1, "documents": {}, "servers": {}, "templates": {}}
@@ -101,9 +98,11 @@ class NativeACPContextTests(unittest.TestCase):
                     if g["source"].startswith("mcp:")
                 ]
                 self.assertEqual(mcp, ["fernando-tools"])
-                steering = (root / 'runtime/cccccccc/steering.md').read_text()
-                self.assertEqual('STEERING_MARKER_alpha' in steering, destination == 'alpha')
-                self.assertNotIn('STEERING_MARKER_beta', steering)
+                steering = (root / "runtime/cccccccc/steering.md").read_text()
+                self.assertEqual(
+                    "STEERING_MARKER_alpha" in steering, destination == "alpha"
+                )
+                self.assertNotIn("STEERING_MARKER_beta", steering)
             self.assertFalse(
                 any(e.get("type") in ("session_ended", "session_error") for e in events)
             )
@@ -231,8 +230,10 @@ class NativeACPContextTests(unittest.TestCase):
                 (sessions[1], "beta", "alpha"),
             ]:
                 status = session.provider.request(session, "GET", "/mcp")
-                self.assertEqual(set(status), {'fernando-tools'}, status)
-                self.assertEqual(status['fernando-tools']["status"], "connected", status)
+                self.assertEqual(set(status), {"fernando-tools"}, status)
+                self.assertEqual(
+                    status["fernando-tools"]["status"], "connected", status
+                )
                 session.send_prompt("fixture-" + name)
                 deadline = time.time() + 30
                 while session._is_prompting and time.time() < deadline:
@@ -247,15 +248,20 @@ class NativeACPContextTests(unittest.TestCase):
                 payload = json.dumps(requests[-1])
                 self.assertIn("STEERING_MARKER_" + name, payload)
                 self.assertNotIn("STEERING_MARKER_" + excluded, payload)
-                tools = json.dumps(requests[-1].get('tools'))
-                for tool in ('search_tools', 'describe_tools', 'call_tool', 'service_status'):
+                tools = json.dumps(requests[-1].get("tools"))
+                for tool in (
+                    "search_tools",
+                    "describe_tools",
+                    "call_tool",
+                    "service_status",
+                ):
                     self.assertIn(tool, tools)
-                self.assertNotIn('alpha_probe', tools)
-                self.assertNotIn('beta_probe', tools)
+                self.assertNotIn("alpha_probe", tools)
+                self.assertNotIn("beta_probe", tools)
             original_history = copy.deepcopy(sessions[0].history)
             native_id = sessions[0].acp_session_id
-            native_messages = sessions[0].provider.request(sessions[0],
-                "GET", f"/session/{native_id}/message"
+            native_messages = sessions[0].provider.request(
+                sessions[0], "GET", f"/session/{native_id}/message"
             )
             (root / "beta.md").write_text("UPDATED_STEERING_beta")
             manager = acp.ACPManager.__new__(acp.ACPManager)
@@ -272,18 +278,20 @@ class NativeACPContextTests(unittest.TestCase):
                 sessions[0].ready, "Group move did not automatically wake the chat"
             )
             self.assertEqual(sessions[0].acp_session_id, native_id)
-            # Startup metadata may append notifications; prior conversation stays intact.
             self.assertEqual(
                 sessions[0].history[: len(original_history)], original_history
             )
-            resumed_messages = sessions[0].provider.request(sessions[0],
-                "GET", f"/session/{native_id}/message"
+            resumed_messages = sessions[0].provider.request(
+                sessions[0], "GET", f"/session/{native_id}/message"
             )
             self.assertEqual(
                 [m["info"]["id"] for m in resumed_messages],
                 [m["info"]["id"] for m in native_messages],
             )
-            self.assertEqual(set(sessions[0].provider.request(sessions[0], "GET", "/mcp")), {'fernando-tools'})
+            self.assertEqual(
+                set(sessions[0].provider.request(sessions[0], "GET", "/mcp")),
+                {"fernando-tools"},
+            )
             sessions[0].ready = True
             sessions[0].send_prompt("after-group-move")
             deadline = time.time() + 30
@@ -299,7 +307,12 @@ class NativeACPContextTests(unittest.TestCase):
             self.assertIn("fixture answer", json.dumps(request["messages"]))
             self.assertIn("UPDATED_STEERING_beta", json.dumps(request["messages"]))
             tools = json.dumps(request.get("tools"))
-            for tool in ('search_tools', 'describe_tools', 'call_tool', 'service_status'):
+            for tool in (
+                "search_tools",
+                "describe_tools",
+                "call_tool",
+                "service_status",
+            ):
                 self.assertIn(tool, tools)
             self.assertNotIn("beta_probe", tools)
             self.assertNotIn("alpha_probe", tools)
@@ -318,7 +331,6 @@ class NativeACPContextTests(unittest.TestCase):
             )
             stack.enter_context(patch.object(acp, "HISTORY_DIR", str(root / "history")))
             stack.enter_context(patch.object(acp.ACPSession, "_index_rag_background"))
-            # Use a temporary native session store, preserving real authentication.
             stack.enter_context(
                 patch.dict(
                     os.environ, {"KIRO_TEST_SESSIONS_DIR": str(root / "sessions")}
@@ -371,7 +383,6 @@ class NativeACPContextTests(unittest.TestCase):
             self.assertTrue(resumed and resumed.get("success"), resumed)
             self.assertIn("fernando-tools", json.dumps(resumed))
             self.assertNotIn("chat_mcp", json.dumps(resumed))
-            # Moving groups must override the saved profile on ordinary wake.
             stop()
             groups.move_session_to_group("chat:cccccccc", "beta")
             (root / "beta.md").write_text("UPDATED_STEERING_beta")

@@ -1,5 +1,11 @@
 # Pane architecture
 
+## Layout verification
+
+From the repository root, with Node.js and the test dependencies installed, run `node --test tests/test_desktop_layout.js tests/test_pane_contract.js tests/test_pane_native_focus.js`. For the browser fixture, point `PLAYWRIGHT_MODULE` at the installed Playwright module and `CHROMIUM_PATH` at its Chromium executable. Run `node tests/desktop_layout_browser.js` using a disposable browser profile.
+
+Check split, resize, active-pane restoration, drag and focus in each supported layout, including 2×2. Verify mobile layout separately. For touch or native window behavior, exercise the actual target device.
+
 ## Shared host and session adapters
 
 `src/static/js/panes.js` owns tab-local pane records, the session registry, opening/dismissal, restoration, sidebar construction and gestures, activation, split transitions, and the validated parent bridge. `src/static/js/session-adapters.js` registers desktop, Jupyter, SilverBullet, terminal, and chat integrations. Both load before the application-specific integrations.

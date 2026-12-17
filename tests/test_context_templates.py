@@ -64,24 +64,31 @@ class ContextFixture:
 class ContextTests(ContextFixture, unittest.TestCase):
     def test_template_migration_and_server_removal_preserve_context(self):
         legacy = copy.deepcopy(self.config)
-        legacy['templates']['dev']['servers'] = ['extra', 'already-deleted']
+        legacy["templates"]["dev"]["servers"] = ["extra", "already-deleted"]
         context._write(context.STORE, legacy)
         migrated = context.get_config()
-        self.assertNotIn('servers', migrated['templates']['dev'])
-        self.assertEqual(migrated['templates']['dev']['documents'], ['rules'])
-        self.assertEqual(migrated['revision'], legacy['revision'] + 1)
-        del migrated['servers']['extra']
+        self.assertNotIn("servers", migrated["templates"]["dev"])
+        self.assertEqual(migrated["templates"]["dev"]["documents"], ["rules"])
+        self.assertEqual(migrated["revision"], legacy["revision"] + 1)
+        del migrated["servers"]["extra"]
         saved = context.save_config(migrated)
-        self.assertNotIn('extra', saved['servers'])
-        self.assertEqual(context.resolve(self.group['id'], 'kiro')['documents'][0]['content'], 'Only the chosen context.')
+        self.assertNotIn("extra", saved["servers"])
+        self.assertEqual(
+            context.resolve(self.group["id"], "kiro")["documents"][0]["content"],
+            "Only the chosen context.",
+        )
 
     def test_managed_memory_context_excludes_history_and_metadata(self):
         from src.services.memory import encode, record
 
-        self.doc.write_bytes(encode([
-            record("Active preference", "chat:original"),
-            record("Old deployment", "chat:older", status="historical"),
-        ]))
+        self.doc.write_bytes(
+            encode(
+                [
+                    record("Active preference", "chat:original"),
+                    record("Old deployment", "chat:older", status="historical"),
+                ]
+            )
+        )
         snapshot = context.resolve(None, "kiro")
         content = snapshot["documents"][0]["content"]
         self.assertIn("Active preference", content)
@@ -94,7 +101,9 @@ class ContextTests(ContextFixture, unittest.TestCase):
         inherited = {
             "KIRO_HOME": str(context.RUNTIME / "old/kiro"),
             "XDG_CONFIG_HOME": str(context.RUNTIME / "old/config"),
-            "OPENCODE_CONFIG": str(context.RUNTIME / "old/config/opencode/opencode.json"),
+            "OPENCODE_CONFIG": str(
+                context.RUNTIME / "old/config/opencode/opencode.json"
+            ),
             "OPENCODE_CONFIG_DIR": str(context.RUNTIME / "old/config/opencode"),
             "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
             "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT": "1",
@@ -128,11 +137,16 @@ class ContextTests(ContextFixture, unittest.TestCase):
         terminal = PTYSession()
         homes = set()
         for session_type in ("kiro",):
-            for group_id, expected in ((None, {"fernando-tools"}), (self.group["id"], {"fernando-tools"})):
+            for group_id, expected in (
+                (None, {"fernando-tools"}),
+                (self.group["id"], {"fernando-tools"}),
+            ):
                 with (
                     patch.dict(os.environ, {"KIRO_HOME": "/wrong/chat/home"}),
                     patch("subprocess.Popen") as popen,
-                    patch("src.services.pty_service.pty.openpty", return_value=(100, 101)),
+                    patch(
+                        "src.services.pty_service.pty.openpty", return_value=(100, 101)
+                    ),
                     patch("src.services.pty_service.os.close"),
                     patch("src.services.pty_service.threading.Thread"),
                 ):
@@ -153,11 +167,15 @@ class ContextTests(ContextFixture, unittest.TestCase):
         directory = self.root / "terminals"
         session_dir = directory / "Shell-2"
         session_dir.mkdir(parents=True)
-        (session_dir / "meta.json").write_text(json.dumps({
-            "type": "shell",
-            "cmd": ["bash", "-l"],
-            "cwd": str(self.root),
-        }))
+        (session_dir / "meta.json").write_text(
+            json.dumps(
+                {
+                    "type": "shell",
+                    "cmd": ["bash", "-l"],
+                    "cwd": str(self.root),
+                }
+            )
+        )
         groups.move_session_to_group("Shell-2", self.group["id"])
         terminal = PTYSession()
         with (
@@ -176,7 +194,9 @@ class ContextTests(ContextFixture, unittest.TestCase):
         for _ in range(2):
             context._write(kiro_path, {"mcpServers": {"stale": {}}, "other": 1})
             context._write(opencode_path, {"mcp": {"stale": {}}, "model": "test/model"})
-            with patch.object(src, "Flask", side_effect=RuntimeError("startup boundary")):
+            with patch.object(
+                src, "Flask", side_effect=RuntimeError("startup boundary")
+            ):
                 with self.assertRaisesRegex(RuntimeError, "startup boundary"):
                     src.create_app()
             kiro = context.read_jsonc(kiro_path)
@@ -188,49 +208,74 @@ class ContextTests(ContextFixture, unittest.TestCase):
             self.assertEqual(opencode["model"], "test/model")
             self.assertEqual(context.STORE.read_bytes(), original)
             for backend in ("kiro", "opencode"):
-                self.assertEqual(set(context.resolve(self.group["id"], backend)["servers"]), {"fernando-tools"})
+                self.assertEqual(
+                    set(context.resolve(self.group["id"], backend)["servers"]),
+                    {"fernando-tools"},
+                )
 
     def test_save_replaces_global_selection_and_supports_empty_selection(self):
         self.config["servers"]["base"]["global"] = False
         self.config["servers"]["extra"] = {
             "global": True,
-            "opencode": {"type": "local", "command": ["python3", "extra.py"], "enabled": False},
+            "opencode": {
+                "type": "local",
+                "command": ["python3", "extra.py"],
+                "enabled": False,
+            },
         }
         saved = context.save_config(self.config)
         kiro_path = context.HOME / ".kiro/settings/mcp.json"
         opencode_path = context.HOME / ".config/opencode/opencode.jsonc"
-        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers('kiro'))
-        self.assertEqual(set(context.read_jsonc(opencode_path)["mcp"]), {"fernando-tools"})
-        self.assertTrue(context.read_jsonc(opencode_path)["mcp"]["fernando-tools"]["enabled"])
+        self.assertEqual(
+            context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers("kiro")
+        )
+        self.assertEqual(
+            set(context.read_jsonc(opencode_path)["mcp"]), {"fernando-tools"}
+        )
+        self.assertTrue(
+            context.read_jsonc(opencode_path)["mcp"]["fernando-tools"]["enabled"]
+        )
         saved["servers"]["extra"]["global"] = False
         context.save_config(saved)
-        self.assertEqual(context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers('kiro'))
-        self.assertEqual(context.read_jsonc(opencode_path)["mcp"], context.bridge_servers('opencode'))
+        self.assertEqual(
+            context.read_jsonc(kiro_path)["mcpServers"], context.bridge_servers("kiro")
+        )
+        self.assertEqual(
+            context.read_jsonc(opencode_path)["mcp"], context.bridge_servers("opencode")
+        )
         self.assertEqual(set(context.get_config()["servers"]), {"base", "extra"})
 
     def test_initial_prompts_validate_persist_and_follow_template_order(self):
-        self.config['templates']['dev']['initial_prompt'] = 'First\nmessage'
-        self.config['templates']['next'] = {
-            'name': 'Next', 'documents': [], 'servers': [], 'initial_prompt': 'Second'
+        self.config["templates"]["dev"]["initial_prompt"] = "First\nmessage"
+        self.config["templates"]["next"] = {
+            "name": "Next",
+            "documents": [],
+            "servers": [],
+            "initial_prompt": "Second",
         }
         context.save_config(self.config)
-        groups.set_templates(self.group['id'], ['next', 'dev'])
-        for backend in ('kiro', 'opencode'):
-            self.assertEqual(context.resolve(self.group['id'], backend)['initial_prompt'], 'Second\n\nFirst\nmessage')
-            self.assertEqual(context.resolve(None, backend)['initial_prompt'], '')
+        groups.set_templates(self.group["id"], ["next", "dev"])
+        for backend in ("kiro", "opencode"):
+            self.assertEqual(
+                context.resolve(self.group["id"], backend)["initial_prompt"],
+                "Second\n\nFirst\nmessage",
+            )
+            self.assertEqual(context.resolve(None, backend)["initial_prompt"], "")
         for invalid in (None, 42, [], {}):
             config = context.get_config()
-            config['templates']['dev']['initial_prompt'] = invalid
-            with self.assertRaisesRegex(ValueError, 'initial prompt must be text'):
+            config["templates"]["dev"]["initial_prompt"] = invalid
+            with self.assertRaisesRegex(ValueError, "initial prompt must be text"):
                 context.save_config(config)
         config = context.get_config()
-        config['templates']['dev']['initial_prompt'] = ' \n '
-        config['templates']['next'].pop('initial_prompt')
+        config["templates"]["dev"]["initial_prompt"] = " \n "
+        config["templates"]["next"].pop("initial_prompt")
         context.save_config(config)
-        self.assertEqual(context.resolve(self.group['id'], 'kiro')['initial_prompt'], '')
+        self.assertEqual(
+            context.resolve(self.group["id"], "kiro")["initial_prompt"], ""
+        )
 
     def test_only_fresh_eligible_launches_receive_template_prompt(self):
-        self.config['templates']['dev']['initial_prompt'] = 'Begin work'
+        self.config["templates"]["dev"]["initial_prompt"] = "Begin work"
         context.save_config(self.config)
         manager = acp.ACPManager.__new__(acp.ACPManager)
         manager.sessions = {}
@@ -238,48 +283,70 @@ class ContextTests(ContextFixture, unittest.TestCase):
         manager._on_status_change = None
         manager._save = Mock()
         manager._save_pid_map = Mock()
-        manager._initial_prompt_context = Mock(return_value='[Pane context: pane1: this chat]')
-        for backend in ('kiro', 'opencode'):
+        manager._initial_prompt_context = Mock(
+            return_value="[Pane context: pane1: this chat]"
+        )
+        for backend in ("kiro", "opencode"):
             for group_id, enabled, expected in (
-                (self.group['id'], True, 'Begin work'),
-                (self.group['id'], False, None),
+                (self.group["id"], True, "Begin work"),
+                (self.group["id"], False, None),
                 (None, True, None),
             ):
                 with self.subTest(backend=backend, group=group_id, enabled=enabled):
-                    with patch.object(acp.threading, 'Thread') as thread:
-                        sid = manager.create_session(backend=backend, group_id=group_id, use_template_prompt=enabled)
+                    account = {
+                        "id": "fixture",
+                        "backend": backend,
+                        "provider": "fixture",
+                        "default_model": "fixture/model",
+                    }
+                    with (
+                        patch.object(acp.threading, "Thread") as thread,
+                        patch(
+                            "src.services.provider_profiles.get", return_value=account
+                        ),
+                    ):
+                        sid = manager.create_session(
+                            backend=backend,
+                            group_id=group_id,
+                            use_template_prompt=enabled,
+                        )
                     session = manager.sessions[sid]
                     session.start = Mock()
                     session._load_history = Mock()
                     session.send_prompt = Mock()
-                    manager._start_new(*thread.call_args.kwargs['args'])
+                    manager._start_new(*thread.call_args.kwargs["args"])
                     if expected:
-                        session.send_prompt.assert_called_once_with('[Pane context: pane1: this chat]\n' + expected, initial_only=True)
+                        session.send_prompt.assert_called_once_with(
+                            "[Pane context: pane1: this chat]\n" + expected,
+                            initial_only=True,
+                        )
                     else:
                         session.send_prompt.assert_not_called()
                     session.send_prompt.reset_mock()
                     manager._start_new(sid, session)
                     session.send_prompt.assert_not_called()
 
-    def test_initial_prompt_ignores_startup_events_but_never_overrides_existing_work(self):
+    def test_initial_prompt_ignores_startup_events_but_never_overrides_existing_work(
+        self,
+    ):
         for prior, busy, expected in (
-            ([{'method': 'session/update'}], False, True),
-            ([{'type': 'user_prompt', 'text': 'My instructions'}], False, False),
-            ([{'type': 'continuation', 'text': 'Resume'}], False, False),
+            ([{"method": "session/update"}], False, True),
+            ([{"type": "user_prompt", "text": "My instructions"}], False, False),
+            ([{"type": "continuation", "text": "Resume"}], False, False),
             ([], True, False),
         ):
-            session = acp.ACPSession('aaaaaaaa')
-            session.acp_session_id = 'native-session'
+            session = acp.ACPSession("aaaaaaaa")
+            session.acp_session_id = "native-session"
             session.ready = True
             session.history = copy.deepcopy(prior)
             session._is_prompting = busy
             session._save_history = Mock()
             session._send = Mock()
-            session.send_prompt('Begin work', initial_only=True)
+            session.send_prompt("Begin work", initial_only=True)
             self.assertEqual(session._send.call_count, int(expected))
             session._is_prompting = False
             if expected:
-                session.send_prompt('Begin work', initial_only=True)
+                session.send_prompt("Begin work", initial_only=True)
                 session._send.assert_called_once()
 
     def test_subagent_launch_excludes_template_prompt_and_keeps_task(self):
@@ -288,16 +355,23 @@ class ContextTests(ContextFixture, unittest.TestCase):
 
         app = Flask(__name__)
         with (
-            app.test_request_context('/api/spawn_subagent', json={'task': 'Specific task', 'group_id': self.group['id']}),
-            patch.object(web, '_check_api_key', return_value=True),
-            patch.object(web, 'acp_manager') as manager,
-            patch.object(web.threading, 'Thread') as thread,
+            app.test_request_context(
+                "/api/spawn_subagent",
+                json={"task": "Specific task", "group_id": self.group["id"]},
+            ),
+            patch.object(web, "_check_api_key", return_value=True),
+            patch.object(web, "acp_manager") as manager,
+            patch.object(web.threading, "Thread") as thread,
         ):
-            manager.create_session.return_value = 'aaaaaaaa'
+            manager.create_session.return_value = "aaaaaaaa"
             web.api_spawn_subagent()
-            self.assertFalse(manager.create_session.call_args.kwargs['use_template_prompt'])
-            thread.call_args.kwargs['target']()
-            manager.get_session.return_value.send_prompt.assert_called_once_with('Specific task')
+            self.assertFalse(
+                manager.create_session.call_args.kwargs["use_template_prompt"]
+            )
+            thread.call_args.kwargs["target"]()
+            manager.get_session.return_value.send_prompt.assert_called_once_with(
+                "Specific task"
+            )
 
     def test_group_move_blocks_work_and_restarts_idle_or_sleeping_chats(self):
         for backend in ("kiro", "opencode"):
@@ -412,7 +486,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         with (
             patch.object(websocket, "acp_manager", Mock()),
             patch.object(websocket.automation_manager, "start"),
-            patch('src.services.jobs.JobController.start'),
+            patch("src.services.jobs.JobController.start"),
             patch.object(websocket, "emit") as emit,
         ):
             websocket.register_handlers(Socket())
@@ -426,7 +500,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
                         "acp_apply_context",
                     ):
                         self.assertIn("error", handlers[event]({"csrf_token": "wrong"}))
-                    self.assertNotIn('acp_set_mcp_server', handlers)
+                    self.assertNotIn("acp_set_mcp_server", handlers)
                     saved = handlers["context_save"](
                         {"csrf_token": "valid", "config": self.config}
                     )
@@ -470,7 +544,11 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(list(plain["servers"]), ["fernando-tools"])
         self.assertEqual(len(selected["documents"]), 1)
         self.assertEqual(
-            selected["servers"]["fernando-tools"]["command"], [str(context.ROOT / 'venv/bin/python'), str(context.ROOT / 'mcp_servers/tools_bridge.py')]
+            selected["servers"]["fernando-tools"]["command"],
+            [
+                str(context.ROOT / "venv/bin/python"),
+                str(context.ROOT / "mcp_servers/tools_bridge.py"),
+            ],
         )
         self.doc.write_text("Updated rules")
         self.config["servers"]["extra"]["kiro"]["args"] = ["changed.py"]
@@ -478,7 +556,10 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(
             selected["documents"][0]["content"], "Only the chosen context."
         )
-        self.assertEqual(selected["servers"]["fernando-tools"]["command"][-1], str(context.ROOT / 'mcp_servers/tools_bridge.py'))
+        self.assertEqual(
+            selected["servers"]["fernando-tools"]["command"][-1],
+            str(context.ROOT / "mcp_servers/tools_bridge.py"),
+        )
         self.assertEqual(
             context.resolve(None, "kiro")["documents"][0]["content"], "Updated rules"
         )
@@ -531,9 +612,11 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertNotEqual(env_a["XDG_CONFIG_HOME"], env_b["XDG_CONFIG_HOME"])
         config_a = context.read_jsonc(env_a["OPENCODE_CONFIG"])
         config_b = context.read_jsonc(env_b["OPENCODE_CONFIG"])
-        steering = (context.RUNTIME / 'aaaaaaaa' / 'steering.md').read_text()
-        self.assertTrue(steering.startswith('# MCP servers\nmcp_servers: base, extra\n\n'))
-        self.assertEqual(steering.count('mcp_servers:'), 1)
+        steering = (context.RUNTIME / "aaaaaaaa" / "steering.md").read_text()
+        self.assertTrue(
+            steering.startswith("# MCP servers\nmcp_servers: base, extra\n\n")
+        )
+        self.assertEqual(steering.count("mcp_servers:"), 1)
         self.assertEqual(set(config_a["mcp"]), {"fernando-tools"})
         self.assertEqual(set(config_b["mcp"]), {"fernando-tools"})
         self.assertNotIn("/unwanted.md", config_a["instructions"])
@@ -578,7 +661,9 @@ class ContextTests(ContextFixture, unittest.TestCase):
         session = acp.ACPSession("aaaaaaaa", backend="opencode")
         session.acp_session_id = "ses_fixture"
         session.context_snapshot = context.resolve(self.group["id"], "opencode")
-        session.context_snapshot['servers'] = {'legacy-server': {'type': 'local', 'command': ['python3', 'legacy.py']}}
+        session.context_snapshot["servers"] = {
+            "legacy-server": {"type": "local", "command": ["python3", "legacy.py"]}
+        }
         manager.sessions[session.id] = session
         manager._save()
         original = copy.deepcopy(session.context_snapshot)
@@ -602,8 +687,8 @@ class ContextTests(ContextFixture, unittest.TestCase):
         ):
             manager.restore_session(restored.id)
         self.assertEqual(manager.sessions[restored.id].context_snapshot, original)
-        self.assertEqual(manager.sessions[restored.id].acp_session_id, 'ses_fixture')
-        self.assertFalse(hasattr(manager.sessions[restored.id], 'mcp_overrides'))
+        self.assertEqual(manager.sessions[restored.id].acp_session_id, "ses_fixture")
+        self.assertFalse(hasattr(manager.sessions[restored.id], "mcp_overrides"))
 
 
 @unittest.skipUnless(
@@ -615,7 +700,7 @@ class NativeContextTests(ContextFixture, unittest.TestCase):
         snapshot = context.resolve(None, "opencode")
         env, _ = context.prepare("dddddddd", snapshot, "opencode")
         result = subprocess.run(
-            [acp.get_provider('opencode').executable, "debug", "config"],
+            [acp.get_provider("opencode").executable, "debug", "config"],
             env={**os.environ, **env},
             capture_output=True,
             text=True,
@@ -624,15 +709,22 @@ class NativeContextTests(ContextFixture, unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         config = json.loads(result.stdout)
-        self.assertEqual(set(config['mcp']), {'fernando-tools'})
-        self.assertEqual(config['mcp']['fernando-tools']['type'], 'local')
-        self.assertIn(str(context.ROOT / 'mcp_servers/tools_bridge.py'), config['mcp']['fernando-tools']['command'])
+        self.assertEqual(set(config["mcp"]), {"fernando-tools"})
+        self.assertEqual(config["mcp"]["fernando-tools"]["type"], "local")
+        self.assertIn(
+            str(context.ROOT / "mcp_servers/tools_bridge.py"),
+            config["mcp"]["fernando-tools"]["command"],
+        )
         self.assertEqual(
             config["instructions"], [str(context.RUNTIME / "dddddddd/steering.md")]
         )
         env, _ = context.prepare("eeeeeeee", context.resolve(None, "kiro"), "kiro")
         result = subprocess.run(
-            [acp.get_provider('kiro').executable, "settings", "chat.disableInheritingDefaultResources"],
+            [
+                acp.get_provider("kiro").executable,
+                "settings",
+                "chat.disableInheritingDefaultResources",
+            ],
             env={**os.environ, **env},
             capture_output=True,
             text=True,

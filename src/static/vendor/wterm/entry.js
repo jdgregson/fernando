@@ -1,2 +1,2 @@
-import { WTerm } from '@wterm/dom';
+import { WTerm } from "@wterm/dom";
 window.WTerm = WTerm;

@@ -326,11 +326,9 @@
     let isWorking = false;
     let isReady = false;
 
-    // Stats tracking
     let sessionTotalCost = 0;
     let sessionEventCount = 0;
 
-    // Configure marked for safe rendering
     const renderer = new marked.Renderer();
     renderer.table = function(token) {
         return `<div class="markdown-table-copy" data-table-markdown="${encodeURIComponent(token.raw)}">${marked.Renderer.prototype.table.call(this, token)}</div>`;
@@ -366,7 +364,7 @@
             if (error || result?.error || result?.ok === false) showAlert(result?.error || 'Chat action failed or timed out.');
         });
     }
-    let isActivePane = true; // Assume active unless told otherwise
+    let isActivePane = true;
 
     socket.on('mutating', () => { isMutating = true; });
     socket.on('web_mutating', data => {
@@ -402,11 +400,9 @@
     });
 
     socket.io.on('reconnect', () => {
-        // Server will emit 'connected' which triggers re-subscribe above
         setStatus('connecting', 'Reconnecting...');
     });
 
-    // Apply group color to chat header and task bar
     function applyGroupColor(groupColor, isSplit) {
         if (/^#[0-9a-f]{6}$/i.test(groupColor)) {
             document.documentElement.style.setProperty('--pinned-message-color', groupColor);
@@ -429,19 +425,16 @@
             if ((Math.max(luminance, candidate) + 0.05) / (Math.min(luminance, candidate) + 0.05) >= 4.5) break;
         }
         document.documentElement.style.setProperty('--group-btn-foreground', `rgb(${foreground}, ${foreground}, ${foreground})`);
-        // Mix 20% group color with base #0a213d
         const br = 10, bg = 33, bb = 61;
         const mr = Math.round(br * 0.8 + r * 0.2);
         const mg = Math.round(bg * 0.8 + g * 0.2);
         const mb = Math.round(bb * 0.8 + b * 0.2);
         header.style.background = `rgb(${mr}, ${mg}, ${mb})`;
-        // Border: 40% mix with #143151
         const xr = 20, xg = 49, xb = 81;
         const bdr = Math.round(xr * 0.6 + r * 0.4);
         const bdg = Math.round(xg * 0.6 + g * 0.4);
         const bdb = Math.round(xb * 0.6 + b * 0.4);
         const borderColor = `rgb(${bdr}, ${bdg}, ${bdb})`;
-        // Full border when not split, bottom only when split
         document.documentElement.classList.toggle('split-pane', Boolean(isSplit));
         if (isSplit) {
             header.style.border = 'none';
@@ -451,26 +444,20 @@
             header.style.border = `1px solid ${borderColor}`;
             if (taskBar) taskBar.classList.add('with-side-borders');
         }
-        // Set CSS variables for textarea border (input field)
         document.documentElement.style.setProperty('--group-border-color', borderColor);
-        // Focus color: brighter version (80% group color)
         const focusR = Math.round(xr * 0.2 + r * 0.8);
         const focusG = Math.round(xg * 0.2 + g * 0.8);
         const focusB = Math.round(xb * 0.2 + b * 0.8);
         document.documentElement.style.setProperty('--group-border-focus', `rgb(${focusR}, ${focusG}, ${focusB})`);
-        // Button: use the group color directly
         document.documentElement.style.setProperty('--group-btn-color', groupColor);
-        // Button border: darker version
         document.documentElement.style.setProperty('--group-btn-border', borderColor);
-        // Button hover: darker (40% group color, 60% dark base)
         const hoverR = Math.round(br * 0.6 + r * 0.4);
         const hoverG = Math.round(bg * 0.6 + g * 0.4);
         const hoverB = Math.round(bb * 0.6 + b * 0.4);
         document.documentElement.style.setProperty('--group-btn-hover', `rgb(${hoverR}, ${hoverG}, ${hoverB})`);
     }
 
-    // Request group color from parent on load
-    let _currentGroupId = null;  // Store group ID for fork operations
+    let _currentGroupId = null;
 
     if (window.parent !== window) {
         FernandoPane.on('context', ctx => {
@@ -482,11 +469,9 @@
             applyGroupColor(state.group?.color || '#3465a3', state.split);
             isActivePane = state.active;
         });
-        // Request context with a small delay to ensure parent has session data
         setTimeout(() => {
             FernandoPane.requestContext();
         }, 100);
-        // Retry after 1s in case parent wasn't ready
         setTimeout(() => {
             FernandoPane.requestContext();
         }, 1000);
@@ -571,7 +556,6 @@
         const statsEl = document.getElementById('headerStats');
         statsEl.innerHTML = '';
         
-        // Create clickable span for stats
         const clickable = document.createElement('span');
         clickable.className = 'stats-clickable';
         clickable.appendChild(document.createTextNode(parts.join(' · ')));
@@ -588,8 +572,7 @@
         
     }
 
-    // Session metadata modal
-    let _sessionMetadata = {};  // Populated from events
+    let _sessionMetadata = {};
     
     function showSessionMetaModal() {
         let overlay = document.getElementById('sessionMetaOverlay');
@@ -727,7 +710,6 @@
         const backend = window._sessionProvider?.name || 'Agent';
         const model = window._sessionModel || 'unknown';
         
-        // Session section
         const sessionSection = document.createElement('div');
         sessionSection.className = 'session-meta-section';
         sessionSection.innerHTML = '<div class="session-meta-section-title">Session</div>';
@@ -736,14 +718,12 @@
         addMetaRow(sessionSection, 'Group', 'Loading…').id = 'sessionMetaGroup';
         addMetaRow(sessionSection, 'Session ID', sessionId);
         
-        // Backend
         addMetaRow(sessionSection, 'Backend', backend);
         addMetaRow(sessionSection, 'Current account', window._sessionProfileName, () => {
             document.getElementById('sessionMetaOverlay').classList.remove('open');
             loadProviderModelPicker();
         });
         
-        // Model (clickable to change)
         const modelRow = document.createElement('div');
         modelRow.className = 'session-meta-row';
         const modelLabel = document.createElement('span');
@@ -766,7 +746,6 @@
         details.id = 'sessionMetaDetails';
         sessionSection.append(details);
         
-        // Stats section
         const statsSection = document.createElement('div');
         statsSection.className = 'session-meta-section';
         statsSection.innerHTML = '<div class="session-meta-section-title">Statistics</div>';
@@ -793,7 +772,6 @@
             statsSection.appendChild(costRow);
         }
         
-        // Token usage if available
         if (_sessionMetadata.inputTokens || _sessionMetadata.outputTokens) {
             if (_sessionMetadata.inputTokens) {
                 addMetaRow(statsSection, 'Input Tokens', _sessionMetadata.inputTokens.toLocaleString());
@@ -816,7 +794,6 @@
         body.appendChild(cacheSection);
         showCacheMetrics(cacheSection);
         
-        // Context section (if we have working directory info)
         if (agentCwd) {
             const contextSection = document.createElement('div');
             contextSection.className = 'session-meta-section';
@@ -863,14 +840,12 @@
     });
     function stopGeneration() {
         document.getElementById('sendBtn').blur();
-        // Kill any active pipeline subprocesses so the MCP server unblocks
         for (const widget of Object.values(_pipelines)) {
             if (widget.querySelector('.pw-step.running')) {
                 const pid = widget.dataset.pipelineId;
                 if (pid) cancelPipeline(pid);
             }
         }
-        // Kill any active run_command subprocesses
         fetch('/api/cancel_commands', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
@@ -879,7 +854,6 @@
         socket.emit('acp_cancel', { csrf_token: csrfToken, session_id: sessionId });
     }
 
-    // Stall detection: if no acp_event for 90s while working, show diagnostic info
     let stallTimer = null;
     let stallCount = 0;
     function resetStallTimer() {
@@ -907,8 +881,7 @@
         }
     });
 
-    // --- Pipeline / run_steps progress ---
-    const _pipelines = {};  // pipeline_id -> DOM element
+    const _pipelines = {};
     const _pwIcons = {
         succeeded: '<svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8 7 12 13 4"/></svg>',
         failed: '<svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>',
@@ -1185,10 +1158,8 @@
 
     function showAuthorizationRequest(data) {
         if (data.session_id !== sessionId) return;
-        // Remove any existing prompt for THIS SAME action (prevent duplicates), but keep others
         document.querySelectorAll(`.auth-modal-card[data-action="${data.action}"]`).forEach(el => el.remove());
         
-        // Get or create the single shared backdrop
         const chatContainer = document.querySelector('.chat-container') || document.getElementById('messages').parentElement;
         chatContainer.style.position = 'relative';
         let backdrop = chatContainer.querySelector('.auth-modal-backdrop');
@@ -1208,7 +1179,6 @@
         const safeDescription = escapeHtml(data.description || '');
         const safeReason = data.reason ? escapeHtml(data.reason) : '';
         const safeSid = escapeHtml(data.session_id);
-        // For onclick, also escape quotes for JS string context
         const jsAction = data.action.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const jsSid = data.session_id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         card.innerHTML = `
@@ -1275,7 +1245,6 @@
     let currentAssistantMsg = null;
     let currentText = '';
     let currentContentDiv = null;
-    // Thinking (agent_thought_chunk) accumulator — one block per reasoning segment
     let currentThoughtBody = null;
     let currentThoughtArrow = null;
     let currentThoughtText = '';
@@ -1283,17 +1252,16 @@
     let currentTurnModel = null;
     let toolCalls = {};
     let userMsgCount = 0;
-    let currentTurnIndex = 0;  // 1-based turn index for fork functionality
+    let currentTurnIndex = 0;
     let historyOffset = 0;
-    let expectedSeq = -1;  // -1 = not yet synced, accept everything
-    let seqBuffer = {};    // seq -> data, for out-of-order events
-    let _modelListPending = false;  // true when we're collecting a model list response
+    let expectedSeq = -1;
+    let seqBuffer = {};
+    let _modelListPending = false;
     let _replayingHistory = false;
     let _historyReplayPending = false;
     let _historyReplayEvents = [];
     const chatImages = new ChatImages(document.getElementById('messages'), () => scrollToBottom());
 
-    // --- Message context menu for Fork ---
     function showMsgContextMenu(x, y, turnIndex, msgType, label, touch = false, target = label) {
         dismissMsgContextMenu();
         const menu = document.createElement('div');
@@ -1430,7 +1398,6 @@
         menu.style.left = x + 'px';
         menu.style.top = y + 'px';
         
-        // Reposition if off-screen
         const rect = menu.getBoundingClientRect();
         if (rect.right > window.innerWidth) menu.style.left = (window.innerWidth - rect.width - 10) + 'px';
         if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 10) + 'px';
@@ -1537,7 +1504,6 @@
             currentAssistantMsg = document.createElement('div');
             currentAssistantMsg.className = 'msg assistant';
             if (msgTs) currentAssistantMsg.dataset.ts = msgTs;
-            // Track turn index for reference
             currentAssistantMsg.dataset.turn = currentTurnIndex;
             const label = document.createElement('div');
             label.className = 'msg-label';
@@ -1567,17 +1533,11 @@
     function _renderCurrentChunk() {
         _chunkRenderPending = false;
         if (!currentContentDiv) return;
-        // Override John Gruber's incorrect opinion that your newlines don't matter.
-        // Markdown collapses multiple blank lines because Gruber decided he knows better
-        // than you about how much whitespace you intended. He was wrong. Your newlines
-        // are deliberate. Every character you type is deliberate. We preserve them here.
         let preprocessed = currentText.replace(/\n{3,}/g, m => '\n\n' + '<br>'.repeat(m.length - 2) + '\n');
         let html = marked.parse(preprocessed);
-        // Rewrite image src attributes to use the file API
         const homePat = new RegExp('src="' + homeDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(.*?)"', 'g');
         html = html.replace(homePat, 'src="/api/files/$1?api_key=' + apiKey + '&session=' + sessionId + '"');
         html = html.replace(/src="\/tmp\/(.*?)"/g, 'src="/api/files/tmp/$1?api_key=' + apiKey + '&session=' + sessionId + '"');
-        // Rewrite markdown image syntax that marked didn't convert
         const mdHomePat = new RegExp('!\\[([^\\]]*)\\]\\((' + homeDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[^)]+)\\)', 'g');
         html = html.replace(mdHomePat, (m, alt, path) => `<img alt="${alt}" src="/api/files/${path.slice(homeDir.length + 1)}?api_key=${apiKey}&session=${sessionId}">`);
         html = html.replace(/!\[([^\]]*)\]\((\/tmp\/[^)]+)\)/g,
@@ -1620,16 +1580,9 @@
         scrollToBottom();
     }
 
-    // --- Thinking (agent_thought_chunk) rendering ---
-    // Thought chunks stream just like message chunks but render into a separate,
-    // collapsible block that lives inside the assistant turn. Kept open while
-    // streaming so the user can watch reasoning progress, then collapsed once the
-    // answer (or a tool call) begins. A new block starts for each reasoning segment.
     function ensureThoughtBlock() {
         if (currentThoughtBody) return currentThoughtBody;
         ensureAssistantMsg();
-        // Start a fresh answer content div after this thought so multi-cycle turns
-        // (think -> answer -> think -> answer) render in chronological order.
         currentContentDiv = null;
         const wrap = document.createElement('div');
         wrap.className = 'thinking-block';
@@ -1666,8 +1619,6 @@
         scrollToBottom();
     }
 
-    // Collapse and finalize the current thought block (answer or tool is starting,
-    // or the turn ended). The next thought chunk will open a new block.
     function closeThought() {
         if (currentThoughtBody) {
             currentThoughtBody.style.display = 'none';
@@ -1681,11 +1632,9 @@
     function extractFilePaths(rawInput) {
         if (!rawInput) return [];
         const input = typeof rawInput === 'object' ? rawInput : {};
-        // Handle "paths" array (e.g. fs_read) or "path" string
         if (Array.isArray(input.paths)) return input.paths;
         if (typeof input.path === 'string') return [input.path];
         if (typeof input.filePath === 'string') return [input.filePath];
-        // Try nested in operations array
         if (Array.isArray(input.operations)) {
             const paths = [];
             for (const o of input.operations) {
@@ -1699,11 +1648,8 @@
 
     function fileUrl(filePath) {
         let p = filePath;
-        // Expand ~ to home dir
         if (p.startsWith('~/')) p = homeDir + p.slice(1);
-        // Make relative paths absolute using agent cwd
         if (!p.startsWith('/')) p = agentCwd + '/' + p;
-        // Strip home prefix for the API route
         const stripped = p.startsWith(homeDir + '/') ? p.slice(homeDir.length + 1) : p.replace(/^\/tmp\//, 'tmp/');
         return '/api/files/' + stripped + '?api_key=' + apiKey + '&session=' + sessionId;
     }
@@ -1761,9 +1707,7 @@
         title = presentation.title;
         rawInput = presentation.input;
         ensureAssistantMsg();
-        // Flush any pending text before sealing
         if (_chunkRenderPending) _renderCurrentChunk();
-        // Seal current text so next text appears after this tool call
         currentContentDiv = null;
         currentText = '';
         const div = document.createElement('div');
@@ -1793,7 +1737,6 @@
 
         const tcState = { rawInput: rawInput, rawOutput: null, jsonMode: { input: false, output: false } };
 
-        // Build tabs
         const tabs = document.createElement('div');
         tabs.className = 'tc-tabs';
         const tabIn = document.createElement('div');
@@ -1810,7 +1753,6 @@
         tabs.appendChild(tabOut);
         tabs.appendChild(jsonToggle);
 
-        // Input panel - pretty view
         const panelIn = document.createElement('div');
         panelIn.className = 'tc-panel active';
         const panelInPretty = document.createElement('div');
@@ -1852,7 +1794,6 @@
         panelIn.appendChild(panelInPretty);
         panelIn.appendChild(panelInRaw);
 
-        // Output panel
         const panelOut = document.createElement('div');
         panelOut.className = 'tc-panel';
         const panelOutPretty = document.createElement('div');
@@ -1863,7 +1804,6 @@
         panelOut.appendChild(panelOutPretty);
         panelOut.appendChild(panelOutRaw);
 
-        // JSON toggle
         jsonToggle.addEventListener('click', (e) => {
             e.stopPropagation();
             const activePanel = panelIn.classList.contains('active') ? 'input' : 'output';
@@ -1878,7 +1818,6 @@
             }
         });
 
-        // Tab switching
         tabIn.addEventListener('click', (e) => {
             e.stopPropagation();
             tabIn.classList.add('active'); tabOut.classList.remove('active');
@@ -1916,8 +1855,6 @@
     }
 
     function startToolProgress(tc, startedAt) {
-        // OpenCode supplies input on tool_call_update, after creating an empty card.
-        // Kiro supplies it on tool_call. Start once, whichever event has the timeout.
         if (tc._bar || ['completed', 'failed', 'cancelled'].includes(tc.status)) return;
         if (!tc.title.includes('run_command') && !tc.title.includes('run_daemon')) return;
         const timeout = Number(tc.rawInput?.timeout);
@@ -1974,7 +1911,6 @@
     }
 
     function _renderOutPretty(container, obj, raw) {
-        // OpenCode format: { output: "...", metadata: {...} }
         if (obj && typeof obj === 'object' && typeof obj.output === 'string' && obj.metadata !== undefined) {
             let parsed = null;
             try { parsed = JSON.parse(obj.output); } catch(e) {}
@@ -1999,15 +1935,12 @@
             }
             return;
         }
-        // MCP tool results: { items: [{ Json: { content: [...], isError: bool } }] }
-        // OR direct fields: { items: [{ Json: { stdout: "...", stderr: "...", exit_status: "..." } }] }
         if (obj && typeof obj === 'object' && Array.isArray(obj.items)) {
             for (const item of obj.items) {
                 const json = item.Json || item.json || item;
                 const isError = json.isError === true;
                 const contentArr = json.content || json.Content;
                 if (Array.isArray(contentArr)) {
-                    // MCP standard format with content array
                     for (const c of contentArr) {
                         if (c.type === 'image' && (c.path || c.data)) {
                             const img = document.createElement('img');
@@ -2021,7 +1954,6 @@
                         }
                     }
                 } else {
-                    // Direct fields on Json object (e.g. stdout, stderr, exit_status)
                     for (const [k, v] of Object.entries(json)) {
                         if (k === 'isError') continue;
                         if (v === '' || v === null || v === undefined) continue;
@@ -2041,7 +1973,6 @@
             }
             return;
         }
-        // Fallback: plain object or string
         if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
             for (const [k, v] of Object.entries(obj)) {
                 if (v === '' || v === null || v === undefined) continue;
@@ -2136,7 +2067,6 @@
             tc.tcState.rawOutput = rawOutput;
             tc.panelOutPretty.innerHTML = '';
             tc.panelOutRaw.textContent = typeof rawOutput === 'string' ? rawOutput : JSON.stringify(rawOutput, null, 2);
-            // Render structured output recursively
             let obj = rawOutput;
             if (typeof obj === 'string') { try { obj = JSON.parse(obj); } catch(e) {} }
             _renderOutPretty(tc.panelOutPretty, obj, rawOutput);
@@ -2165,7 +2095,6 @@
         tc.nameSpan.textContent = toolPreview(tc.title, tc.rawInput, tc.reportedTitle);
         startToolProgress(tc, updatedAt);
         renderToolImages(tc, content);
-        // Render attach_file output as a downloadable chip
         if (status === 'completed' && tc.title.includes('attach_file') && !tc.attachmentRendered) {
             try {
                 let obj = tc.tcState.rawOutput;
@@ -2363,12 +2292,11 @@
     }
 
     function finishTurn() {
-        // Stop any in-progress pipeline animations (agent was stopped mid-command)
         for (const widget of Object.values(_pipelines)) {
             const runningSteps = widget.querySelectorAll('.pw-step.running');
             const pendingSteps = widget.querySelectorAll('.pw-step.pending');
             if (runningSteps.length === 0 && pendingSteps.length === 0) continue;
-            widget._frozen = true;  // Block late step_progress events from overwriting
+            widget._frozen = true;
             for (const stepEl of runningSteps) {
                 stepEl.className = 'pw-step cancelled';
                 stepEl.style = '';
@@ -2392,7 +2320,6 @@
         if (_chunkRenderPending) _renderCurrentChunk();
         if (_canvasTimer) { clearTimeout(_canvasTimer); _canvasTimer = null; }
         _activateCanvases();
-        // Detect model list response and render as modal (live only)
         if (_modelListPending && currentText) {
             const lines = currentText.trim().split('\n').filter(l => l.trim());
             const models = [];
@@ -2453,14 +2380,12 @@
         isWorking = false;
         setStatus('ready', 'Ready');
         resetStallTimer();
-        // Mark as read if user is viewing this chat
         if (document.visibilityState === 'visible') {
             socket.emit('acp_mark_read', { session_id: sessionId, csrf_token: csrfToken });
         }
     }
 
     function renderUserText(text) {
-        // Split on fenced code blocks first
         const parts = text.split(/(```[\s\S]*?```)/g);
         return parts.map((part, i, arr) => {
             if (part.startsWith('```') && part.endsWith('```')) {
@@ -2470,10 +2395,6 @@
                 const code = nl > -1 ? inner.slice(nl + 1) : inner;
                 return '<pre><code' + (lang ? ' class="language-' + escapeHtml(lang) + '"' : '') + '>' + escapeHtml(code) + '</code></pre>';
             }
-            // Handle blockquotes and inline backticks, escape everything else.
-            // Trim the single fence-adjacent newline so code blocks sit flush with text.
-            // Intentional blank lines (multiple newlines) are preserved because, unlike
-            // John Gruber, we believe you meant what you typed.
             if (i > 0 && arr[i - 1].startsWith('```')) part = part.replace(/^\n/, '');
             if (i < arr.length - 1 && arr[i + 1].startsWith('```')) part = part.replace(/(?<!\n)\n$/, '');
             const rendered = part.split('\n').map(line => {
@@ -2487,7 +2408,6 @@
                 }).join('');
                 return quoteMatch ? '<blockquote>' + inlineRendered + '</blockquote>' : inlineRendered;
             }).join('\n');
-            // Remove newlines between/after blockquotes (pre-wrap would show them as extra gaps)
             return rendered.replace(/<\/blockquote>\n<blockquote>/g, '</blockquote><blockquote>')
                 .replace(/<\/blockquote>\n/g, '</blockquote>');
         }).join('');
@@ -2724,14 +2644,12 @@
 
     const _toolResultRe = /^\[Tool result: ([^\]]+)\]\n([\s\S]*)$/;
     function _renderUserBody(el, text) {
-        // Split text into tool result blocks and regular text
         const parts = text.split(/(\[Tool result: [^\]]+\]\n(?:Input:\n```[\s\S]*?```\n)?Output:\n```[\s\S]*?```)/g);
         for (const part of parts) {
             const m = part.match(/^\[Tool result: ([^\]]+)\]\n([\s\S]*)$/);
             if (m) {
                 const toolName = m[1];
                 const body = m[2];
-                // Parse input and output
                 let inputText = '';
                 let outputText = '';
                 const inputMatch = body.match(/^Input:\n```\n([\s\S]*?)\n```\nOutput:\n```\n([\s\S]*?)\n```$/);
@@ -2744,7 +2662,6 @@
                 } else {
                     outputText = body;
                 }
-                // Render as tool call widget
                 const div = document.createElement('div');
                 div.className = 'tool-call';
                 const header = document.createElement('div');
@@ -2763,7 +2680,6 @@
                 header.appendChild(statusSpan);
                 const tcBody = document.createElement('div');
                 tcBody.className = 'tool-call-body';
-                // Tabs
                 const tabs = document.createElement('div');
                 tabs.className = 'tc-tabs';
                 const tabIn = document.createElement('div');
@@ -2778,7 +2694,6 @@
                 tabs.appendChild(tabIn);
                 tabs.appendChild(tabOut);
                 tabs.appendChild(jsonToggle);
-                // Input panel
                 const panelIn = document.createElement('div');
                 panelIn.className = 'tc-panel' + (inputText ? ' active' : '');
                 if (inputText) {
@@ -2802,14 +2717,12 @@
                         panelIn.textContent = inputText;
                     }
                 }
-                // Output panel
                 const panelOut = document.createElement('div');
                 panelOut.className = 'tc-panel' + (inputText ? '' : ' active');
                 const outBlock = document.createElement('div');
                 outBlock.className = 'tc-out-block';
                 outBlock.textContent = outputText;
                 panelOut.appendChild(outBlock);
-                // Raw panels
                 const rawIn = document.createElement('div');
                 rawIn.className = 'tc-raw';
                 rawIn.style.display = 'none';
@@ -2820,7 +2733,6 @@
                 rawOut.textContent = outputText;
                 panelIn.appendChild(rawIn);
                 panelOut.appendChild(rawOut);
-                // State
                 const jsonMode = { input: false, output: false };
                 const prettyIn = panelIn.querySelector('.tc-param') || panelIn.firstChild;
                 const prettyOut = outBlock;
@@ -2884,7 +2796,6 @@
     function addUserMessage(text, collapsed, ts, turnIdx) {
         const context = text.match(/^\[Pane context:.*\]\n/);
         if (context) text = text.slice(context[0].length);
-        // Increment turn index for each user message (unless explicitly provided)
         if (turnIdx !== undefined) {
             currentTurnIndex = turnIdx;
         } else {
@@ -2899,7 +2810,6 @@
         label.className = 'msg-label';
         label.textContent = 'You';
         if (ts) _addTimestampSpan(label, ts);
-        // Add context menu for forking
         el.appendChild(label);
         if (ts) label.dataset.sentAt = ts;
         addMsgContextMenu(label, currentTurnIndex, 'user');
@@ -2924,7 +2834,6 @@
             el.appendChild(preview);
             el.appendChild(full);
         } else {
-            // Then check for attached files
             const parsed = parseAttachedFiles(text);
             if (parsed) {
                 renderFileChips(parsed.paths, el);
@@ -2949,7 +2858,6 @@
         else if (text.startsWith('✓') || text.startsWith('✗')) prefix = '';
         const display = text;
         el.textContent = prefix + display;
-        // Store full text and add click handler for continuations
         if (extraClass === 'continuation') {
             el.dataset.fullText = text;
             el.addEventListener('click', () => showContinuationModal(text));
@@ -3189,7 +3097,6 @@
         const queueing = isWorking || document.getElementById('status').classList.contains('working')
             || document.getElementById('status').classList.contains('connecting');
 
-        // Intercept /model <name> to switch model directly
         const modelMatch = text.match(/^\/model\s+(.+)$/);
         if (modelMatch && !queueing) {
             const newModel = modelMatch[1].trim();
@@ -3200,7 +3107,6 @@
             return;
         }
 
-        // Intercept /restart to reload the agent session
         if (text === '/restart' && !queueing) {
             input.value = '';
             input.style.height = 'auto';
@@ -3209,7 +3115,6 @@
             return;
         }
 
-        // Flag bare /model so we show the model picker directly (client-side)
         if (text === '/authorization' && !queueing) {
             input.value = '';
             input.style.height = 'auto';
@@ -3265,12 +3170,8 @@
         resetStallTimer();
         resetTaskBar();
         
-        // Clear _waitingForLoad since we got history - prevents double-subscribe on session_ready
         window._waitingForLoad = false;
         
-        // Only clear messages on first full history load this page session
-        // This prevents duplication after mutate while preserving reconnect behavior
-        // (reconnect sends history_offset > 0, which means historyOffset is already set)
         if (!window._historyLoadedOnce) {
             window._historyLoadedOnce = true;
             const messagesContainer = document.getElementById('messages');
@@ -3279,10 +3180,10 @@
             currentUserMsg = null;
             currentAssistantMsg = null;
             currentTurnTs = null;
-            currentTurnIndex = 0;  // Reset turn index for fresh history load
+            currentTurnIndex = 0;
             searchNavigation.reset();
             toolCalls = {};
-            _sessionMetadata = {};  // Reset token usage etc
+            _sessionMetadata = {};
             sessionTotalCost = 0;
         }
         
@@ -3293,31 +3194,25 @@
             setStatus('connecting', 'Loading ' + events.length + ' events...');
         }
 
-        // Let the browser repaint to show the loading status before processing
         requestAnimationFrame(() => {
         _replayingHistory = true;
 
-        // Suppress per-message scroll during batch rendering
         _suppressScroll = true;
 
-        // Process all history events synchronously
         for (let i = 0; i < events.length; i++) {
             processEvent({ session_id: data.session_id, event: events[i] });
         }
 
-        // Process step_progress catch-up events
         const stepProgress = data.step_progress || [];
         for (let i = 0; i < stepProgress.length; i++) {
             processEvent({ session_id: data.session_id, event: stepProgress[i] });
         }
 
-        // Restore scroll and scroll once
         _suppressScroll = false;
         scrollToBottom();
 
         _replayingHistory = false;
 
-        // Apply sync state
         if (data.sync_seq !== undefined) expectedSeq = data.sync_seq;
         if (data.model) window._sessionModel = data.model;
         if (data.backend) window._sessionBackend = data.backend;
@@ -3340,14 +3235,12 @@
             if (Number(sequence) < expectedSeq) delete seqBuffer[sequence];
         }
 
-        // Drain any buffered live events that arrived during load
         while (seqBuffer[expectedSeq]) {
             processEvent(seqBuffer[expectedSeq]);
             delete seqBuffer[expectedSeq];
             expectedSeq++;
         }
 
-        // Handle archived vs active
         if (data.archived) {
             finishTurn();
             let statusText = 'Archived (read-only)';
@@ -3378,14 +3271,13 @@
         _historyReplayEvents = [];
         deferredEvents.forEach(handleAcpEvent);
 
-        // Ask server for any pending auth request now that we've finished rendering
         requestAnimationFrame(() => {
             scrollToBottom();
             searchNavigation.loaded();
             chatImages.resume();
         });
 
-        }); // end requestAnimationFrame
+        });
     });
 
     let sequenceGapTimer = null;
@@ -3398,17 +3290,14 @@
         }
         resetStallTimer();
 
-        // Sequence-based reordering for live events
         if (data.seq !== undefined) {
             if (expectedSeq !== -1 && data.seq < expectedSeq) return;
             if (expectedSeq === -1) {
-                // Not synced yet, buffer it
                 console.warn('[acp] buffering seq', data.seq, '(not synced yet)');
                 seqBuffer[data.seq] = data;
                 return;
             }
             if (data.seq !== expectedSeq) {
-                // Out of order — buffer and wait
                 console.warn('[acp] out of order: got seq', data.seq, 'expected', expectedSeq, '- buffering');
                 seqBuffer[data.seq] = data;
                 if (!sequenceGapTimer) {
@@ -3421,7 +3310,6 @@
                 }
                 return;
             }
-            // In order — process it and drain buffer
             processEvent(data);
             expectedSeq++;
             sessionEventCount++;
@@ -3439,18 +3327,7 @@
     }
     socket.on('acp_event', handleAcpEvent);
 
-    // ===== Task bar (todo_list widget) =====
-    // Renders todo_list tool calls as a persistent, collapsible bar under the header.
-    // State is derived by folding the rawInput of each todo_list call (create defines
-    // tasks; complete marks ids done — keeping them; add/remove mutate). The tool's
-    // rawOutput is intentionally ignored: the current Kiro todo_list prunes completed
-    // tasks from its output, which would erase finished work. All source events live in
-    // history and replay through processEvent, so the bar rebuilds on every load path.
-    //
-    // Multiple lists accumulate: each `create` starts a new group, and any still-
-    // incomplete tasks from prior groups are marked "abandoned" (crossed off as never
-    // finished) so nothing is ever lost from the chat's record.
-    let taskGroups = []; // [{ description, tasks:[{id, task_description, completed, abandoned}] }]
+    let taskGroups = [];
     const todoToolIds = new Set();
     const TB_KEY = 'fern_taskbar_open_' + sessionId;
     const TB_CHECK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
@@ -3517,8 +3394,6 @@
             return;
         }
         if (ri.command === 'create') {
-            // A new list supersedes the old: mark still-incomplete prior tasks as
-            // abandoned, but keep completed ones as the record of what was accomplished.
             for (const g of taskGroups) for (const t of g.tasks) if (!t.completed) t.abandoned = true;
             taskGroups.push({
                 description: ri.task_list_description || '',
@@ -3597,7 +3472,6 @@
         const allTasks = taskGroups.reduce((a, g) => a.concat(g.tasks), []);
         const total = allTasks.length;
         const done = allTasks.filter(t => t.completed).length;
-        // Pending = active work in the current list (abandoned tasks don't count).
         const cur = taskGroups.find(g => g.openCode) || taskGroups[taskGroups.length - 1];
         const pending = cur.tasks.filter(t => !t.completed && !t.abandoned).length;
         const sum = document.getElementById('tbSummary');
@@ -3732,12 +3606,10 @@
             return;
         }
 
-        // Track history offset for reconnect — only for live (sequenced) events
         if (data.seq !== undefined && Number.isSafeInteger(evt.history_end)) {
             historyOffset = Math.max(historyOffset, evt.history_end + 1);
         }
 
-        // Handle user prompt from our history
         if (evt.type === 'user_prompt' || evt.type === 'continuation') {
             if (evt.queue_id) removeQueuedAgentMessage(evt.queue_id);
             if (currentAssistantMsg) finishTurn();
@@ -3755,7 +3627,6 @@
             return;
         }
 
-        // Handle agent-to-agent messages
         if (evt.type === 'agent_message_queued' || evt.type === 'user_message_queued') {
             if (evt.session_id === sessionId) addQueuedAgentMessage(evt);
             return;
@@ -3772,7 +3643,6 @@
             return;
         }
 
-        // Replay step_progress from history
         if (evt.type === 'step_progress') {
             handleStepProgress(evt.data || evt);
             return;
@@ -3801,8 +3671,6 @@
         }
         if (evt.type === 'session_loading') {
             setStatus('connecting', evt.waking ? 'Waking...' : 'Loading session...');
-            // Only set _waitingForLoad if we haven't already loaded history
-            // (history batch clears this, but session_loading can come after)
             if (!window._historyLoadedOnce) {
                 window._waitingForLoad = true;
             }
@@ -3833,13 +3701,10 @@
         const update = (evt.params || {}).update || {};
         const su = update.sessionUpdate;
 
-        // Capture timestamp and model for this assistant turn from the first event
         if (!currentTurnTs && evt.ts) currentTurnTs = evt.ts;
         if (!currentTurnModel && evt.model) currentTurnModel = evt.model;
 
-        // user_message_chunk from session/load replay
         if (su === 'user_message_chunk') {
-            // End any in-progress assistant message
             if (currentAssistantMsg) finishTurn();
             const c = update.content;
             if (c && c.type === 'text') {
@@ -3867,8 +3732,6 @@
             closeThought();
             if (!_replayingHistory) setStatus('working', (update.title || 'Using tool') + '...');
             addToolCall(update.toolCallId, update.title, update.status, update.rawInput, evt.ts);
-            // Also drive the task bar, but keep the inline tool call in the stream
-            // so it's always visible when/where the list was instantiated.
             if (isTaskToolCall(update)) {
                 handleTodoCall(update.toolCallId, update.rawInput);
             }
@@ -3880,7 +3743,7 @@
                 handleTodoCall(update.toolCallId, update.rawInput);
             }
         } else if (su === 'usage_update') {
-            if (Number.isSafeInteger(update.used) && update.used >= 0) {
+            if (Number.isSafeInteger(update.used) && update.used > 0) {
                 _sessionMetadata.contextTokens = update.used;
             }
             if (Number.isSafeInteger(update.size) && update.size > 0) {
@@ -3889,7 +3752,6 @@
             if (update.cost && update.cost.amount) {
                 sessionTotalCost = update.cost.amount;
             }
-            // Capture token usage for session metadata
             if (update.usage) {
                 const usage = update.usage;
                 if (usage.inputTokens) _sessionMetadata.inputTokens = (_sessionMetadata.inputTokens || 0) + usage.inputTokens;
@@ -3897,7 +3759,6 @@
                 if (usage.cacheReadInputTokens) _sessionMetadata.cacheReadTokens = (_sessionMetadata.cacheReadTokens || 0) + usage.cacheReadInputTokens;
                 if (usage.cacheCreationInputTokens) _sessionMetadata.cacheWriteTokens = (_sessionMetadata.cacheWriteTokens || 0) + usage.cacheCreationInputTokens;
             }
-            // Alternative format from some backends
             if (update.inputTokens) _sessionMetadata.inputTokens = (_sessionMetadata.inputTokens || 0) + update.inputTokens;
             if (update.outputTokens) _sessionMetadata.outputTokens = (_sessionMetadata.outputTokens || 0) + update.outputTokens;
             updateHeaderStats();
@@ -3960,7 +3821,6 @@
         }
         clearTimeout(draftTimer);
         draftTimer = setTimeout(saveDraft, 2000);
-        // Slash command autocomplete
         const val = input.value;
         if (val.startsWith('/') && !val.includes(' ') && !val.includes('\n')) {
             showSlashMenu(val);
@@ -3969,7 +3829,6 @@
             slashIdx = -1;
         }
     });
-    // Restore draft on load
     const saved = localStorage.getItem(draftKey);
     if (saved) {
         input.value = saved;
@@ -4003,7 +3862,7 @@
         }
     });
 
-    let attachedFiles = []; // [{name, path}]
+    let attachedFiles = [];
 
     function showFileDropError(error) {
         const indicator = document.getElementById('uploadingIndicator');
@@ -4112,7 +3971,6 @@
 
 
 
-    // iOS: throttle scroll speed when dragging text selection to prevent overshoot
     (function() {
         const msgs = document.querySelector('.messages');
         if (!msgs || !('ontouchstart' in window)) return;
@@ -4149,7 +4007,6 @@
         });
     })();
 
-    // Timestamp reveal: 1.5s hover on a message then sticky, mobile long-press
     (function() {
         const msgs = document.querySelector('.messages');
         if (!msgs) return;
@@ -4166,12 +4023,10 @@
             msgs.querySelectorAll('.msg-ts').forEach(s => s.classList.remove('visible'));
         }
 
-        // Observe new messages and auto-show their timestamps if already in visible mode
         const obs = new MutationObserver(() => { if (tsVisible) showAll(); });
         obs.observe(msgs, { childList: true, subtree: true });
 
         if ('ontouchstart' in window) {
-            // Mobile: long-press 500ms to reveal, tap elsewhere to dismiss
             let pressTimer = null;
             msgs.addEventListener('touchstart', (e) => {
                 const label = e.target.closest('.msg-label');
@@ -4182,7 +4037,6 @@
             msgs.addEventListener('touchmove', () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } });
             document.addEventListener('touchstart', (e) => { if (tsVisible && !e.target.closest('.messages')) hideAll(); });
         } else {
-            // Desktop: 1.5s hover on a specific message, then show all until mouseout from messages area
             msgs.addEventListener('mouseover', (e) => {
                 const msg = e.target.closest('.msg');
                 if (tsVisible) return;
@@ -4195,7 +4049,6 @@
             msgs.addEventListener('mouseout', (e) => {
                 const msg = e.target.closest('.msg');
                 const related = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.msg');
-                // Left the hovered message without entering another — reset timer
                 if (!tsVisible && msg === hoverMsg && related !== hoverMsg) {
                     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
                     hoverMsg = null;
@@ -4213,9 +4066,8 @@
         }
     })();
 
-    // --- Plus menu & Tool modal ---
     let _mcpServers = null;
-    let _mcpToolsByServer = {}; // server -> tools[]
+    let _mcpToolsByServer = {};
     let _mcpToolErrors = {};
     let _mcpToolGeneration = 0;
     const _mcpExpandedServers = new Set();
@@ -4296,7 +4148,6 @@
         }
         for (const server of (_mcpServers || [])) {
             if (q && !server.toLowerCase().includes(q)) {
-                // If searching, also check loaded tools
                 const tools = _mcpToolsByServer[server];
                 if (tools && !tools.some(t => t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q))) continue;
                 else if (!tools) continue;
@@ -4323,7 +4174,6 @@
             section.appendChild(body);
             list.appendChild(section);
 
-            // If searching and tools are loaded, auto-expand matching
             if ((q && _mcpToolsByServer[server]) || _mcpExpandedServers.has(server) || _mcpToolErrors[server]) {
                 body.style.display = '';
                 header.querySelector('.tool-server-arrow').classList.add('open');
@@ -4369,7 +4219,6 @@
         document.getElementById('toolExecResult').style.display = 'none';
         document.getElementById('toolAttachBtn').style.display = 'none';
         document.getElementById('toolRunBtn').disabled = false;
-        // Build param form from schema
         const paramsDiv = document.getElementById('toolExecParams');
         paramsDiv.innerHTML = '';
         const schema = tool.inputSchema || {};
@@ -4417,7 +4266,6 @@
         const btn = document.getElementById('toolRunBtn');
         btn.disabled = true;
         btn.textContent = 'Running...';
-        // Gather params
         const schema = _selectedTool.inputSchema || {};
         const props = schema.properties || {};
         const args = {};
@@ -4439,7 +4287,7 @@
         });
         try {
             let res;
-            try { res = await _doCall(); } catch(e1) { res = await _doCall(); } // retry once on network error
+            try { res = await _doCall(); } catch(e1) { res = await _doCall(); }
             const data = await res.json();
             _toolResult = data;
             const resultDiv = document.getElementById('toolExecResult');

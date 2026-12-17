@@ -1,5 +1,14 @@
 # Repository entitlements
 
+## Verification
+
+Run `venv/bin/python -m pytest -q tests/test_repositories.py` and `node --test tests/test_repositories_ui.js` from the repository root. Use an isolated Linux account with OpenSSH, a systemd user manager and disposable repositories for lifecycle checks.
+
+1. Register two repositories. Check that each has its own key and agent. Exercise locked access, a pending request, invalid passphrase, approval, expiry and explicit locking.
+2. Check agent reuse and expiry across Fernando restarts. Confirm that changing the remote clears access and pending requests. Verify access to the second repository is unaffected.
+3. Clone explicitly. Exercise destination conflicts and attempts to change or delete the repository mid-clone. Add an uncommitted file, delete the registration and confirm the checkout survives while its key and agent are removed.
+4. Clean up the disposable agents, credentials and checkouts.
+
 Settings > Repositories manages GitHub deploy keys using ordinary OpenSSH programs running as the Fernando OS user. No separate service account, credential daemon, signing proxy, browser pairing or root installation is involved.
 
 ## Setup and use

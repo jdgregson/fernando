@@ -1,4 +1,4 @@
-# Agent providers
+# Implementing agent providers
 
 Fernando's chat providers are registered in `src/services/providers/__init__.py`.
 Kiro, OpenCode, and Claude Code use the same ACP transport and session manager.

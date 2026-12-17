@@ -174,7 +174,6 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 
 .session-item.tree-joined {
-    /* 20% of the normal separator's 25% opacity. */
     border-bottom-color: color-mix(in srgb, var(--group-color, #143151) 5%, transparent);
 }
 
@@ -233,7 +232,6 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
     color: inherit;
 }
 
-/* Row-sized segments meet across padding and the 1px row border. */
 #archiveSubagentFilter .session-item,
 .session-item[data-session="desktop"] {
     box-sizing: border-box;
@@ -590,7 +588,6 @@ button.notebook-delete-btn {
     color: #ffffff;
 }
 
-/* Subagent panel */
 .panel-overlay {
     display: none;
     position: fixed;
@@ -790,7 +787,6 @@ button.notebook-delete-btn {
 .mcp-server-item label { cursor: pointer; flex: 1; }
 .mcp-server-name { color: #d4d4d4; font-size: 13px; font-weight: 500; }
 .mcp-server-desc { color: #6a7a8a; font-size: 12px; margin-top: 2px; }
-/* Context list table structure */
 .context-list-header { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1e3a5f; color: #6a7a8a; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
 .context-list-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #143151; }
 .context-list-row:last-child { border-bottom: none; }
@@ -836,7 +832,6 @@ button.notebook-delete-btn {
 .health-threshold-group .settings-label { margin-bottom: 0; min-width: 80px; }
 .health-threshold-title { font-weight: 600; color: #9cdcfe; font-size: 13px; margin-bottom: 10px; }
 
-/* Auth config cards */
 #authConfigArea {
     padding-top: 10px;
 }
@@ -1046,7 +1041,6 @@ button.notebook-delete-btn {
 .sa-detail-value pre { background: #091d35; border: 1px solid #143151; border-radius: 4px; padding: 10px; margin: 6px 0; overflow-x: auto; font-size: 12px; }
 .sa-detail-value pre code { background: none; padding: 0; }
 
-/* Workflow panel — mirrors sa-panel pattern */
 .wf-panel { position: fixed; top: 0; right: -100%; width: 100%; height: 100%; background: #0d2848; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; z-index: 1001; transition: right 0.3s ease; display: flex; flex-direction: column; }
 @media (min-width: 501px) { .wf-panel { width: 500px; right: -500px; } }
 .wf-panel.open { right: 0; }
@@ -1149,10 +1143,9 @@ button.notebook-delete-btn {
     border: 2px solid transparent;
     background: #102d50;
     overflow: hidden;
-    z-index: 0; /* Create stacking context to contain scroll-pill */
+    z-index: 0;
 }
 
-/* Mac Chrome/Edge/Chromium: round bottom-right corner of bottom pane to match window chrome */
 @supports (-webkit-app-region: drag) {
     .edge.mac .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-right-radius: 16px;
@@ -1160,14 +1153,12 @@ button.notebook-delete-btn {
     .chrome.mac .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-right-radius: 21px;
     }
-    /* When sidebar is collapsed, also round bottom-left corner */
     .edge.mac .content-wrapper:has(.sidebar.collapsed) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-left-radius: 16px;
     }
     .chrome.mac .content-wrapper:has(.sidebar.collapsed) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
         border-bottom-left-radius: 21px;
     }
-    /* Narrow layouts hide the sidebar without setting .collapsed. */
     @media (max-width: 500px) {
         .edge.mac .content-wrapper:has(.sidebar:not(.open)) .terminals-wrapper:not(.desktop-pane-layout) > #terminal2-container {
             border-bottom-left-radius: 16px;
@@ -1435,7 +1426,6 @@ button.notebook-delete-btn {
     }
 }
 
-/* Touch-device spacing must not create a chin in narrow desktop windows. */
 @media (max-width: 500px) and (hover: none) and (pointer: coarse) {
     .terminals-wrapper {
         padding-bottom: 20px;
@@ -1459,7 +1449,6 @@ button.notebook-delete-btn {
 }
 .mobile-controls.chat-active, .mobile-controls.notes-active { display: none !important; }
 
-/* Project Groups */
 .group-wrapper {
     transition: background 0.15s ease;
 }
@@ -1590,7 +1579,6 @@ button.notebook-delete-btn {
     opacity: 0.5;
 }
 
-/* Group color picker */
 .group-color-picker {
     box-sizing: border-box;
     position: fixed;
@@ -1739,7 +1727,6 @@ button.notebook-delete-btn {
     color: #d4d4d4;
 }
 
-/* Secondary pane highlighting (open in other pane) */
 .session-item.secondary {
     border-left: 3px solid var(--group-color, #3465a3);
     padding-left: 12px;
@@ -1748,11 +1735,9 @@ button.notebook-delete-btn {
     padding-left: calc(12px + var(--tree-depth, 0) * var(--tree-step));
 }
 .chat-session-item.secondary .session-tree {
-    /* Absolute positioning starts inside the secondary pane's 3px border. */
     left: -3px;
 }
 
-/* Health indicator */
 .health-indicator {
     font-size: 10px;
     vertical-align: middle;
@@ -1762,7 +1747,14 @@ button.notebook-delete-btn {
     padding: 10px 10px;
     margin: -10px 0;
 }
-.health-indicator.unhealthy {
+.git-indicator {
+    color: rgb(135 132 3);
+    font-size: 10px;
+    vertical-align: middle;
+    cursor: pointer;
+}
+.health-indicator.unhealthy,
+.git-indicator.unhealthy {
     color: #e81123;
     animation: health-pulse 1.5s ease-in-out infinite;
 }
@@ -1775,7 +1767,6 @@ button.notebook-delete-btn {
     50% { opacity: 0.5; }
 }
 
-/* Health modal */
 #healthModal .modal-content {
     width: 90vw;
     max-width: 90vw;
@@ -1939,14 +1930,6 @@ button.notebook-delete-btn {
     letter-spacing: 0.5px;
     margin-bottom: 8px;
 }
-.health-processes {
-    font-size: 12px;
-    color: #d4d4d4;
-    background: #091d35;
-    border: 1px solid #143151;
-    border-radius: 6px;
-    padding: 10px 12px;
-}
 .health-logs {
     margin: 0;
     font-size: 11px;
@@ -2017,7 +2000,6 @@ button.notebook-delete-btn {
     animation: chat-icon-pulse 1.2s ease-in-out infinite;
 }
 
-/* Template Settings */
 .templates-header { margin-bottom: 16px; }
 .template-card { background: #091d35; border: 1px solid #1e3a5f; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
 .template-card-header { display: flex; justify-content: space-between; align-items: center; }

@@ -1,5 +1,3 @@
-/* Fernando theme for Jupyter Notebook (nbclassic) */
-
 body {
     background-color: #0d2748 !important;
     color: #d4d4d4 !important;
@@ -85,7 +83,6 @@ body > #header .header-bar {
     background-color: #143151 !important;
 }
 
-/* Notebook cells */
 #notebook-container {
     background-color: #0d2748 !important;
     box-shadow: none !important;
@@ -147,7 +144,6 @@ div.cell {
     background-color: #112d50 !important;
 }
 
-/* Syntax highlighting */
 .cm-s-ipython span.cm-keyword { color: #c586c0 !important; }
 .cm-s-ipython span.cm-string { color: #ce9178 !important; }
 .cm-s-ipython span.cm-number { color: #b5cea8 !important; }
@@ -157,7 +153,6 @@ div.cell {
 .cm-s-ipython span.cm-variable { color: #9cdcfe !important; }
 .cm-s-ipython span.cm-operator { color: #d4d4d4 !important; }
 
-/* Output area */
 .output_area {
     background-color: #0e2544 !important;
     color: #d4d4d4 !important;
@@ -177,7 +172,6 @@ div.cell {
     color: #f48771 !important;
 }
 
-/* Toolbar */
 #maintoolbar-container {
     background-color: #0c213c !important;
     border-bottom: 0 !important;
@@ -194,7 +188,6 @@ div.cell {
     color: #5a9fd4 !important;
 }
 
-/* Modal dialogs */
 .modal-content {
     background-color: #0f1e38 !important;
     border: 1px solid #143151 !important;
@@ -209,7 +202,6 @@ div.cell {
     border-top-color: #143151 !important;
 }
 
-/* Tree view (file browser) */
 #tab_content {
     background-color: #0d2748 !important;
 }
@@ -265,7 +257,6 @@ div.cell {
     color: #5a9fd4 !important;
 }
 
-/* Scrollbar */
 ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -284,7 +275,6 @@ div.cell {
     background: #0c2848;
 }
 
-/* Kernel indicator */
 #kernel_indicator {
     color: #6a7a8a !important;
 }
@@ -293,17 +283,14 @@ div.cell {
     color: #3465a3 !important;
 }
 
-/* Checkpoint/save status */
 .checkpoint_status, .autosave_status {
     color: #6a7a8a !important;
 }
 
-/* Hide unnecessary elements in iframe context */
 #shutdown_widget, #login_widget {
     display: none !important;
 }
 
-/* New notebook button */
 #new-buttons .btn {
     background-color: #3465a3 !important;
     border-color: #3465a3 !important;
@@ -314,20 +301,17 @@ div.cell {
     background-color: #4a7ab8 !important;
 }
 
-/* Form controls */
 .form-control {
     background-color: #0c213c !important;
     border-color: #143151 !important;
     color: #d4d4d4 !important;
 }
 
-/* Tooltip */
 .tooltip-inner {
     background-color: #0f1e38 !important;
     border: 1px solid #143151 !important;
 }
 
-/* Markdown cells */
 .text_cell_render {
     color: #d4d4d4 !important;
 }
@@ -346,12 +330,10 @@ div.cell {
     color: #ce9178 !important;
 }
 
-/* Prompt */
 .input_prompt, .output_prompt {
     color: #3465a3 !important;
 }
 
-/* Notification area */
 #notification_area .notification_widget {
     color: #6a7a8a !important;
 }
@@ -451,7 +433,6 @@ div.output_subarea.output_text.output_error {
     border-left: 1px solid #143151;
 }
 
-/* Cell index numbers */
 #notebook-container {
     counter-reset: cell-counter -1;
 }

@@ -124,7 +124,7 @@ The migration requires root to replace the old systemd unit and install the narr
 Wait for active work to finish before migration. The activation explicitly stops the existing monolithic service and its agents. From a root shell:
 
 ```sh
-python3 /home/fernando/fernando/scripts/install_service_split.py --output /tmp/fernando-service-units --activate --force
+python3 scripts/install_service_split.py --output /tmp/fernando-service-units --activate --force
 ```
 
 The installer validates staged unit definitions and sudoers before stopping anything, backs up existing unit files under `/var/backups/fernando-services/`, installs the three units, reloads systemd, and starts the new service group. It leaves desktop volumes and application data in place.

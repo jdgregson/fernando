@@ -9,12 +9,15 @@ import threading
 
 
 ROOT = Path(__file__).resolve().parents[2]
-logger = logging.getLogger('fernando.tools')
+logger = logging.getLogger("fernando.tools")
 
 
 @contextmanager
 def local_tools(command=None, on_failure=None):
-    process = subprocess.Popen(command or [sys.executable, str(ROOT / 'mcp_servers/tools_service.py')], start_new_session=True)
+    process = subprocess.Popen(
+        command or [sys.executable, str(ROOT / "mcp_servers/tools_service.py")],
+        start_new_session=True,
+    )
     stopped = threading.Event()
     failed = threading.Event()
 
@@ -22,7 +25,9 @@ def local_tools(command=None, on_failure=None):
         while not stopped.wait(0.5):
             if process.poll() is not None:
                 failed.set()
-                logger.error('Shared tools service exited with status %s', process.returncode)
+                logger.error(
+                    "Shared tools service exited with status %s", process.returncode
+                )
                 if on_failure is not None:
                     on_failure(process.returncode)
                 else:
@@ -44,4 +49,4 @@ def local_tools(command=None, on_failure=None):
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=5)
         if failed.is_set():
-            raise RuntimeError('Shared tools service exited unexpectedly')
+            raise RuntimeError("Shared tools service exited unexpectedly")

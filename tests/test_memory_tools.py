@@ -35,19 +35,38 @@ class MemoryToolTests(unittest.TestCase):
         self.assertTrue(memory_tools.NAMES.issubset({tool.name for tool in tools}))
         for tool in memory_tools.TOOLS:
             self.assertFalse(tool.inputSchema["additionalProperties"])
-        saved = self.call("save_memory", memory="Exact\nmultiline memory", project="Example")
+        saved = self.call(
+            "save_memory", memory="Exact\nmultiline memory", project="Example"
+        )
         self.assertEqual(saved["entry"]["source"], "chat:0ae235bf")
         projects = self.call("list_memory_projects")
         self.assertIn("Example", {item["name"] for item in projects["projects"]})
-        self.call("register_memory_project", project="Example", path=str(Path(saved["path"]).parent), aliases=["Alias"])
+        self.call(
+            "register_memory_project",
+            project="Example",
+            path=str(Path(saved["path"]).parent),
+            aliases=["Alias"],
+        )
         read = self.call("read_memory", project="alias", memory_id=saved["entry"]["id"])
         self.assertEqual(read["entries"][0]["text"], "Exact\nmultiline memory")
-        update = self.call("update_memory", project="Example", memory_id=saved["entry"]["id"], expected_revision=saved["revision"], memory="Updated", status="historical")
+        update = self.call(
+            "update_memory",
+            project="Example",
+            memory_id=saved["entry"]["id"],
+            expected_revision=saved["revision"],
+            memory="Updated",
+            status="historical",
+        )
         self.assertEqual(self.call("read_memory", project="Example")["total"], 0)
         search = self.call("search_memory", query="UPDATED")
         self.assertEqual(search["total"], 1)
         self.assertEqual(search["entries"][0]["status"], "historical")
-        self.call("delete_memory", project="Example", memory_id=saved["entry"]["id"], expected_revision=update["revision"])
+        self.call(
+            "delete_memory",
+            project="Example",
+            memory_id=saved["entry"]["id"],
+            expected_revision=update["revision"],
+        )
         self.assertEqual(self.call("search_memory", query="Updated")["total"], 0)
 
     def test_empty_project_and_query_fail_without_global_write(self):

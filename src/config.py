@@ -1,6 +1,5 @@
 import os
 
-# Load config file if it exists (simple KEY=VALUE format)
 config_file = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config")
 file_config = {}
 if os.path.exists(config_file):
@@ -13,17 +12,13 @@ if os.path.exists(config_file):
 
 
 def get_config(key, default=None):
-    """Get config from environment variable first, then config file, then default"""
-    # Check environment variable first
     env_value = os.environ.get(key)
     if env_value is not None:
         return env_value
 
-    # Check config file
     if key in file_config:
         return file_config[key]
 
-    # Return default
     return default
 
 

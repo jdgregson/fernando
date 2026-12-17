@@ -1,9 +1,11 @@
-"""Fernando user settings — stored in data/settings.json."""
-
 import json
 import os
 
-_SETTINGS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "settings.json")
+_SETTINGS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "data",
+    "settings.json",
+)
 
 DEFAULTS = {
     "cleanup_docker_build_cache": False,
@@ -13,8 +15,8 @@ DEFAULTS = {
     "file_browser_hidden": False,
     "auto_archive_sleeping_chats": False,
     "default_model": "claude-opus-4.6",
-    "idle_session_timeout": 300,  # 5 minutes (in seconds)
-    "subagents_can_spawn": False,  # Whether subagents can spawn their own subagents
+    "idle_session_timeout": 300,
+    "subagents_can_spawn": False,
     "health_memory_warning": 65,
     "health_memory_critical": 80,
     "health_disk_warning": 65,
@@ -65,15 +67,19 @@ def get_all():
 
 def get_provider_settings():
     from src.services.providers import providers
-    from agent_backends import enabled, installed
+    from agent_backends import enabled
+
     settings = get_all()
     from src.services.provider_profiles import get as get_account
-    result = {'providers': [], 'default_backend': get_account()['backend']}
+
+    result = {"providers": [], "default_backend": get_account()["backend"]}
     for provider in providers():
         model = settings.get(provider.model_setting) or provider.default_model
         is_enabled = enabled(provider.id, settings)
         result[provider.model_setting] = model
         if provider.enabled_setting:
             result[provider.enabled_setting] = is_enabled
-        result['providers'].append({**provider.metadata(), 'model': model, 'enabled': is_enabled})
+        result["providers"].append(
+            {**provider.metadata(), "model": model, "enabled": is_enabled}
+        )
     return result

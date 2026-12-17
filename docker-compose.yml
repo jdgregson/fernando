@@ -33,7 +33,6 @@ services:
     entrypoint: ["/sbin/init"]
     user: "0"
 
-  # Notebook containers are managed dynamically by src/services/notebooks.py
 
 networks:
   default:

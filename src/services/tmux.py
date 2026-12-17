@@ -54,6 +54,7 @@ class TmuxSession:
 
     def create_session_with_type(self, session_type):
         from src.services.settings import get as get_setting
+
         kiro_model = get_setting("default_model") or "claude-opus-4.6"
 
         if session_type == "shell":
@@ -62,15 +63,17 @@ class TmuxSession:
         elif session_type == "kiro":
             import shlex
             from src.services.providers import get_provider
-            provider = get_provider('kiro')
+
+            provider = get_provider("kiro")
             provider.validate_start()
             name = "Kiro"
-            cmd = shlex.join([provider.executable, 'chat', '--legacy-ui', '--model', kiro_model])
+            cmd = shlex.join(
+                [provider.executable, "chat", "--legacy-ui", "--model", kiro_model]
+            )
         else:
             name = "Shell"
             cmd = None
 
-        # Ensure unique name
         sessions = self.list_sessions()
         if name in sessions:
             i = 2
@@ -106,7 +109,6 @@ class TmuxSession:
 
     def attach_session(self, session_name, sid):
         session_name = self._validate_session_name(session_name)
-        # Clean up any existing session for this sid before creating a new one
         if sid in self.active_sessions:
             logger.info(f"Cleaning up stale session before reattach: sid={sid}")
             self.cleanup_session(sid)
@@ -139,7 +141,6 @@ class TmuxSession:
                 fcntl.ioctl(
                     self.active_sessions[sid]["fd"], termios.TIOCSWINSZ, winsize
                 )
-                # Send SIGWINCH to notify the process
                 os.kill(self.active_sessions[sid]["process"].pid, signal.SIGWINCH)
             except Exception as e:
                 print(f"Resize error: {e}")
@@ -156,9 +157,11 @@ class TmuxSession:
 
     def kill_session(self, session_name):
         session_name = self._validate_session_name(session_name)
-        subprocess.run(
+        result = subprocess.run(
             ["tmux", "kill-session", "-t", session_name], timeout=5, check=False
         )
+        if result.returncode:
+            logger.warning("tmux kill-session exited with status %s", result.returncode)
 
     def cleanup_session(self, sid):
         if sid in self.active_sessions:
@@ -179,16 +182,16 @@ class TmuxSession:
                     proc.kill()
                     proc.wait(timeout=5)
                     logger.info(f"Process pid={proc.pid} killed after timeout")
-            except Exception as e:
+            except (OSError, subprocess.TimeoutExpired) as e:
                 logger.warning(f"Error cleaning up pid={proc.pid}: {e}")
-                # Last resort: reap if possible
                 try:
                     proc.wait(timeout=1)
-                except Exception:
-                    pass
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    logger.warning(
+                        "Unable to reap pid=%s: %s", proc.pid, type(error).__name__
+                    )
 
     def cleanup_all_sessions(self):
-        """Clean up all active sessions. Called on shutdown."""
         sids = list(self.active_sessions.keys())
         logger.info(f"Cleaning up all {len(sids)} active sessions")
         for sid in sids:

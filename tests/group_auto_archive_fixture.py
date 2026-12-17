@@ -2,12 +2,24 @@ from pathlib import Path
 import sys
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'src/static/js/sessions.js').read_text()
-menu = source[source.index('function showGroupContextMenu('):source.index('\nfunction setupDropZone(')]
-tracking = source[source.index('let contextMenuCleanup = null;'):source.index('\nfunction appendPageTitleAction(')]
-source = (root / 'src/static/js/context.js').read_text()
-action = source[source.index('function contextAction('):source.index('\nasync function contextRequest(')]
-css = (root / 'src/static/css/context-menu.css').read_text()
+source = (root / "src/static/js/sessions.js").read_text()
+menu = source[
+    source.index("function showGroupContextMenu(") : source.index(
+        "\nfunction setupDropZone("
+    )
+]
+tracking = source[
+    source.index("let contextMenuCleanup = null;") : source.index(
+        "\nfunction appendPageTitleAction("
+    )
+]
+source = (root / "src/static/js/context.js").read_text()
+action = source[
+    source.index("function contextAction(") : source.index(
+        "\nasync function contextRequest("
+    )
+]
+css = (root / "src/static/css/context-menu.css").read_text()
 script = """
 const _cachedGroups = [{id: 'fixture', name: 'Fixture'}];
 const csrfToken = 'fixture-token';
@@ -55,4 +67,13 @@ async function runTests() {
     return {result: 'passed', checks: 9, width: innerWidth, menuWidth: rect.width};
 }
 """
-Path(sys.argv[1]).write_text('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#101820}' + css + '</style><div class="group-wrapper" data-group-id="fixture"><span class="group-name">Fixture</span></div><div class="group-wrapper" data-group-id="__ungrouped__"><span class="group-name">Ungrouped</span></div><script>' + script + action + tracking + menu + '</script>')
+Path(sys.argv[1]).write_text(
+    '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#101820}'
+    + css
+    + '</style><div class="group-wrapper" data-group-id="fixture"><span class="group-name">Fixture</span></div><div class="group-wrapper" data-group-id="__ungrouped__"><span class="group-name">Ungrouped</span></div><script>'
+    + script
+    + action
+    + tracking
+    + menu
+    + "</script>"
+)

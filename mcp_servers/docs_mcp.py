@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Fernando MCP server: document generation.
-
-Tools: create_pdf, create_docx
-"""
-import _mcp_common  # noqa: F401  (activates venv + sys.path)
+import _mcp_common
 
 import asyncio
 import json
@@ -23,9 +19,18 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Output file path (e.g. '/tmp/report.pdf')"},
-                    "content": {"type": "string", "description": "Document content in markdown-like format"},
-                    "title": {"type": "string", "description": "Document title (optional, shown as header)"},
+                    "path": {
+                        "type": "string",
+                        "description": "Output file path (e.g. '/tmp/report.pdf')",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Document content in markdown-like format",
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Document title (optional, shown as header)",
+                    },
                 },
                 "required": ["path", "content"],
             },
@@ -36,9 +41,18 @@ async def list_tools() -> list[Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Output file path (e.g. '/tmp/report.docx')"},
-                    "content": {"type": "string", "description": "Document content in markdown-like format"},
-                    "title": {"type": "string", "description": "Document title (optional, shown as header)"},
+                    "path": {
+                        "type": "string",
+                        "description": "Output file path (e.g. '/tmp/report.docx')",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Document content in markdown-like format",
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Document title (optional, shown as header)",
+                    },
                 },
                 "required": ["path", "content"],
             },
@@ -50,11 +64,17 @@ async def list_tools() -> list[Tool]:
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "create_pdf":
         from docgen import create_pdf
-        out = create_pdf(arguments["path"], arguments["content"], arguments.get("title"))
+
+        out = create_pdf(
+            arguments["path"], arguments["content"], arguments.get("title")
+        )
         result = {"status": "created", "path": out}
     elif name == "create_docx":
         from docgen import create_docx
-        out = create_docx(arguments["path"], arguments["content"], arguments.get("title"))
+
+        out = create_docx(
+            arguments["path"], arguments["content"], arguments.get("title")
+        )
         result = {"status": "created", "path": out}
     else:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
