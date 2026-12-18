@@ -1,73 +1,76 @@
 import os
 
 _REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_MCP_DIR = os.path.join(_REPO_DIR, "mcp_servers")
+
+
+def module_command(module):
+    return [
+        os.path.join(_REPO_DIR, "venv/bin/python"),
+        "-I",
+        "-m",
+        f"mcp_servers.{module}",
+    ]
+
+
+def _builtin(module):
+    command, *args = module_command(module)
+    return {"command": command, "args": args}
+
 
 BUNDLED_SERVERS = {
     "fernando-tools": {
         "description": "Shared tool discovery, schema lookup, execution and backend status",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "tools_bridge.py")],
+        **_builtin("tools_bridge"),
         "default_enabled": False,
     },
     "desktop": {
         "description": "Kasm desktop automation (screenshots, mouse, keyboard, browser)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "desktop_mcp.py")],
+        **_builtin("desktop_mcp"),
         "default_enabled": True,
     },
     "subagents": {
         "description": "Subagent orchestration (spawn, status, list, terminate)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "subagents_mcp.py")],
+        **_builtin("subagents_mcp"),
         "default_enabled": True,
     },
     "system": {
         "description": "System & process control (run_command, run_steps, run_daemon, authorize, mutate, reboot)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "system_mcp.py")],
+        **_builtin("system_mcp"),
         "default_enabled": True,
     },
     "web": {
         "description": "Web search & fetch (fetch, brave/bing search, brave answers)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "web_mcp.py")],
+        **_builtin("web_mcp"),
         "default_enabled": True,
     },
     "notes": {
         "description": "SilverBullet notebooks & notes",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "notes_mcp.py")],
+        **_builtin("notes_mcp"),
         "default_enabled": True,
     },
     "jupyter": {
         "description": "Jupyter integration (list, read, execute, live cell ops)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "jupyter_mcp.py")],
+        **_builtin("jupyter_mcp"),
         "default_enabled": True,
     },
     "automation": {
         "description": "Inbound email automation rules",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "automation_mcp.py")],
+        **_builtin("automation_mcp"),
         "default_enabled": True,
     },
     "docs": {
         "description": "Document generation (PDF, DOCX)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "docs_mcp.py")],
+        **_builtin("docs_mcp"),
         "default_enabled": True,
     },
     "chat": {
         "description": "Chat/session utilities (scheduled resumes, set_chat_name, save_memory, attach_file, conversation search)",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "chat_mcp.py")],
+        **_builtin("chat_mcp"),
         "default_enabled": True,
     },
     "microsoft": {
         "description": "Microsoft 365 mail, calendars, contacts, OneDrive, OneNote and To Do",
-        "command": "python3",
-        "args": [os.path.join(_MCP_DIR, "microsoft_mcp.py")],
+        **_builtin("microsoft_mcp"),
         "default_enabled": True,
     },
     "govee": {

@@ -87,8 +87,12 @@ class SessionReferences {
 
   label(link) {
     const target = SessionReferenceTarget.parse(link.dataset.reference);
-    const id = target.value;
     const entry = this.names.get(target.reference);
+    SessionReferences.renderLabel(link, target, entry);
+  }
+
+  static renderLabel(link, target, entry) {
+    const id = target.value;
     const name = entry?.name;
     const identity = document.createElement("span");
     identity.className = "chat-reference-id";

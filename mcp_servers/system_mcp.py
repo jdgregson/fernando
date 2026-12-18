@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from _mcp_common import (
+from mcp_servers._mcp_common import (
     PROJECT_ROOT,
     read_api_key,
     find_my_session_id,
@@ -20,7 +20,7 @@ import urllib.request
 
 from mcp.server import Server
 from mcp.types import Tool, TextContent
-import repository_tools
+from mcp_servers import repository_tools
 from src.services.service_boundary import runtime_url
 
 app = Server("system")
@@ -374,7 +374,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 )
             ]
 
-        from command_execution import execute
+        from mcp_servers.command_execution import execute
 
         cmd_pid_path = f"/tmp/fernando-cmd-{session_id}-{secrets.token_hex(8)}.pid"
         result = await asyncio.to_thread(execute, cmd, timeout_secs, cwd, cmd_pid_path)
@@ -495,7 +495,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -1)
             for i, step in enumerate(steps):
                 _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                from command_execution import execute
+                from mcp_servers.command_execution import execute
 
                 try:
                     execution = await asyncio.to_thread(

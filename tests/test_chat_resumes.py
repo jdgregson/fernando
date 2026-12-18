@@ -1,7 +1,5 @@
 import asyncio
-import importlib.util
 import json
-import sys
 import tempfile
 import threading
 import unittest
@@ -228,13 +226,9 @@ class ChatResumeTests(unittest.TestCase):
 class ChatResumeToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[1]
-        with patch.object(sys, "path", [str(root / "mcp_servers"), *sys.path]):
-            spec = importlib.util.spec_from_file_location(
-                "resume_chat_mcp", root / "mcp_servers" / "chat_mcp.py"
-            )
-            cls.tools = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(cls.tools)
+        from mcp_servers import chat_mcp
+
+        cls.tools = chat_mcp
 
     def test_schemas_are_chat_scoped(self):
         tools = {tool.name: tool for tool in asyncio.run(self.tools.list_tools())}

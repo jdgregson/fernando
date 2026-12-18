@@ -27,6 +27,8 @@
 .repository-dialog .modal-header { padding-bottom: 14px; border-bottom: 1px solid #283d5b; }
 .repository-form .repository-field { display: block; margin: 0 0 16px; padding: 0; }
 .repository-form .repository-field[hidden] { display: none; }
+.repository-form .repository-field:has(+ .repository-error:not([hidden])) { margin-bottom: 6px; }
+.repository-form .repository-error { margin: 0 0 16px; }
 .repository-dialog .settings-label { color: #a8bbce; line-height: 1.5; margin-bottom: 8px; }
 .provider-account-facts { margin: 0 0 20px; }
 .provider-account-facts dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }

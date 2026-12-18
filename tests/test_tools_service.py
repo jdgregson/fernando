@@ -53,24 +53,20 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                 "FERNANDO_TOOLS_SOCKET": str(Path(directory) / "tools.sock"),
                 "FLASK_PORT": str(server.server_port),
             }
+            from src.services.mcp_client import module_command
+
             definitions = {
-                name: {
-                    "command": [
-                        sys.executable,
-                        str(ROOT / "mcp_servers" / (name + "_mcp.py")),
-                    ]
-                }
+                name: {"command": module_command(name + "_mcp")}
                 for name in ("chat", "system", "jupyter")
             }
             config_file = Path(directory) / "backends.json"
             config_file.write_text(json.dumps(definitions))
-            code = "import asyncio, json, pathlib, sys; sys.path.insert(0, sys.argv[1]); from tools_service import main; asyncio.run(main(lambda: json.loads(pathlib.Path(sys.argv[2]).read_text())))"
+            code = "import asyncio, json, pathlib, sys; from mcp_servers.tools_service import main; asyncio.run(main(lambda: json.loads(pathlib.Path(sys.argv[1]).read_text())))"
             service = subprocess.Popen(
                 [
                     sys.executable,
                     "-c",
                     code,
-                    str(ROOT / "mcp_servers"),
                     str(config_file),
                 ],
                 env=env,
@@ -93,10 +89,15 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                     clients = []
                     for sid in ("alice", "bob"):
                         pid_file = Path(directory) / sid
-                        code = 'import os, pathlib, runpy, sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); sys.path.insert(0, sys.argv[2]); runpy.run_path(sys.argv[2] + "/tools_bridge.py", run_name="__main__")'
+                        code = "import os, pathlib, sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); os.execv(sys.argv[2], sys.argv[2:])"
                         parameters = StdioServerParameters(
                             command=sys.executable,
-                            args=["-c", code, str(pid_file), str(ROOT / "mcp_servers")],
+                            args=[
+                                "-c",
+                                code,
+                                str(pid_file),
+                                *module_command("tools_bridge"),
+                            ],
                             env=env,
                         )
                         reader, writer = await stack.enter_async_context(
@@ -422,7 +423,7 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                         process
                         for process in children
                         if any(
-                            value.endswith("/chat_mcp.py")
+                            value == "mcp_servers.chat_mcp"
                             for value in process.cmdline()
                         )
                     ]
@@ -451,7 +452,7 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                     )
                 parameters = StdioServerParameters(
                     command=sys.executable,
-                    args=[str(ROOT / "mcp_servers/chat_mcp.py")],
+                    args=module_command("chat_mcp")[1:],
                     env=env,
                 )
                 async with stdio_client(parameters) as (reader, writer):

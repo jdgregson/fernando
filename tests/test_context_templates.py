@@ -546,8 +546,10 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(
             selected["servers"]["fernando-tools"]["command"],
             [
-                str(context.ROOT / "venv/bin/python"),
-                str(context.ROOT / "mcp_servers/tools_bridge.py"),
+                str(Path(__file__).resolve().parents[1] / "venv/bin/python"),
+                "-I",
+                "-m",
+                "mcp_servers.tools_bridge",
             ],
         )
         self.doc.write_text("Updated rules")
@@ -558,7 +560,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         )
         self.assertEqual(
             selected["servers"]["fernando-tools"]["command"][-1],
-            str(context.ROOT / "mcp_servers/tools_bridge.py"),
+            "mcp_servers.tools_bridge",
         )
         self.assertEqual(
             context.resolve(None, "kiro")["documents"][0]["content"], "Updated rules"
@@ -712,7 +714,7 @@ class NativeContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(set(config["mcp"]), {"fernando-tools"})
         self.assertEqual(config["mcp"]["fernando-tools"]["type"], "local")
         self.assertIn(
-            str(context.ROOT / "mcp_servers/tools_bridge.py"),
+            "mcp_servers.tools_bridge",
             config["mcp"]["fernando-tools"]["command"],
         )
         self.assertEqual(

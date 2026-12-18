@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-from _mcp_common import PROJECT_ROOT, read_api_key, find_my_session_id, concurrent_tool
-from job_tools import TOOLS as JOB_TOOLS, call as call_job_tool
-from memory_tools import (
+from mcp_servers._mcp_common import (
+    PROJECT_ROOT,
+    read_api_key,
+    find_my_session_id,
+    concurrent_tool,
+)
+from mcp_servers.job_tools import TOOLS as JOB_TOOLS, call as call_job_tool
+from mcp_servers.memory_tools import (
     TOOLS as MEMORY_TOOLS,
     NAMES as MEMORY_NAMES,
     call as call_memory_tool,
@@ -11,7 +16,7 @@ import asyncio
 import json
 import os
 import urllib.request
-from chat_identity import rename_chat
+from mcp_servers.chat_identity import rename_chat
 
 from src.services import rag
 from mcp.server import Server

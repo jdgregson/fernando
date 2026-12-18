@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from _mcp_common import read_api_key, find_my_session_id, concurrent_tool
+from mcp_servers._mcp_common import read_api_key, find_my_session_id, concurrent_tool
 
 import asyncio
 import json

@@ -78,7 +78,7 @@ PartOf=fernando.service
 
 [Service]
 Type=simple
-{common}ExecStart="{root}/venv/bin/python" -u "{root}/mcp_servers/tools_service.py"
+{common}ExecStart="{root}/venv/bin/python" -u -I -m mcp_servers.tools_service
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30

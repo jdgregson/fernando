@@ -1,15 +1,8 @@
 import asyncio
-import json
-import sys
-from pathlib import Path
 from unittest.mock import patch
 
-from mcp_servers import microsoft_mcp
-
-with patch.object(
-    sys, "path", [str(Path(__file__).resolve().parents[1] / "mcp_servers"), *sys.path]
-):
-    import desktop_mcp
+from mcp_servers import desktop_mcp
+from src.services import microsoft365
 
 
 def test_calendar_profiles_preserve_distinct_fields():
@@ -18,26 +11,23 @@ def test_calendar_profiles_preserve_distinct_fields():
         "bodyPreview": "a" * 300,
     }
     with patch.object(
-        microsoft_mcp.microsoft365, "graph_request", return_value={"value": [event]}
+        microsoft365, "graph_request", return_value={"value": [event]}
     ) as graph:
-        personal = asyncio.run(microsoft_mcp.call_tool("microsoft_calendar_list", {}))
+        primary = microsoft365._execute("microsoft_calendar_list", {})
         assert graph.call_args.args[1].startswith("/me/calendarView?")
         assert "attendees" in graph.call_args.args[1]
-        shared = asyncio.run(
-            microsoft_mcp.call_tool(
-                "microsoft_calendar_shared_events", {"microsoft_calendar_id": "demo"}
-            )
+        shared = microsoft365._execute(
+            "microsoft_calendar_shared_events", {"microsoft_calendar_id": "demo"}
         )
         assert graph.call_args.args[1].startswith("/me/calendars/demo/calendarView?")
         assert "attendees" not in graph.call_args.args[1]
         graph.return_value = {"error": "fixture"}
-        failure = asyncio.run(microsoft_mcp.call_tool("microsoft_calendar_list", {}))
-    assert json.loads(failure[0].text) == {"error": "fixture"}
-    primary = json.loads(personal[0].text)
+        failure = microsoft365._execute("microsoft_calendar_list", {})
+    assert failure == {"error": "fixture"}
     assert primary["count"] == 1
     assert primary["events"][0]["preview"] == "a" * 200
     assert "organizer" not in primary["events"][0]
-    assert json.loads(shared[0].text) == {
+    assert shared == {
         "events": [{**primary["events"][0], "organizer": "fixture@example.test"}]
     }
 
@@ -63,6 +53,4 @@ def test_unknown_tool_responses():
         asyncio.run(desktop_mcp.dispatch_tool("unknown", {}))[0].text
         == "Unknown tool: unknown"
     )
-    assert json.loads(asyncio.run(microsoft_mcp.call_tool("unknown", {}))[0].text) == {
-        "error": "Unknown tool: unknown"
-    }
+    assert microsoft365._execute("unknown", {}) == {"error": "Unknown tool: unknown"}

@@ -4,6 +4,8 @@ Fernando is a single-user Flask and Socket.IO application for persistent ACP age
 
 ## Working in this repository
 
+- Use one implementation pattern for each recurring task. Trace existing callers and reuse the shared implementation. When a better pattern is needed, migrate all affected callers and tests together. Document exceptions here only when a concrete constraint requires them.
+
 - Do not write explanatory code comments or substitute prose docstrings. If code needs an explanation, identify the design problem, check the behavior against callers and tests, and refactor it so the intent is clear. Report unresolved smells. Preserve functional directives and required notices.
 - Trace an existing implementation across client, service and persistence boundaries before changing it. Preserve unrelated working-tree changes and live session data.
 - Use the repository `venv` and `requirements.txt`. Validate syntax before applying changes. Keep verification results separate from product documentation.
@@ -52,6 +54,8 @@ Maintain an evidence-backed audit covering panes, focus, sidebar, groups, restor
 Exercise the real registered session and embedded application together through document interactions. Synthetic messages or injected state cannot demonstrate that the application produces them. Do not report completion with missing or unverified shared integrations, even if the internal workflow works.
 
 ## Provider context and tools
+
+Install from the checkout root with `venv/bin/python -m pip install -r requirements.txt` (editable). Launch built-ins via `src.services.mcp_client.module_command` using `venv/bin/python -I -m mcp_servers.<module>`. Use absolute `mcp_servers.*` and `src.services.*` imports in production and tests. Never patch `sys.path`, rely on the caller's working directory, or load servers by filename. Keep integration logic in services; services must not import MCP adapters. Verify discovery from outside the checkout and preserve external server commands.
 
 `src/services/context_templates.py` snapshots global and selected steering, deduplicates resolved paths and prepares per-session `steering.md` through provider adapters. Templates supply documents and initial prompts. Use explicit delivery rather than relying on native project discovery. See [AGENT_PROVIDERS.md](docs/AGENT_PROVIDERS.md) and [PROVIDERS.md](docs/PROVIDERS.md).
 

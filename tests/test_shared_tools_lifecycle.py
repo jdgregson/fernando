@@ -10,8 +10,8 @@ import psutil
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "mcp_servers"))
-from tools_service import ToolsService
+from mcp_servers.tools_service import ToolsService
+from src.services.mcp_client import module_command
 
 
 class SharedToolsLifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -145,11 +145,7 @@ class SharedToolsLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_socket_disconnect_terminates_shell_process_group(self):
         await self.service.synchronize(
-            {
-                "system": {
-                    "command": [sys.executable, str(ROOT / "mcp_servers/system_mcp.py")]
-                }
-            }
+            {"system": {"command": module_command("system_mcp")}}
         )
         await self.ready("system")
         socket = str(self.path / "tools.sock")
@@ -185,7 +181,7 @@ class SharedToolsLifecycleTests(unittest.IsolatedAsyncioTestCase):
         @asynccontextmanager
         async def context():
             with patch(
-                "tools_service.resolve_caller",
+                "mcp_servers.tools_service.resolve_caller",
                 return_value={"session_id": "lifecycle-fixture", "kind": "acp"},
             ):
                 yield

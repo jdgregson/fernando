@@ -2,7 +2,7 @@ import json
 import urllib.request
 
 from mcp.types import Tool
-from _mcp_common import find_my_session_id, read_api_key
+from mcp_servers._mcp_common import find_my_session_id, read_api_key
 from src.services.service_boundary import runtime_url
 
 

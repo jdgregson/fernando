@@ -2,7 +2,7 @@ import secrets
 import threading
 import time
 
-from src.services import api_keys, microsoft_auth
+from src.services import api_keys, microsoft_auth, ssh_keys
 
 _lock = threading.RLock()
 _pending = {}
@@ -13,6 +13,7 @@ def providers():
     for kind, rows in (
         ("microsoft365", microsoft_auth.connector_action("list", {})["rows"]),
         ("apiKey", api_keys.inventory()),
+        ("sshKey", ssh_keys.inventory()),
     ):
         for row in rows:
             result.append(
@@ -24,6 +25,8 @@ def providers():
                     locked=row["locked"],
                     encrypted=row.get("encrypted", False),
                     seconds=row.get("seconds", 0),
+                    **({"account": row["account"]} if kind == "sshKey" else {}),
+                    **row.get("openssh", {}),
                 )
             )
     return result
@@ -73,6 +76,7 @@ def tool(data):
             kind=provider["kind"],
             target_id=provider["id"],
             name=provider["name"],
+            encrypted=provider["encrypted"],
             chat_id=data["chat_id"],
             reason=reason,
             deadline=time.monotonic() + 300,
@@ -95,11 +99,12 @@ def owner(data):
         payload = dict(
             action="unlock", connector=item["target_id"], password=data["password"]
         )
-        result = (
-            api_keys.action(payload)
-            if item["kind"] == "apiKey"
-            else microsoft_auth.connector_action("unlock", payload)
-        )
+        if item["kind"] == "microsoft365":
+            result = microsoft_auth.connector_action("unlock", payload)
+        else:
+            result = {"apiKey": api_keys, "sshKey": ssh_keys}[item["kind"]].action(
+                payload
+            )
         if result.get("error"):
             return {"error": result["error"]}
         _prune(providers())

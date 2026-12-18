@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
 
-if __name__ == "__main__" and not __package__:
-    from _mcp_common import concurrent_tool
-else:
-    from mcp_servers._mcp_common import concurrent_tool
+from mcp_servers._mcp_common import concurrent_tool, read_api_key
 
 import asyncio
 import json
-from pathlib import Path
 
 import requests
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 
-from src.services import microsoft365
+from src.services.service_boundary import runtime_url
 
 
 async def list_tools() -> list[Tool]:
@@ -665,13 +661,11 @@ async def list_tools() -> list[Tool]:
 
 
 def named_request(name, arguments):
-    from src.services.service_boundary import runtime_url
-
     with requests.Session() as client:
         client.trust_env = False
         response = client.post(
             runtime_url() + "/api/runtime/microsoft365",
-            headers={"X-API-Key": Path("/tmp/fernando-api-key").read_text().strip()},
+            headers={"X-API-Key": read_api_key()},
             json={"name": name, "arguments": arguments},
             timeout=120,
             allow_redirects=False,

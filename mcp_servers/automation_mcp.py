@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import _mcp_common
+from mcp_servers import _mcp_common
 
 import asyncio
 import json

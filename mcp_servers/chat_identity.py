@@ -1,7 +1,7 @@
 import json
 import urllib.request
 
-from _mcp_common import read_api_key
+from mcp_servers._mcp_common import read_api_key
 from src.services.service_boundary import runtime_url
 
 

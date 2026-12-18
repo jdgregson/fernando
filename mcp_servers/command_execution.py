@@ -5,7 +5,7 @@ import signal
 import subprocess
 import time
 
-from _mcp_common import tool_cancelled
+from mcp_servers._mcp_common import tool_cancelled
 
 
 def execute(command, timeout, cwd, pid_path):

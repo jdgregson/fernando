@@ -1,18 +1,11 @@
 import asyncio
-import importlib.util
 import json
 import os
 from pathlib import Path
-import sys
 import unittest
 
 
-spec = importlib.util.spec_from_file_location(
-    "browser_cdp",
-    Path(__file__).resolve().parents[1] / "mcp_servers" / "browser_cdp.py",
-)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+from mcp_servers import browser_cdp as module
 
 
 class CaptureTests(unittest.IsolatedAsyncioTestCase):
@@ -170,8 +163,10 @@ class LiveBrowserTests(unittest.IsolatedAsyncioTestCase):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
 
-        server = Path(__file__).resolve().parents[1] / "mcp_servers" / "desktop_mcp.py"
-        parameters = StdioServerParameters(command=sys.executable, args=[str(server)])
+        from src.services.mcp_client import module_command
+
+        executable, *args = module_command("desktop_mcp")
+        parameters = StdioServerParameters(command=executable, args=args, cwd="/tmp")
         async with stdio_client(parameters) as streams:
             async with ClientSession(*streams) as session:
                 await session.initialize()

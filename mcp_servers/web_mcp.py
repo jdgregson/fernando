@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import _mcp_common
-from _mcp_common import PROJECT_ROOT, get_config
+from mcp_servers import _mcp_common
+from mcp_servers._mcp_common import PROJECT_ROOT, get_config
 
 import asyncio
 import base64

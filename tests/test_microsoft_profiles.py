@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mcp_servers import microsoft_mcp
+from src.services import microsoft365
 from src.services import context_templates, microsoft_auth
 
 
@@ -63,9 +64,7 @@ class MicrosoftProfiles(unittest.TestCase):
         asyncio.run(inspect())
 
     def test_provider_auth(self):
-        self.assertIs(
-            microsoft_mcp.microsoft365.get_access_token, microsoft_auth.get_access_token
-        )
+        self.assertIs(microsoft365.get_access_token, microsoft_auth.get_access_token)
         self.assertEqual(
             microsoft_auth.TOKEN_FILE,
             context_templates.ROOT / "data/microsoft/tokens.json",
@@ -73,9 +72,7 @@ class MicrosoftProfiles(unittest.TestCase):
 
     def test_optional_connector(self):
         with (
-            patch.object(
-                microsoft_mcp.microsoft365, "execute", return_value={}
-            ) as default,
+            patch.object(microsoft365, "execute", return_value={}) as default,
             patch.object(
                 microsoft_mcp, "named_request", return_value={"error": "locked"}
             ) as named,

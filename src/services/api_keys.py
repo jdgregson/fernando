@@ -1,31 +1,17 @@
 import json
-import os
 import re
 import secrets
-import tempfile
 import threading
 import time
 from pathlib import Path
 
 import requests
 
-from src.services.connector_vault import Vault, valid_connector_name
+from src.services.connector_vault import Vault, valid_connector_name, write_record
 
 DIRECTORY = Path(__file__).resolve().parents[2] / "data" / "api_keys"
 _lock = threading.RLock()
 _vaults = {}
-
-
-def _write(path, value):
-    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
-        pending = Path(directory) / "key.json"
-        with os.fdopen(
-            os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"
-        ) as stream:
-            json.dump(value, stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(pending, path)
 
 
 def exists(name):
@@ -41,7 +27,7 @@ def _vault(name):
                 if vault.locked:
                     vault.lock()
 
-        vault = Vault(path, _write, expire)
+        vault = Vault(path, write_record, expire)
         _vaults[path] = vault
     return _vaults[path]
 

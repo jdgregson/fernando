@@ -1,22 +1,10 @@
 #!/usr/bin/env python3
 import os
-import sys
 import json
 from contextvars import ContextVar
 import threading
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_venv_site = os.path.join(
-    PROJECT_ROOT,
-    "venv",
-    "lib",
-    f"python{sys.version_info.major}.{sys.version_info.minor}",
-    "site-packages",
-)
-if os.path.isdir(_venv_site) and _venv_site not in sys.path:
-    sys.path.insert(0, _venv_site)
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
 
 
 tool_cancelled = ContextVar("tool_cancelled", default=None)

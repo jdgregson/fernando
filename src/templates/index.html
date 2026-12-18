@@ -374,19 +374,30 @@
                     </div>
                     <div id="connectorPicker" class="template-form" hidden>
                         <label class="settings-label" for="connectorType">Connector type</label>
-                        <select class="settings-select" id="connectorType" onchange="if(this.value) msAccess('', this.value === 'apiKey')">
+                        <select class="settings-select" id="connectorType" onchange="if(this.value) msAccess('', this.value === 'apiKey', null, false, this.value === 'sshKey')">
                             <option value="">Choose a connector</option>
                             <option value="msEditor">Microsoft 365</option>
                             <option value="apiKey">API Key</option>
+                            <option value="sshKey">SSH Key</option>
                         </select>
                         <div class="template-form-actions"><button class="template-btn" onclick="showConnector('connectorList')">Cancel</button></div>
                     </div>
                     <form class="template-form" id="msAccess" hidden novalidate>
                         <h3 class="settings-section-title">Microsoft 365</h3>
-                        <div class="settings-row">
+                        <dl id="msIdentity" class="settings-row" hidden>
+                            <dt class="settings-label">Connector name</dt>
+                            <dd id="msIdentityName"></dd>
+                            <dt class="settings-label" id="msAccountLabel">SSH account</dt>
+                            <dd id="msIdentityAccount"></dd>
+                        </dl>
+                        <div class="settings-row" id="msIdRow">
                             <label class="settings-label" for="msId">Connector name</label>
                             <input class="settings-input" id="msId" required spellcheck="false">
-                            <div id="msAccessError" role="alert"></div>
+                        </div>
+                        <div id="msAccessError" role="alert"></div>
+                        <div class="settings-row" id="msSshRow" hidden>
+                            <label class="settings-label" for="msSsh">SSH account (user@host)</label>
+                            <input class="settings-input" id="msSsh" spellcheck="false" autocomplete="off">
                         </div>
                         <div class="settings-row" id="msKeyRow" hidden>
                             <label class="settings-label" for="msKey">API key</label>
@@ -403,6 +414,9 @@
                         <div class="settings-row" id="msConfirmRow">
                             <label class="settings-label" for="msConfirm">Confirm passphrase</label>
                             <input class="settings-input" id="msConfirm" type="password" autocomplete="new-password" required minlength="12">
+                        </div>
+                        <div class="settings-row" id="msSkipHostRow" hidden>
+                            <label class="settings-checkbox-row"><input type="checkbox" id="msSkipHost"><span class="settings-label">Skip host key verification for this connector</span></label>
                         </div>
                         <div class="template-form-actions">
                             <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
@@ -711,6 +725,7 @@
     <script src="/static/js/chat-reference-sidebar.js"></script>
     <script src="/static/js/chat-power.js"></script>
     <script src="/static/js/session-reference-target.js"></script>
+    <script src="/static/js/session-references.js"></script>
     <script src="/static/js/session-reference-host.js"></script>
     <script src="/static/js/mobile.js"></script>
     <script>paneController.installFocusPolicy();paneController.installBridge();socket.connect();</script>

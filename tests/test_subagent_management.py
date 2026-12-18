@@ -1,8 +1,6 @@
 import asyncio
-import importlib.util
 import json
 import subprocess
-import sys
 import tempfile
 import threading
 import unittest
@@ -308,13 +306,9 @@ class ManagementTests(unittest.TestCase):
 class ManagementToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[1]
-        with patch.object(sys, "path", [str(root / "mcp_servers"), *sys.path]):
-            spec = importlib.util.spec_from_file_location(
-                "management_subagents_mcp", root / "mcp_servers" / "subagents_mcp.py"
-            )
-            cls.tools = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(cls.tools)
+        from mcp_servers import subagents_mcp
+
+        cls.tools = subagents_mcp
 
     def test_default_monitor_reuses_session_without_cron(self):
         with (

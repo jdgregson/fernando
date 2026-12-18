@@ -131,6 +131,22 @@
     container.append(label);
     return input;
   }
+  function requirePassphrase(input) {
+    const owner = active;
+    const error = owner.error;
+    error.id = "unlockPassphraseError";
+    input.parentElement.after(error);
+    input.required = true;
+    input.setAttribute("aria-describedby", error.id);
+    input.addEventListener("invalid", (event) => {
+      event.preventDefault();
+      message("Enter your passphrase.", owner);
+      input.focus();
+    });
+    input.addEventListener("input", () => {
+      if (!owner.busy) message("", owner);
+    });
+  }
   function repositoryField(fields, repository) {
     const identity = node("div", undefined, "settings-row repository-field");
     identity.append(
@@ -203,27 +219,39 @@
       else offerRequest();
     });
   }
+  function requester(request) {
+    const line = node("p", "Requested by ", "repository-description");
+    line.append(
+      chatReferenceSidebar.requester(request.chat_id),
+      " for all chats",
+    );
+    return line;
+  }
   function providerForm(request) {
-    const kind = request.kind === "apiKey" ? "API key" : "Microsoft 365";
+    const kind =
+      request.kind === "sshKey"
+        ? "SSH key"
+        : request.kind === "apiKey"
+          ? "API key"
+          : "Microsoft 365";
     const fields = editor(`Unlock ${kind}: ${request.name}`, {
       request,
       provider: true,
     });
     fields.append(
-      node(
-        "p",
-        `Requested by chat ${request.chat_id || "unknown"} for all chats`,
-        "repository-description",
-      ),
+      requester(request),
       node("p", request.reason, "repository-description"),
     );
-    const password = field(fields, "Connector passphrase", "password", "off");
-    password.required = true;
+    let password;
+    if (request.kind !== "sshKey" || request.encrypted !== false) {
+      password = field(fields, "Connector passphrase", "password", "off");
+      requirePassphrase(password);
+    }
     submit(fields, "Unlock for 1 hour", async () => {
       await contextAction("provider_access", {
         action: "unlock",
         request_id: request.id,
-        password: password.value,
+        password: password?.value ?? "",
       });
       if (
         document.getElementById("settingsModal").classList.contains("open") &&
@@ -239,6 +267,7 @@
       { request },
     );
     repositoryField(fields, repository);
+    if (request) fields.append(requester(request));
     if (request?.reason)
       fields.append(node("p", request.reason, "repository-description"));
     let passphrase;
@@ -250,7 +279,7 @@
         "password",
         generating ? "new-password" : "current-password",
       );
-      passphrase.required = !generating;
+      if (!generating) requirePassphrase(passphrase);
     }
     if (generating) {
       confirmation = field(
@@ -411,7 +440,7 @@
           "password",
           "current-password",
         );
-        passphrase.required = true;
+        requirePassphrase(passphrase);
       }
       duration = durationField(fields);
     }

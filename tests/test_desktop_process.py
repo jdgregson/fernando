@@ -7,8 +7,7 @@ import unittest
 
 import anyio
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp_servers"))
-from desktop_process import run_process
+from mcp_servers.desktop_process import run_process
 
 
 SUPERVISOR = (

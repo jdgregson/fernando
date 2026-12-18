@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import _mcp_common
+from mcp_servers import _mcp_common
 
 import asyncio
 import json
@@ -63,14 +63,14 @@ async def list_tools() -> list[Tool]:
 @_mcp_common.concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "create_pdf":
-        from docgen import create_pdf
+        from mcp_servers.docgen import create_pdf
 
         out = create_pdf(
             arguments["path"], arguments["content"], arguments.get("title")
         )
         result = {"status": "created", "path": out}
     elif name == "create_docx":
-        from docgen import create_docx
+        from mcp_servers.docgen import create_docx
 
         out = create_docx(
             arguments["path"], arguments["content"], arguments.get("title")

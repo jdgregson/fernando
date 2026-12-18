@@ -16,6 +16,8 @@ from steering_storage import (
     steering_directory,
 )
 
+from src.services.mcp_client import BUNDLED_SERVERS, module_command
+
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "data" / "context_templates.json"
 RUNTIME = ROOT / "data" / "agent_context"
@@ -90,8 +92,6 @@ def opencode_base():
 
 
 def _initial():
-    from src.services.mcp_client import BUNDLED_SERVERS
-
     servers = {
         name: {
             "description": info["description"],
@@ -138,6 +138,7 @@ def get_config():
         config = read_jsonc(STORE)
         migrated = migrate_document_paths(config, HOME, ROOT)
         migrated = migrate_microsoft_profiles(config) or migrated
+        migrated = migrate_server_commands(config) or migrated
         for template in config["templates"].values():
             if "servers" in template:
                 del template["servers"]
@@ -149,9 +150,36 @@ def get_config():
         return config
 
 
-def migrate_microsoft_profiles(config):
-    from src.services.mcp_client import BUNDLED_SERVERS
+def migrate_server_commands(config):
+    changed = False
+    for name, item in config["servers"].items():
+        builtin = BUNDLED_SERVERS.get(name)
+        if not builtin or builtin["args"][:2] != ["-I", "-m"]:
+            continue
+        module = builtin["args"][2].split(".")[-1]
+        script = str(ROOT / "mcp_servers" / f"{module}.py")
+        for provider in providers():
+            definition = item.get(provider.id)
+            if not definition:
+                continue
+            command = definition.get("command")
+            argv = (
+                command
+                if isinstance(command, list)
+                else [command, *definition.get("args", [])]
+            )
+            if argv[:2] not in (["python3", script], [builtin["command"], script]):
+                continue
+            updated = [builtin["command"], *builtin["args"], *argv[2:]]
+            if isinstance(command, list):
+                definition["command"] = updated
+            else:
+                definition["command"], definition["args"] = updated[0], updated[1:]
+            changed = True
+    return changed
 
+
+def migrate_microsoft_profiles(config):
     servers = config["servers"]
     legacy = [
         name for name in ("microsoft-mail", "microsoft-extras") if name in servers
@@ -285,12 +313,7 @@ def sync_harness_settings():
 
 
 def bridge_servers(backend):
-    definition = {
-        "command": [
-            str(ROOT / "venv" / "bin" / "python"),
-            str(ROOT / "mcp_servers" / "tools_bridge.py"),
-        ]
-    }
+    definition = {"command": module_command("tools_bridge")}
     return {"fernando-tools": get_provider(backend).encode_server(definition)}
 
 

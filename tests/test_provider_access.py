@@ -2,6 +2,7 @@ from src.services import api_keys, microsoft_auth, provider_access as access
 
 
 def test_owner_unlock_scoped_by_kind_and_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(access.ssh_keys, "DIRECTORY", tmp_path / "ssh")
     monkeypatch.setattr(api_keys, "DIRECTORY", tmp_path / "keys")
     monkeypatch.setattr(microsoft_auth, "CONFIG_DIR", tmp_path / "ms")
     monkeypatch.setattr(microsoft_auth, "TOKEN_FILE", tmp_path / "ms/tokens.json")

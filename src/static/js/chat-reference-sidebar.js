@@ -23,7 +23,28 @@ const chatReferenceSidebar = (() => {
       }
     }, 15000);
   };
+  const describe = (id) => {
+    const active = activeChat(id);
+    const chat = active || archiveChat(id);
+    const key = chat?.job_id ? "job:" + chat.job_id : "chat:" + id;
+    const groupId = active
+      ? _cachedData.session_groups?.[key]
+      : archived?.session_groups?.[key];
+    const group =
+      (_cachedData.groups || []).find((group) => group.id === groupId) ||
+      archived?.groups?.find((group) => group.id === groupId);
+    return {
+      id,
+      name: chat?.name || null,
+      color: group?.color || null,
+      icon: chatSidebarDescriptor({ ...chat, key: "chat:" + id }).icon,
+    };
+  };
   const publish = () => {
+    const badge = document.querySelector(
+      "#repositoryDialog [data-request-chat]",
+    );
+    if (badge) renderRequester(badge);
     for (const [pane, request] of requests) {
       if (
         paneController.elements(pane).browser?.querySelector("iframe")
@@ -35,26 +56,17 @@ const chatReferenceSidebar = (() => {
       paneController.post(
         pane,
         "chat-references",
-        [...request.ids].map((id) => {
-          const active = activeChat(id);
-          const chat = active || archiveChat(id);
-          const key = chat?.job_id ? "job:" + chat.job_id : "chat:" + id;
-          const groupId = active
-            ? _cachedData.session_groups?.[key]
-            : archived?.session_groups?.[key];
-          const group =
-            (_cachedData.groups || []).find((group) => group.id === groupId) ||
-            archived?.groups?.find((group) => group.id === groupId);
-          return {
-            id,
-            name: chat?.name || null,
-            color: group?.color || null,
-            icon: chatSidebarDescriptor({ ...chat, key: "chat:" + id }).icon,
-          };
-        }),
+        [...request.ids].map(describe),
       );
     }
   };
+  function renderRequester(badge) {
+    const id = badge.dataset.requestChat;
+    const target = SessionReferenceTarget.parse("chat:" + id);
+    const entry = describe(id);
+    SessionReferences.renderLabel(badge, target, entry);
+    badge.title = target.reference;
+  }
   const mark = () => {
     document
       .querySelectorAll("#sessionList .chat-reference-target")
@@ -169,6 +181,15 @@ const chatReferenceSidebar = (() => {
   document.addEventListener("pane-interaction", clear);
   return {
     clear,
+    requester(id) {
+      if (!validId(id)) return "Unknown chat";
+      const badge = document.createElement("span");
+      badge.className = "chat-reference";
+      badge.dataset.requestChat = id;
+      renderRequester(badge);
+      if (!activeChat(id) && !archived) requestArchive();
+      return badge;
+    },
     revealSession(key) {
       document.getElementById("archiveSearch").value = "";
       filterArchived();

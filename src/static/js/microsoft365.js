@@ -5,6 +5,10 @@ let microsoftTimer,
 const msField = (id) => document.getElementById("ms" + id);
 const msRedirectUri = location.origin + "/static/microsoft-callback.html";
 let msChannel;
+function closeMsChannel() {
+  msChannel?.close();
+  msChannel = null;
+}
 msField("Redirect").textContent = msRedirectUri;
 function msRenderMethod() {
   const browser = msField("Method").value === "browser";
@@ -12,7 +16,13 @@ function msRenderMethod() {
   msField("Start").textContent = browser ? "Start browser sign-in" : "Continue";
 }
 msField("Method").onchange = msRenderMethod;
-function msAccess(name = "", apiKey = false, entry = null, edit = false) {
+function msAccess(
+  name = "",
+  apiKey = false,
+  entry = null,
+  edit = false,
+  ssh = entry?.kind === "sshKey",
+) {
   const editing = edit && !entry.locked;
   msField("Access").dataset.target = entry?.id || "";
   msField("Access").dataset.action = editing
@@ -21,8 +31,23 @@ function msAccess(name = "", apiKey = false, entry = null, edit = false) {
       ? "unlock"
       : "create";
   msField("Access").dataset.editAfterUnlock = String(edit && entry.locked);
-  msField("Access").dataset.kind = apiKey ? "apiKey" : "microsoft";
-  const title = apiKey ? "API Key" : "Microsoft 365";
+  msField("Access").dataset.kind = ssh
+    ? "sshKey"
+    : apiKey
+      ? "apiKey"
+      : "microsoft";
+  const unlocking = msField("Access").dataset.action === "unlock";
+  msField("Identity").hidden = !unlocking;
+  msField("IdentityName").textContent = name;
+  msField("AccountLabel").hidden = msField("IdentityAccount").hidden = !ssh;
+  msField("IdentityAccount").textContent = entry?.account || "";
+  msField("IdRow").hidden = unlocking;
+  msField("SshRow").hidden = !ssh || unlocking;
+  msField("SkipHostRow").hidden = !ssh || !!name;
+  msField("SkipHost").checked = false;
+  msField("Ssh").value = entry?.account || "";
+  msField("Ssh").readOnly = !!name;
+  const title = ssh ? "SSH Key" : apiKey ? "API Key" : "Microsoft 365";
   msField("Access").querySelector("h3").textContent = edit
     ? "Edit API Key"
     : name
@@ -38,7 +63,10 @@ function msAccess(name = "", apiKey = false, entry = null, edit = false) {
   clearAccessError();
   msField("Id").readOnly = !!name && !editing;
   msField("Policy").style.display = name ? "none" : "";
-  msField("Encrypted").checked = !editing;
+  msField("Policy").querySelector("label").textContent = ssh
+    ? "Encrypt private key with a passphrase"
+    : "Encrypt credentials (one-hour unlock)";
+  msField("Encrypted").checked = ssh && name ? entry.encrypted : !editing;
   msField("Encrypted").onchange();
   msField("Proceed").textContent = editing
     ? "Save changes"
@@ -46,9 +74,11 @@ function msAccess(name = "", apiKey = false, entry = null, edit = false) {
       ? "Unlock to edit"
       : name
         ? "Unlock for 1 hour"
-        : apiKey
-          ? "Save"
-          : "Continue";
+        : ssh
+          ? "Generate key"
+          : apiKey
+            ? "Save"
+            : "Continue";
   showConnector("msAccess");
 }
 msField("Encrypted").onchange = () => {
@@ -59,8 +89,8 @@ msField("Encrypted").onchange = () => {
   msField("Confirm").value = "";
   msField("Password").value = "";
 };
-function keyAction(action, connector, fields = {}) {
-  return contextAction("api_key_connector", {
+function keyAction(action, connector, fields = {}, ssh = false) {
+  return contextAction(ssh ? "ssh_key_connector" : "api_key_connector", {
     action,
     connector,
     ...fields,
@@ -128,7 +158,18 @@ msField("Access").onsubmit = (event) => {
     return accessError("Confirm", "Passphrases do not match.");
   msField("Id").value = msField("Id").value.trim();
   const { action, target, editAfterUnlock } = msField("Access").dataset;
-  if (msField("Access").dataset.kind === "apiKey") {
+  if (msField("Access").dataset.kind === "sshKey") {
+    keyAction(
+      action,
+      target || msField("Id").value,
+      {
+        ...fields,
+        account: msField("Ssh").value.trim(),
+        skip_host_check: msField("SkipHost").checked,
+      },
+      true,
+    );
+  } else if (msField("Access").dataset.kind === "apiKey") {
     const connector = target || msField("Id").value;
     if (editAfterUnlock === "true") {
       contextAction("api_key_connector", {
@@ -167,9 +208,10 @@ function msList(rows) {
   for (const entry of rows) {
     const row = msField("Row").content.firstElementChild.cloneNode(true);
     const apiKey = entry.kind === "apiKey";
-    const label = apiKey ? "API Key" : "Microsoft 365";
-    const name = apiKey ? entry.name : entry.id;
-    if (!apiKey) row.dataset.connector = entry.id;
+    const ssh = entry.kind === "sshKey";
+    const label = ssh ? "SSH Key" : apiKey ? "API Key" : "Microsoft 365";
+    const name = apiKey || ssh ? entry.name : entry.id;
+    if (!apiKey && !ssh) row.dataset.connector = entry.id;
     row.querySelector(".context-item-name").textContent = `${label} · ${name}`;
     row.querySelector(".context-item-desc").textContent = entry.account || "";
     const status = row.querySelector(".provider-profile-status");
@@ -187,7 +229,7 @@ function msList(rows) {
       row.querySelector(".context-item-name").append(" · Default");
     }
     const act = (action) => {
-      if (apiKey) return keyAction(action, entry.id);
+      if (apiKey || ssh) return keyAction(action, entry.id, {}, ssh);
       msConnector = entry.id;
       microsoftAction(action);
     };
@@ -196,6 +238,18 @@ function msList(rows) {
     remove.setAttribute("aria-label", `Remove ${label} ${name}`);
     edit.onclick = () =>
       apiKey ? msAccess(name, true, entry, true) : act("edit");
+    if (ssh) {
+      edit.hidden = false;
+      edit.title = "Copy public key";
+      edit.setAttribute("aria-label", `Copy public key for ${name}`);
+      edit.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="6" width="8" height="9" rx="1"/><path d="M4 11H2V1h8v3"/></svg>';
+      edit.onclick = () =>
+        navigator.clipboard.writeText(entry.public_key).then(
+          () => showAlert("Public key copied."),
+          () => showAlert(entry.public_key),
+        );
+    }
     remove.onclick = () => {
       if (
         confirm(
@@ -204,7 +258,7 @@ function msList(rows) {
       )
         act("disconnect");
     };
-    if (entry.encrypted) {
+    if (ssh || entry.encrypted) {
       const lock = document.createElement("button");
       lock.className = "icon-btn repository-lock";
       lock.title = entry.locked ? "Unlock" : "Lock";
@@ -223,14 +277,14 @@ function msList(rows) {
     }
     list.append(row);
   }
-  if (rows.some((r) => r.encrypted && !r.locked))
+  if (rows.some((r) => (r.kind === "sshKey" || r.encrypted) && !r.locked))
     msExpiry = setTimeout(() => {
       if (!document.getElementById("connectorList").hidden)
         microsoftAction("list");
     }, 60000);
 }
 function showConnector(view) {
-  if (view !== "msEditor") msChannel?.close();
+  if (view !== "msEditor") closeMsChannel();
   for (const id of ["Password", "Confirm", "Key"]) msField(id).value = "";
   for (const id of ["connectorList", "connectorPicker", "msEditor", "msAccess"])
     document.getElementById(id).hidden = id !== view;
@@ -255,6 +309,11 @@ document.getElementById("msConnect").onsubmit = (event) => {
 };
 socket.on("microsoft365_state", (state) => {
   if (state.sequence !== msRequest) return;
+  if (state.action === "complete") {
+    if (state.connected && !state.error && !state.code)
+      msChannel?.postMessage("complete");
+    closeMsChannel();
+  }
   if (state.rows) msList(state.rows);
   if (
     state.action === "list" ||
@@ -269,7 +328,7 @@ socket.on("microsoft365_state", (state) => {
   }
   const el = (id) => document.getElementById("ms" + id);
   const entry = state.rows?.find(
-    (row) => row.kind !== "apiKey" && row.id === msConnector,
+    (row) => !["apiKey", "sshKey"].includes(row.kind) && row.id === msConnector,
   );
   el("DefaultRow").hidden = !entry?.connected || !!state.code || !!state.url;
   if (entry?.connected) {
@@ -294,16 +353,18 @@ socket.on("microsoft365_state", (state) => {
   el("Start").disabled = false;
   const pending = !el("Device").hidden;
   if (state.connected !== undefined) {
-    msChannel?.close();
+    closeMsChannel();
     el("Login").hidden = !state.url;
     if (!["browser", "complete"].includes(state.action))
       el("Method").value = state.method;
     msRenderMethod();
     if (state.url) {
       el("Login").href = state.url;
-      msChannel = new BroadcastChannel("ms365-" + state.state);
-      msChannel.onmessage = ({ data }) => {
-        msChannel.close();
+      const channel = new BroadcastChannel("ms365-" + state.state);
+      msChannel = channel;
+      channel.onmessage = ({ data }) => {
+        if (channel !== msChannel || !Object.hasOwn(data ?? {}, "code")) return;
+        channel.onmessage = null;
         microsoftAction("complete", { state: state.state, code: data.code });
       };
     }

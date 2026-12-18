@@ -2,14 +2,14 @@ import subprocess
 import time
 
 from mcp.types import Tool
-from _mcp_common import find_my_session_id, read_api_key
+from mcp_servers._mcp_common import find_my_session_id, read_api_key
 from src.services import repositories
 
 
 TOOLS = [
     Tool(
         name="list_access",
-        description="List Microsoft 365 and API key providers and SSH repositories with lock status and IDs for request_unlock. Includes repository public keys and pending repository requests. No secrets.",
+        description="List providers and repositories with lock status and IDs for request_unlock. Unlocked sshKey entries include SSH_AUTH_SOCK and ssh_config. Use ssh -F <ssh_config> <account> through run_command, or scp -F / rsync -e with the same config. Lock and expiry stop signing, not established connections. Includes repository public keys and pending repository requests. No secrets.",
         inputSchema={"type": "object", "properties": {}, "additionalProperties": False},
     ),
     Tool(
@@ -30,7 +30,7 @@ TOOLS = [
             "properties": {
                 "kind": {
                     "type": "string",
-                    "enum": ["microsoft365", "apiKey", "repository"],
+                    "enum": ["microsoft365", "apiKey", "sshKey", "repository"],
                 },
                 "id": {"type": "string", "minLength": 1},
                 "duration_seconds": {

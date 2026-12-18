@@ -1,21 +1,20 @@
 from contextlib import contextmanager
 import logging
 import os
-from pathlib import Path
 import signal
 import subprocess
-import sys
 import threading
 
 
-ROOT = Path(__file__).resolve().parents[2]
+from src.services.mcp_client import module_command
+
 logger = logging.getLogger("fernando.tools")
 
 
 @contextmanager
 def local_tools(command=None, on_failure=None):
     process = subprocess.Popen(
-        command or [sys.executable, str(ROOT / "mcp_servers/tools_service.py")],
+        command or module_command("tools_service"),
         start_new_session=True,
     )
     stopped = threading.Event()

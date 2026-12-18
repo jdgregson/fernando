@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import _mcp_common
+from mcp_servers import _mcp_common
 
 import asyncio
 import json
@@ -12,8 +12,8 @@ import uuid
 from pathlib import Path
 from mcp.server import Server
 from mcp.types import Tool, TextContent, ImageContent
-from browser_cdp import browser
-from desktop_process import run_desktop, run_process
+from mcp_servers.browser_cdp import browser
+from mcp_servers.desktop_process import run_desktop, run_process
 from src.services.desktop_update import require_ready
 
 

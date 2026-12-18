@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-import _mcp_common
-from _mcp_common import PROJECT_ROOT
+from mcp_servers import _mcp_common
+from mcp_servers._mcp_common import PROJECT_ROOT
+from src.services.notebooks import (
+    get_notebook_port,
+    list_notebooks,
+    create_notebook,
+    delete_notebook,
+)
 
 import asyncio
 import json
 import os
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,9 +32,6 @@ def _nb_dir(notebook):
 
 
 def _nb_api(notebook):
-    sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
-    from services.notebooks import get_notebook_port
-
     port = get_notebook_port(notebook)
     if not port:
         return None
@@ -343,20 +345,11 @@ async def list_tools() -> list[Tool]:
 @_mcp_common.concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name == "notebooks_list":
-        sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
-        from services.notebooks import list_notebooks
-
         result = {"notebooks": list_notebooks()}
     elif name == "notebook_create":
-        sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
-        from services.notebooks import create_notebook
-
         nb, err = create_notebook(arguments["name"])
         result = {"error": err} if err else nb
     elif name == "notebook_delete":
-        sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
-        from services.notebooks import delete_notebook
-
         err = delete_notebook(arguments["name"])
         result = (
             {"error": err} if err else {"status": "deleted", "name": arguments["name"]}

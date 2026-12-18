@@ -1,7 +1,5 @@
 import asyncio
-import importlib.util
 import json
-import sys
 import tempfile
 import threading
 import unittest
@@ -443,13 +441,9 @@ class ScheduleRouteTests(unittest.TestCase):
 class ScheduleToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[1]
-        with patch.object(sys, "path", [str(root / "mcp_servers"), *sys.path]):
-            spec = importlib.util.spec_from_file_location(
-                "schedule_subagents_mcp", root / "mcp_servers" / "subagents_mcp.py"
-            )
-            cls.tools = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(cls.tools)
+        from mcp_servers import subagents_mcp
+
+        cls.tools = subagents_mcp
 
     def test_schema_exposes_resume_and_schedule_management(self):
         tools = {tool.name: tool for tool in asyncio.run(self.tools.list_tools())}

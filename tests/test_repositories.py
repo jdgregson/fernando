@@ -16,10 +16,7 @@ from unittest.mock import patch
 import psutil
 from flask import Flask, request
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp_servers"))
-import _mcp_common
-import repository_tools
-import system_mcp
+from mcp_servers import repository_tools, system_mcp
 from src.routes.repositories import bp
 from src.services import repositories
 

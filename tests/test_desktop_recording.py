@@ -1,16 +1,10 @@
-import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 
-spec = importlib.util.spec_from_file_location(
-    "desktop_recording",
-    Path(__file__).resolve().parents[1] / "mcp_servers" / "desktop_recording.py",
-)
-gameplay = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(gameplay)
+from mcp_servers import desktop_recording as gameplay
 
 
 class GameplayTests(unittest.TestCase):

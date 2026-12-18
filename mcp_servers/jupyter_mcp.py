@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import _mcp_common
-from _mcp_common import read_api_key
+from mcp_servers import _mcp_common
+from mcp_servers._mcp_common import read_api_key
 
 import asyncio
 import json

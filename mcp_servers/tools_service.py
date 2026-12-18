@@ -1,4 +1,4 @@
-import _mcp_common
+from mcp_servers import _mcp_common
 
 import asyncio
 from contextlib import AsyncExitStack
@@ -27,7 +27,7 @@ from src.services.context_templates import get_config, server_config
 from src.services.providers import get_provider
 from src.services.service_boundary import runtime_url
 from src.services.unix_peer import peer_credentials
-from tools_bridge import LIMIT, SOCKET, TOOLS
+from mcp_servers.tools_bridge import LIMIT, SOCKET, TOOLS
 
 
 logger = logging.getLogger("fernando.tools")

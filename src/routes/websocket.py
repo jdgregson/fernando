@@ -714,6 +714,14 @@ def register_handlers(socketio):
         else:
             emit("automation_rule_created", {"rule": rule})
 
+    @socketio.on("ssh_key_connector")
+    def ssh_key_connector(data):
+        if not validate_csrf(data):
+            return {"error": "Invalid CSRF token."}
+        from src.services import ssh_keys
+
+        return ssh_keys.action(data)
+
     @socketio.on("api_key_connector")
     def api_key_connector(data):
         if not validate_csrf(data):
@@ -744,9 +752,10 @@ def register_handlers(socketio):
                 "error": "Cannot start Microsoft sign-in. Check the tenant, app registration and network."
             }
         if "rows" in state:
-            from src.services import api_keys
+            from src.services import api_keys, ssh_keys
 
             state["rows"].extend(api_keys.inventory())
+            state["rows"].extend(ssh_keys.inventory())
         emit(
             "microsoft365_state",
             dict(state, sequence=data.get("sequence"), action=data.get("action")),

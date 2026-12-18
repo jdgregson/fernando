@@ -43,7 +43,16 @@
     overflow-wrap: anywhere;
 }
 
-.chat-reference:hover {
+.chat-reference[data-request-chat] {
+    cursor: default;
+    vertical-align: baseline;
+}
+
+.chat-reference[data-request-chat] .chat-reference-name {
+    align-self: baseline;
+}
+
+.chat-reference:not([data-request-chat]):hover {
     background: var(--chat-reference-hover, #303d50);
 }
 
