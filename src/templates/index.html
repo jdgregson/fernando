@@ -263,6 +263,7 @@
             <div class="sa-panel-tabs" onscroll="updateTabsOverflow(this)">
                 <button class="sa-tab active" onclick="switchSettingsTab('general',this)">General</button>
                 <button class="sa-tab" onclick="switchSettingsTab('providers',this)">Providers</button>
+                <button class="sa-tab" onclick="switchSettingsTab('connectors',this); microsoftAction('list')">Connectors</button>
                 <button class="sa-tab" onclick="switchSettingsTab('mcp',this)">MCP</button>
                 <button class="sa-tab" onclick="switchSettingsTab('steering',this)">Steering</button>
                 <button class="sa-tab" onclick="switchSettingsTab('templates',this)">Templates</button>
@@ -347,6 +348,114 @@
                                 <option value="happy">Happy</option>
                                 <option value="rage">Rage</option>
                             </select>
+                        </div>
+                    </section>
+                </div>
+                <div class="settings-tab-content" id="settingsTabConnectors">
+                    <div id="connectorList" class="settings-table">
+                        <p class="repository-description" id="connectorEmpty">Loading connectors...</p>
+                        <div id="connectorRows" hidden>
+                            <div class="context-list-header">
+                                <span class="context-col-name">Connector</span>
+                                <span class="context-col-meta">Status</span>
+                                <span class="context-col-actions repository-controls"></span>
+                            </div>
+                            <div id="msRows"></div>
+                            <template id="msRow"><div class="context-list-row">
+                                <div class="context-col-name"><div class="context-item-name">Microsoft 365</div><div class="context-item-desc" id="msAccount"></div></div>
+                                <span class="context-col-meta"><span class="provider-profile-status connected">Connected</span></span>
+                                <span class="context-col-actions repository-controls">
+                                    <button class="icon-btn" onclick="showConnector('msEditor')" title="Edit" aria-label="Edit Microsoft 365"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
+                                    <button class="icon-btn" onclick="document.getElementById('msDisconnect').click()" title="Remove" aria-label="Remove Microsoft 365"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                                </span>
+                            </div></template>
+                        </div>
+                        <div class="settings-add-row"><button class="auth-add-btn" id="connectorAdd" onclick="showConnector('connectorPicker')">+ Add Connector</button></div>
+                    </div>
+                    <div id="connectorPicker" class="template-form" hidden>
+                        <label class="settings-label" for="connectorType">Connector type</label>
+                        <select class="settings-select" id="connectorType" onchange="if(this.value) msAccess('', this.value === 'apiKey')">
+                            <option value="">Choose a connector</option>
+                            <option value="msEditor">Microsoft 365</option>
+                            <option value="apiKey">API Key</option>
+                        </select>
+                        <div class="template-form-actions"><button class="template-btn" onclick="showConnector('connectorList')">Cancel</button></div>
+                    </div>
+                    <form class="template-form" id="msAccess" hidden novalidate>
+                        <h3 class="settings-section-title">Microsoft 365</h3>
+                        <div class="settings-row">
+                            <label class="settings-label" for="msId">Connector name</label>
+                            <input class="settings-input" id="msId" required spellcheck="false">
+                            <div id="msAccessError" role="alert"></div>
+                        </div>
+                        <div class="settings-row" id="msKeyRow" hidden>
+                            <label class="settings-label" for="msKey">API key</label>
+                            <input class="settings-input" id="msKey" type="password" autocomplete="off" required disabled>
+                        </div>
+                        <div class="settings-row settings-checkbox-row" id="msPolicy">
+                            <input type="checkbox" id="msEncrypted" checked>
+                            <label class="settings-label" for="msEncrypted">Encrypt credentials (one-hour unlock)</label>
+                        </div>
+                        <div class="settings-row" id="msSecret">
+                            <label class="settings-label" for="msPassword">Passphrase (12 characters minimum)</label>
+                            <input class="settings-input" id="msPassword" type="password" autocomplete="off" required minlength="12">
+                        </div>
+                        <div class="settings-row" id="msConfirmRow">
+                            <label class="settings-label" for="msConfirm">Confirm passphrase</label>
+                            <input class="settings-input" id="msConfirm" type="password" autocomplete="new-password" required minlength="12">
+                        </div>
+                        <div class="template-form-actions">
+                            <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
+                            <button class="auth-add-btn" id="msProceed">Continue</button>
+                        </div>
+                    </form>
+                    <section id="msEditor" class="template-form" hidden>
+                        <h3 class="settings-section-title">Microsoft 365</h3>
+                        <div class="settings-row">
+                            <p class="context-item-name" id="msStatus" role="status"></p>
+                            <div id="msDefaultRow" hidden>
+                                <button type="button" class="template-btn" id="msDefault"></button>
+                                <p class="context-item-desc" id="msDefaultInfo"></p>
+                            </div>
+                            <details id="msPermissions" hidden>
+                                <summary></summary>
+                                <dl class="context-item-desc"></dl>
+                            </details>
+                        </div>
+                        <form id="msConnect">
+                            <div class="settings-row">
+                                <label for="msMethod" class="settings-label">Sign-in method</label>
+                                <select id="msMethod" class="settings-input" style="width:100%">
+                                    <option value="device">Device code</option>
+                                    <option value="browser">Browser (PKCE)</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <label for="msTenant" class="settings-label">Tenant ID</label>
+                                <input class="settings-input" style="width:100%;text-align:left" id="msTenant" required maxlength="36">
+                            </div>
+                            <div class="settings-row">
+                                <label for="msClient" class="settings-label">Client ID</label>
+                                <input class="settings-input" style="width:100%;text-align:left" id="msClient" required maxlength="36">
+                            </div>
+                            <p class="context-item-desc">Get both IDs from your Microsoft 365 administrator. <a style="color:inherit" href="/static/microsoft365.html" target="_blank" rel="noopener">Administrator setup</a></p>
+                            <div id="msBrowser" hidden style="overflow-wrap:anywhere">
+                                <p class="context-item-desc">IT must register this exact redirect URI under Mobile and desktop applications in Entra.</p>
+                                <p id="msRedirect" class="context-item-desc"></p>
+                                <a id="msLogin" hidden target="_blank" rel="noopener noreferrer" style="color:inherit">Open Microsoft sign-in</a>
+                            </div>
+                            <div class="template-form-actions" style="flex-wrap:wrap">
+                                <button hidden type="button" class="template-btn danger" style="margin-right:auto" id="msDisconnect" onclick="if(confirm('Disconnect Microsoft 365 for all agents and automation on this instance?')) microsoftAction('disconnect')">Disconnect</button>
+                                <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
+                                <button class="auth-add-btn" id="msStart">Continue</button>
+                            </div>
+                        </form>
+                        <div id="msDevice" hidden>
+                            <p class="context-item-name">Enter <strong id="msCode"></strong> at Microsoft. Only enter a code you requested here.</p>
+                            <div class="template-form-actions">
+                                <button class="template-btn" onclick="microsoftAction('cancel')">Cancel</button>
+                                <a class="auth-add-btn" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer">Open Microsoft sign-in</a>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -597,6 +706,7 @@
     <script src="/static/js/pane-layout.js"></script>
     <script src="/static/js/sessions.js"></script>
     <script src="/static/js/automation.js"></script>
+    <script src="/static/js/microsoft365.js"></script>
     <script src="/static/js/chat.js"></script>
     <script src="/static/js/chat-reference-sidebar.js"></script>
     <script src="/static/js/chat-power.js"></script>

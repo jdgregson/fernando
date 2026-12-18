@@ -439,6 +439,8 @@ def _match_inbound(rule, message):
     trigger = rule.get("trigger", {})
     if trigger.get("type") != "inbound":
         return False
+    if trigger.get("source", "microsoft365") != message.get("source", "microsoft365"):
+        return False
     if rule.get("expires_at"):
         try:
             if datetime.now(timezone.utc) > datetime.fromisoformat(rule["expires_at"]):
@@ -515,26 +517,6 @@ def evaluate_inbound(message):
     return action, rule, message
 
 
-_graph_request = None
-
-
-def _get_graph_request():
-    global _graph_request
-    if _graph_request is None:
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location(
-            "microsoft_mcp",
-            os.path.join(
-                os.path.dirname(__file__), "..", "..", "mcp_servers", "microsoft_mcp.py"
-            ),
-        )
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        _graph_request = mod.graph_request
-    return _graph_request
-
-
 class EmailPoller:
     def __init__(self, on_dispatch=None, interval=60):
         self.on_dispatch = on_dispatch
@@ -566,27 +548,21 @@ class EmailPoller:
             self._stop.wait(self.interval)
 
     def _poll_once(self):
-        graph = _get_graph_request()
-        params = "$top=10&$select=id,subject,from,receivedDateTime,isRead,bodyPreview,internetMessageHeaders&$orderby=receivedDateTime desc&$filter=isRead eq false"
-        data = graph("GET", f"/me/mailFolders/Inbox/messages?{params}")
-        if "error" in data:
-            logger.warning("Graph API error: %s", data["error"])
+        from src.services import microsoft_auth as auth
+
+        connector = auth.default_id()
+        if not connector:
             return
-        messages = data.get("value", [])
-        if not messages:
+        item = None if connector == "default" else auth.instance(connector)
+        if item and (item.locked or not item.path.exists()):
             return
-        for msg in reversed(messages):
-            message = {
-                "channel": "email",
-                "id": msg["id"],
-                "from": msg.get("from", {}).get("emailAddress", {}).get("address", ""),
-                "subject": msg.get("subject", ""),
-                "body": msg.get("bodyPreview", ""),
-                "date": msg.get("receivedDateTime", ""),
-                "headers": {
-                    h["name"]: h["value"] for h in msg.get("internetMessageHeaders", [])
-                },
-            }
+        with auth.selected(item):
+            self._poll_selected()
+
+    def _poll_selected(self):
+        from src.services import microsoft365
+
+        for message in microsoft365.unread_messages():
             action, rule, processed_msg = evaluate_inbound(message)
             result = None
             if action != "drop" and self.on_dispatch:
@@ -611,9 +587,7 @@ class EmailPoller:
                 )
             ):
                 delete_rule(rule["id"])
-            marked = graph("PATCH", f"/me/messages/{msg['id']}", json={"isRead": True})
-            if "error" in marked:
-                raise RuntimeError(f"Cannot mark inbound email read: {marked['error']}")
+            microsoft365.mark_read(message["id"])
 
 
 class AutomationManager:

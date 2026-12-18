@@ -427,8 +427,21 @@ class ToolTests(unittest.TestCase):
                 ready,
             )
         tools = asyncio.run(system_mcp.list_tools())
-        exposed = [tool for tool in tools if tool.name.startswith("repositories_")]
-        self.assertEqual(len(exposed), 4)
+        exposed = [
+            tool
+            for tool in tools
+            if tool.name.startswith("repositories_")
+            or tool.name in {"list_access", "request_unlock"}
+        ]
+        self.assertEqual(
+            {tool.name for tool in exposed},
+            {
+                "list_access",
+                "request_unlock",
+                "repositories_create",
+                "repositories_access",
+            },
+        )
         self.assertTrue(
             all("passphrase" not in tool.inputSchema["properties"] for tool in exposed)
         )

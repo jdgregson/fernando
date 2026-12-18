@@ -3,7 +3,7 @@ import shutil
 import unittest
 from unittest.mock import MagicMock, patch
 
-from mcp_servers import microsoft_mcp as microsoft
+from src.services import microsoft365 as microsoft
 
 
 class AttachmentTests(unittest.TestCase):

@@ -844,5 +844,18 @@ window.providerProfiles = (() => {
     if (data && container.launchToken === token && container.isConnected)
       populate(data);
   }
-  return { render, add, pick, request, launcher };
+  function switchChat(id, backend, profileId, modelId) {
+    return pick({
+      backend,
+      profileId,
+      modelId,
+      switching: true,
+      onSelect: (profile_id, model) =>
+        request(base + "/chat/" + encodeURIComponent(id), {
+          profile_id,
+          model,
+        }),
+    });
+  }
+  return { render, add, pick, request, launcher, switchChat };
 })();

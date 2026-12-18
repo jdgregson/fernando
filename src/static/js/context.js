@@ -73,6 +73,14 @@ function renderMcpServerList() {
                     <label class="settings-label">Arguments (one per line)</label>
                     <textarea id="mcpArgsInput" class="settings-input" style="width:100%;text-align:left;height:80px;resize:vertical;" placeholder="e.g., /path/to/server.js\n--port\n3000">${escapeHtml((kiro.args || []).join("\n"))}</textarea>
                 </div>
+                ${
+                  editingMcpId === "govee"
+                    ? `<div class="settings-row">
+                    <label for="goveeConnector" class="settings-label">API key connector (required)</label>
+                    <select class="settings-select" id="goveeConnector" required><option value="">Loading...</option></select>
+                </div>`
+                    : ""
+                }
                 <div class="template-form-actions">
                     <button class="template-btn" onclick="cancelMcpEdit()">Cancel</button>
                     <button class="auth-add-btn" onclick="saveMcpServer()">Save</button>
@@ -109,6 +117,32 @@ function renderMcpServerList() {
   }
 
   container.innerHTML = html;
+  if (editingMcpId === "govee") {
+    const select = document.getElementById("goveeConnector");
+    contextAction("api_key_connector", { action: "list" }).then(
+      ({ rows }) => {
+        select.replaceChildren(
+          new Option(
+            rows.length
+              ? "Select API key"
+              : "Add an API key in Settings > Connectors",
+            "",
+          ),
+        );
+        for (const row of rows) {
+          select.add(
+            new Option(
+              row.name + (row.locked ? " (locked)" : ""),
+              row.id,
+              false,
+              row.id === servers.govee.api_key_connector,
+            ),
+          );
+        }
+      },
+      (error) => showAlert(error.message),
+    );
+  }
 
   if (editingMcpId !== null) {
     document
@@ -163,15 +197,25 @@ async function saveMcpServer() {
     return;
   }
 
-  contextConfig.servers[id] = {
+  const connector = document.getElementById("goveeConnector")?.value;
+  if (id === "govee" && !connector) {
+    showToast("Select an API key connector for Govee");
+    return;
+  }
+  const updated = {
+    ...contextConfig.servers[id],
+    ...(id === "govee" ? { api_key_connector: connector } : {}),
     description,
-    kiro: { command, args },
+    kiro: { ...contextConfig.servers[id]?.kiro, command, args },
     global: contextConfig.servers[id]?.global || false,
   };
 
   try {
     contextConfig = await contextAction("context_save", {
-      config: contextConfig,
+      config: {
+        ...contextConfig,
+        servers: { ...contextConfig.servers, [id]: updated },
+      },
     });
     editingMcpId = null;
     renderMcpServerList();
@@ -194,6 +238,15 @@ async function removeMcpServer(id) {
 
 async function toggleMcpServerGlobal(serverId, global) {
   if (!contextConfig?.servers?.[serverId]) return;
+  if (
+    serverId === "govee" &&
+    global &&
+    !contextConfig.servers.govee.api_key_connector
+  ) {
+    startEditMcpServer("govee");
+    showToast("Select an API key connector before enabling Govee");
+    return;
+  }
   contextConfig.servers[serverId].global = global;
   try {
     contextConfig = await contextAction("context_save", {
@@ -202,6 +255,7 @@ async function toggleMcpServerGlobal(serverId, global) {
   } catch (error) {
     contextConfig.servers[serverId].global = !global;
     document.getElementById("mcp_" + serverId).checked = !global;
+    showToast(error.message);
   }
 }
 

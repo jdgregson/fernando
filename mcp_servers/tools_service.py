@@ -13,6 +13,7 @@ import urllib.request
 
 import jsonschema
 import psutil
+import requests
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamablehttp_client
@@ -45,13 +46,43 @@ def resolve_caller(pid, created):
         return json.load(response)
 
 
+def connector_available(service):
+    with requests.Session() as client:
+        client.trust_env = False
+        try:
+            response = client.get(
+                runtime_url() + "/api/runtime/" + service,
+                headers={"X-API-Key": _mcp_common.read_api_key()},
+                timeout=1,
+                allow_redirects=False,
+            )
+            response.raise_for_status()
+            return (
+                response.status_code == 200 and response.json().get("available") is True
+            )
+        except requests.RequestException as error:
+            logger.warning("%s availability check failed: %s", service, error)
+            return False
+
+
 def configured_backends():
     config = get_config()
-    return {
+    backends = {
         name: get_provider("kiro").decode_server(server_config(item, "kiro"))
         for name, item in config["servers"].items()
-        if item.get("global") and name != "fernando-tools"
+        if item.get("global")
+        and name != "fernando-tools"
+        and (name != "microsoft" or connector_available("microsoft365"))
+        and (
+            name != "govee"
+            or (item.get("api_key_connector") and connector_available("govee"))
+        )
     }
+    if "govee" in backends:
+        backends["govee"].setdefault("env", {})["FERNANDO_GOVEE_URL"] = (
+            runtime_url() + "/api/runtime/govee"
+        )
+    return backends
 
 
 class BackendSession(ClientSession):

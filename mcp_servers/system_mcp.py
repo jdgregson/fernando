@@ -229,7 +229,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="authorize",
-            description="Request a legacy protected-action authorization. For a checkout configured with a registered repository key, use repositories_request_unlock instead: its active shared grant replaces one-use commit/push approval. Unregistered checkouts still require this authorization before commit/push.",
+            description="Request a legacy protected-action authorization. For a checkout configured with a registered repository key, use request_unlock instead: its active shared grant replaces one-use commit/push approval. Unregistered checkouts still require this authorization before commit/push.",
             inputSchema={
                 "type": "object",
                 "properties": {

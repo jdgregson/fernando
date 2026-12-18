@@ -714,6 +714,44 @@ def register_handlers(socketio):
         else:
             emit("automation_rule_created", {"rule": rule})
 
+    @socketio.on("api_key_connector")
+    def api_key_connector(data):
+        if not validate_csrf(data):
+            return {"error": "Invalid CSRF token."}
+        from src.services import api_keys
+
+        return api_keys.action(data)
+
+    @socketio.on("provider_access")
+    def provider_access_request(data):
+        if not validate_csrf(data):
+            return {"error": "Invalid CSRF token."}
+        from src.services import provider_access
+
+        return provider_access.owner(data)
+
+    @socketio.on("microsoft365")
+    def microsoft_connector(data):
+        if not validate_csrf(data):
+            return
+        from src.services.microsoft_auth import connector_action
+        from requests.exceptions import RequestException
+
+        try:
+            state = connector_action(data.get("action"), data)
+        except (ValueError, RequestException):
+            state = {
+                "error": "Cannot start Microsoft sign-in. Check the tenant, app registration and network."
+            }
+        if "rows" in state:
+            from src.services import api_keys
+
+            state["rows"].extend(api_keys.inventory())
+        emit(
+            "microsoft365_state",
+            dict(state, sequence=data.get("sequence"), action=data.get("action")),
+        )
+
     @socketio.on("automation_list_rules")
     def automation_list_rules(data={}):
         if not validate_csrf(data):

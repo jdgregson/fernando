@@ -118,6 +118,8 @@ function updateTriggerFields() {
   const c = document.getElementById("autoTriggerFields");
   if (type === "inbound") {
     c.innerHTML = `
+            <label class="sa-form-label" for="autoSource">Source</label>
+            <select id="autoSource" class="sa-input"><option value="microsoft365">Microsoft 365 Inbox</option></select>
             <div style="margin-bottom:14px">
                 <label class="sa-form-label">From (email or domain)</label>
                 <input type="text" id="autoFrom" class="sa-input">
@@ -250,6 +252,7 @@ function createAutomationRule() {
     const body = document.getElementById("autoBody").value.trim();
     if (body) rule.trigger.body_contains = body;
     rule.trigger.channel = "email";
+    rule.trigger.source = document.getElementById("autoSource").value;
     rule.action = document.getElementById("autoAction").value;
     rule.fire_once = document.getElementById("autoFireOnce").checked;
     rule.profile_id = document.getElementById("autoBackend").value || null;

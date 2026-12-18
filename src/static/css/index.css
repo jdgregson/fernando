@@ -151,7 +151,8 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 
 .session-item {
-    padding: 12px 15px;
+    padding: 12px 14px 12px 15px;
+    border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
     cursor: pointer;
     border-bottom: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
     display: flex;
@@ -242,12 +243,6 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 #archiveSubagentFilter input {
     margin: 0;
-}
-#archiveSubagentFilter .session-item,
-.session-item[data-session="desktop"],
-.chat-session-item {
-    border-right: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
-    padding-right: 14px;
 }
 .chat-session-item {
     --tree-step: 14px;
@@ -729,7 +724,7 @@ button.notebook-delete-btn {
 #settingsModal .context-col-meta,
 #settingsModal .steering-inline-input.path { color: #91a7bd; line-height: 1.5; overflow-wrap: anywhere; }
 #settingsModal .context-list-header { padding: 10px 12px; background: #143151; border: 1px solid #283d5b; border-radius: 6px; color: #91a7bd; font-size: 10px; font-weight: 600; letter-spacing: 0.6px; }
-#settingsModal .context-list-row { padding: 14px 12px; border-bottom-color: #1c3552; }
+#settingsModal .context-list-row { padding: 14px 12px; border-bottom: 1px solid #1c3552; }
 #settingsModal .context-list-row:hover { background: #ffffff03; }
 #settingsModal .context-col-actions { gap: 6px; }
 #settingsModal #authenticatedProfiles { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.8fr) 124px; }
@@ -824,6 +819,16 @@ button.notebook-delete-btn {
 #settingsModal input[type="checkbox"]:checked, #archiveSubagentFilter input:checked, #jobReuseControl input:checked { background: #3465a3; }
 #settingsModal input[type="checkbox"]:checked::after, #archiveSubagentFilter input:checked::after, #jobReuseControl input:checked::after { content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; position: absolute; top: 0px; left: 4px; transform: rotate(45deg); }
 .settings-row { margin-bottom: 16px; }
+#msDefault { margin: 12px 0 8px; }
+#msPermissions { margin-top: 12px; font-size: 13px; }
+#msPermissions summary { cursor: pointer; }
+#msPermissions dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 10px 0 0; }
+#msPermissions dt { font-weight: 600; }
+#msPermissions dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+    #msPermissions dl { grid-template-columns: 1fr; gap: 2px; }
+    #msPermissions dd { margin-bottom: 6px; }
+}
 .settings-row:first-of-type { padding-top: 10px; }
 .settings-unit { color: #8899aa; font-size: 13px; margin-left: 6px; }
 .health-threshold-group { margin-bottom: 16px; padding: 12px; background: #091d35; border: 1px solid #143151; border-radius: 6px; }
@@ -2019,3 +2024,15 @@ button.notebook-delete-btn {
 .template-check-item input { cursor: pointer; }
 .template-submenu .template-item label { cursor: pointer; flex: 1; }
 .template-submenu .template-item input { cursor: pointer; }
+#settingsTabConnectors [hidden] { display: none !important; }
+#settingsModal #msAccess .settings-input { width: 100%; min-width: 0; text-align: left; }
+#settingsModal #msAccessError { color: #ffaaaa; font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
+#settingsModal #msAccess [aria-invalid="true"] { border-color: #ffaaaa; }
+#settingsModal #msAccessError:empty { display: none; }
+#settingsModal #connectorRows .context-item-name { word-break: normal; overflow-wrap: break-word; }
+@media (max-width: 600px) {
+    #settingsModal #connectorRows .context-list-header { display: none; }
+    #settingsModal #connectorRows .context-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+    #settingsModal #connectorRows .context-col-meta { grid-column: 1; width: auto; text-align: left; }
+    #settingsModal #connectorRows .context-col-actions { grid-column: 2; grid-row: 1 / 3; width: auto; }
+}

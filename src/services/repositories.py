@@ -344,7 +344,7 @@ class Store:
             result = self.public(repository)
             if not result["unlocked"]:
                 raise RepositoryError(
-                    "Repository is locked. Use repositories_request_unlock.", 403
+                    "Repository is locked. Use system.request_unlock.", 403
                 )
             return result
         raise RepositoryError("Unknown repository action")

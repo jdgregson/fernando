@@ -111,10 +111,10 @@ def _initial():
             item["global_enabled"] = enabled
     for item in servers.values():
         item["global"] = item.pop("global_enabled", item.get("global", False))
-    if "microsoft" in imported_servers:
-        for name in ("microsoft-mail", "microsoft-extras"):
-            if name not in imported_servers:
-                servers.pop(name)
+    if "microsoft" not in imported_servers and imported_servers.intersection(
+        {"microsoft-mail", "microsoft-extras"}
+    ):
+        servers.pop("microsoft", None)
     documents = {}
     personal = steering_directory(HOME)
     for directory in (personal, ROOT / "steering"):
@@ -150,35 +150,41 @@ def get_config():
 
 
 def migrate_microsoft_profiles(config):
-    if "microsoft" not in config["servers"]:
+    from src.services.mcp_client import BUNDLED_SERVERS
+
+    servers = config["servers"]
+    legacy = [
+        name for name in ("microsoft-mail", "microsoft-extras") if name in servers
+    ]
+    if not legacy:
         return False
-    original = config["servers"]["microsoft"]
-    replacements = {}
-    for profile in ("mail", "extras"):
-        name = "microsoft-" + profile
-        if name in config["servers"]:
-            raise ValueError(f"Microsoft migration conflicts with existing {name}")
-        item = copy.deepcopy(original)
+    merged = copy.deepcopy(servers.get("microsoft", {}))
+    for name in legacy:
+        item = servers[name]
+        profile = name.split("-")[1]
         for provider in providers():
             if provider.id not in item:
                 continue
             definition = provider.decode_server(item[provider.id])
             command = definition.get("command", [])
-            if not any(Path(part).name == "microsoft_mcp.py" for part in command):
+            if command[-2:] != ["--profile", profile] or not any(
+                Path(part).name == "microsoft_mcp.py" for part in command
+            ):
                 raise ValueError(
                     "Microsoft profile migration requires the bundled local server"
                 )
-            definition["command"] = command + ["--profile", profile]
-            item[provider.id] = provider.encode_server(definition)
-        item["description"] = (
-            "Microsoft 365 email, attachments and shared mailboxes"
-            if profile == "mail"
-            else "Microsoft 365 authentication, calendars, contacts, OneDrive, OneNote and To Do"
-        )
-        item["global"] = original.get("global", False) if profile == "mail" else False
-        replacements[name] = item
-    del config["servers"]["microsoft"]
-    config["servers"].update(replacements)
+            definition["command"] = command[:-2]
+            if (
+                provider.id in merged
+                and provider.decode_server(merged[provider.id]) != definition
+            ):
+                raise ValueError(f"Conflicting Microsoft commands for {provider.id}")
+            merged[provider.id] = provider.encode_server(definition)
+        merged["global"] = merged.get("global", False) or item.get("global", False)
+    merged["description"] = BUNDLED_SERVERS["microsoft"]["description"]
+    for name in legacy:
+        del servers[name]
+    servers["microsoft"] = merged
     return True
 
 
@@ -232,6 +238,17 @@ def save_config(data):
             raise ValueError(
                 "Context settings changed elsewhere. Reload and try again."
             )
+        govee = data["servers"].get("govee")
+        old = current["servers"].get("govee", {})
+        if (
+            govee
+            and govee != old
+            and (govee.get("global") or govee != dict(old, **{"global": False}))
+        ):
+            from src.services.api_keys import exists
+
+            if not exists(govee.get("api_key_connector")):
+                raise ValueError("Select an API key connector for Govee.")
         previous = current["documents"]
         for key, item in data["documents"].items():
             if item["path"] == previous.get(key, {}).get("path"):

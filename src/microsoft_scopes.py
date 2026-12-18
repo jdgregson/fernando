@@ -27,5 +27,3 @@ SCOPES = [
     "Tasks.ReadWrite.Shared",
     "User.Read",
 ]
-
-REDIRECT_URI = "http://localhost:8080/auth/callback"

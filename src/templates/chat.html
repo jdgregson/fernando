@@ -542,8 +542,7 @@
             showAlert('This provider does not support model switching.');
             return;
         }
-        providerProfiles.pick({backend: window._sessionBackend, profileId: window._sessionProfile, modelId: window._sessionModel, switching: true,
-            onSelect: (profile_id, model) => providerProfiles.request('/api/provider-profiles/chat/' + sessionId, {profile_id, model})});
+        providerProfiles.switchChat(sessionId, window._sessionBackend, window._sessionProfile, window._sessionModel);
     }
 
     function updateHeaderStats() {
@@ -3122,7 +3121,7 @@
             showAuthorizationModal();
             return;
         }
-        if (text === '/model' && !queueing) {
+        if (text === '/provider' || (text === '/model' && !queueing)) {
             input.value = '';
             input.style.height = 'auto';
             localStorage.removeItem(draftKey);
@@ -3787,6 +3786,7 @@
     let resizeRaf = null;
     const slashCommands = [
         {cmd: '/model', desc: 'Switch AI model'},
+        {cmd: '/provider', desc: 'Switch providers'},
         {cmd: '/restart', desc: 'Restart agent session'},
         {cmd: '/authorization', desc: 'View/manage permissions'},
     ];

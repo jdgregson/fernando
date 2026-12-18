@@ -13,13 +13,10 @@ import sys
 import threading
 import time
 import requests
-import msal
 from jinja2.utils import htmlsafe_json_dumps
 from src.services.pty_service import pty_service
 from src.services.docker import docker_service
 from src.services.acp import acp_manager
-from src.microsoft_scopes import SCOPES, REDIRECT_URI
-from src.services.microsoft_auth import save_tokens
 
 bp = Blueprint("web", __name__)
 
@@ -50,24 +47,6 @@ def _proxy_credentials(cookie_name):
     if key and request.cookies.get(cookie_name) == key:
         return key, False
     return None, False
-
-
-_project_root = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-)
-_ms_config_dir = os.path.join(_project_root, "data", "microsoft")
-_ms_config_file = os.path.join(_ms_config_dir, "config.json")
-_ms_token_file = os.path.join(_ms_config_dir, "tokens.json")
-
-
-def _auth_page(title, message):
-    from html import escape
-
-    t, m = escape(str(title)), escape(str(message))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<style>body{{background:#26364b;color:#d4d4d4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}}
-.c{{text-align:center}}h2{{font-weight:400}}</style></head>
-<body><div class="c"><h2>{t}</h2><p>{m}</p></div></body></html>"""
 
 
 @bp.route("/")
@@ -1648,42 +1627,6 @@ def upload_file():
     dest = os.path.join(upload_dir, safe_name)
     f.save(dest)
     return jsonify(path=dest, name=f.filename)
-
-
-@bp.route("/auth/callback")
-def auth_callback():
-    code = request.args.get("code")
-    if not code:
-        return _auth_page("Missing authorization code", ""), 400
-
-    try:
-        with open(_ms_config_file) as f:
-            config = json.load(f)
-    except Exception:
-        return "Microsoft not configured", 500
-
-    msal_app = msal.ConfidentialClientApplication(
-        config["client_id"],
-        authority=f"https://login.microsoftonline.com/{config['tenant_id']}",
-        client_credential=config.get("client_secret"),
-    )
-
-    result = msal_app.acquire_token_by_authorization_code(
-        code,
-        scopes=SCOPES,
-        redirect_uri=config.get("redirect_uri", REDIRECT_URI),
-    )
-
-    if "access_token" in result:
-        tokens = {
-            "access_token": result["access_token"],
-            "refresh_token": result.get("refresh_token", ""),
-        }
-        save_tokens(tokens)
-        return _auth_page("Authenticated successfully!", "You can close this tab.")
-    else:
-        error = result.get("error_description", result.get("error", "Unknown error"))
-        return _auth_page("Authentication failed", error), 400
 
 
 @bp.route("/api/stl-viewer")

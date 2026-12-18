@@ -5,6 +5,7 @@
   let active = null;
   let editingRepository = null;
   const offered = new Set();
+  let providerRequests = [];
   const area = () => document.getElementById("repositoryList");
   const node = (tag, text, className) => {
     const element = document.createElement(tag);
@@ -82,7 +83,13 @@
     if (!active || active.busy) return;
     const owner = active;
     try {
-      if (owner.request) await api("dismiss", { request_id: owner.request.id });
+      if (owner.provider) {
+        await contextAction("provider_access", {
+          action: "dismiss",
+          request_id: owner.request.id,
+        });
+      } else if (owner.request)
+        await api("dismiss", { request_id: owner.request.id });
       closeDialog();
       await refresh();
       offerRequest();
@@ -194,6 +201,35 @@
       await refresh().catch((error) => message(error.message, null));
       if (next) next();
       else offerRequest();
+    });
+  }
+  function providerForm(request) {
+    const kind = request.kind === "apiKey" ? "API key" : "Microsoft 365";
+    const fields = editor(`Unlock ${kind}: ${request.name}`, {
+      request,
+      provider: true,
+    });
+    fields.append(
+      node(
+        "p",
+        `Requested by chat ${request.chat_id || "unknown"} for all chats`,
+        "repository-description",
+      ),
+      node("p", request.reason, "repository-description"),
+    );
+    const password = field(fields, "Connector passphrase", "password", "off");
+    password.required = true;
+    submit(fields, "Unlock for 1 hour", async () => {
+      await contextAction("provider_access", {
+        action: "unlock",
+        request_id: request.id,
+        password: password.value,
+      });
+      if (
+        document.getElementById("settingsModal").classList.contains("open") &&
+        !document.getElementById("connectorList").hidden
+      )
+        microsoftAction("list");
     });
   }
   function keyForm(repository, request) {
@@ -727,6 +763,7 @@
     }
     if (
       active?.request &&
+      !active.provider &&
       !active.busy &&
       !state.requests.some((item) => item.id === active.request.id)
     )
@@ -736,6 +773,12 @@
   }
   function offerRequest() {
     if (!state || active || document.hidden) return;
+    const provider = providerRequests.find((item) => !offered.has(item.id));
+    if (provider) {
+      offered.add(provider.id);
+      providerForm(provider);
+      return;
+    }
     const request = state.requests.find((item) => !offered.has(item.id));
     if (request) {
       const repository = state.repositories.find(
@@ -771,6 +814,17 @@
     polling = true;
     try {
       await refresh();
+      if (socket.connected && csrfToken) {
+        providerRequests = (
+          await contextAction("provider_access", { action: "list" })
+        ).requests;
+        if (
+          active?.provider &&
+          !active.busy &&
+          !providerRequests.some((item) => item.id === active.request.id)
+        )
+          closeDialog();
+      }
       offerRequest();
     } catch (error) {
       if (document.getElementById("settingsModal").classList.contains("open"))

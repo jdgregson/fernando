@@ -28,22 +28,20 @@ def refresh_fixture(directory):
 
 
 class MicrosoftProfiles(unittest.TestCase):
-    def test_profiles_partition_complete_inventory(self):
+    def test_unified_inventory(self):
         from mcp.types import ListToolsRequest
 
         async def inspect():
-            result = {}
-            for profile in ("mail", "extras"):
-                app = await microsoft_mcp.create_app(profile)
-                response = await app.request_handlers[ListToolsRequest](
-                    ListToolsRequest(method="tools/list")
-                )
-                result[profile] = {tool.name for tool in response.root.tools}
-            all_names = {t.name for t in await microsoft_mcp.list_tools()}
-            self.assertEqual(len(result["mail"]), 9)
-            self.assertEqual(len(result["extras"]), 32)
-            self.assertFalse(result["mail"] & result["extras"])
-            self.assertEqual(result["mail"] | result["extras"], all_names)
+            app = await microsoft_mcp.create_app()
+            response = await app.request_handlers[ListToolsRequest](
+                ListToolsRequest(method="tools/list")
+            )
+            all_names = {t.name for t in response.root.tools}
+            self.assertEqual(len(all_names), 39)
+            for tool in response.root.tools:
+                self.assertIn("connector", tool.inputSchema["properties"])
+                self.assertNotIn("connector", tool.inputSchema.get("required", []))
+            self.assertFalse({"microsoft_configure", "microsoft_login"} & all_names)
 
         asyncio.run(inspect())
 
@@ -51,11 +49,8 @@ class MicrosoftProfiles(unittest.TestCase):
         from mcp.types import CallToolRequest, CallToolRequestParams
 
         async def inspect():
-            for profile, tool in (
-                ("mail", "microsoft_calendar_list"),
-                ("extras", "microsoft_mail_list"),
-            ):
-                app = await microsoft_mcp.create_app(profile)
+            app = await microsoft_mcp.create_app()
+            for tool in ("microsoft_configure", "microsoft_login"):
                 request = CallToolRequest(
                     method="tools/call",
                     params=CallToolRequestParams(name=tool, arguments={}),
@@ -67,17 +62,34 @@ class MicrosoftProfiles(unittest.TestCase):
 
         asyncio.run(inspect())
 
-    def test_both_profiles_use_same_auth_implementation(self):
-        self.assertIs(microsoft_mcp.get_access_token, microsoft_auth.get_access_token)
-        self.assertIs(microsoft_mcp.get_msal_app, microsoft_auth.get_msal_app)
+    def test_provider_auth(self):
+        self.assertIs(
+            microsoft_mcp.microsoft365.get_access_token, microsoft_auth.get_access_token
+        )
         self.assertEqual(
             microsoft_auth.TOKEN_FILE,
             context_templates.ROOT / "data/microsoft/tokens.json",
         )
 
-    def test_invalid_profile_fails(self):
-        with self.assertRaises(ValueError):
-            asyncio.run(microsoft_mcp.create_app("all"))
+    def test_optional_connector(self):
+        with (
+            patch.object(
+                microsoft_mcp.microsoft365, "execute", return_value={}
+            ) as default,
+            patch.object(
+                microsoft_mcp, "named_request", return_value={"error": "locked"}
+            ) as named,
+        ):
+            asyncio.run(microsoft_mcp.call_tool("microsoft_mail_list", {}))
+            named.assert_called_once_with("microsoft_mail_list", {})
+            named.reset_mock()
+            args = {"connector": "work"}
+            result = asyncio.run(
+                microsoft_mcp.call_tool("microsoft_calendar_list", args)
+            )
+            named.assert_called_once_with("microsoft_calendar_list", args)
+            self.assertEqual(json.loads(result[0].text), {"error": "locked"})
+            default.assert_not_called()
 
     def test_concurrent_refresh_preserves_token_rotation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -108,6 +120,7 @@ class MicrosoftProfiles(unittest.TestCase):
                     },
                     "opencode": {
                         "type": "local",
+                        "enabled": True,
                         "command": ["python3", "/repo/mcp_servers/microsoft_mcp.py"],
                         "environment": {"TEST_PROFILE": "yes"},
                     },
@@ -115,16 +128,17 @@ class MicrosoftProfiles(unittest.TestCase):
             },
             "templates": {"group": {"servers": ["web", "microsoft"]}},
         }
-        self.assertTrue(context_templates.migrate_microsoft_profiles(config))
-        self.assertNotIn("microsoft", config["servers"])
-        self.assertTrue(config["servers"]["microsoft-mail"]["global"])
-        self.assertFalse(config["servers"]["microsoft-extras"]["global"])
+        original = config["servers"].pop("microsoft")
         for profile in ("mail", "extras"):
-            item = config["servers"]["microsoft-" + profile]
-            self.assertEqual(item["kiro"]["args"][-2:], ["--profile", profile])
-            self.assertEqual(item["opencode"]["command"][-2:], ["--profile", profile])
-            self.assertEqual(item["kiro"]["env"]["TEST_PROFILE"], "yes")
-            self.assertEqual(item["opencode"]["environment"]["TEST_PROFILE"], "yes")
+            item = copy.deepcopy(original)
+            item["global"] = profile == "extras"
+            item["kiro"]["args"].extend(["--profile", profile])
+            item["opencode"]["command"].extend(["--profile", profile])
+            config["servers"]["microsoft-" + profile] = item
+        self.assertTrue(context_templates.migrate_microsoft_profiles(config))
+        self.assertEqual(set(config["servers"]), {"microsoft"})
+        for key, value in original.items():
+            self.assertEqual(config["servers"]["microsoft"][key], value)
         saved = copy.deepcopy(config)
         self.assertFalse(context_templates.migrate_microsoft_profiles(config))
         self.assertEqual(config, saved)

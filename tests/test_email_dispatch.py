@@ -279,7 +279,7 @@ class EmailPollerTests(unittest.TestCase):
         dispatch = Mock(side_effect=[RuntimeError("not ready"), None])
         rule = {"id": "rule", "fire_once": True}
         with (
-            patch.object(automation, "_get_graph_request", return_value=graph),
+            patch("src.services.microsoft365.graph_request", graph),
             patch.object(
                 automation,
                 "evaluate_inbound",

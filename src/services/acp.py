@@ -2453,6 +2453,9 @@ class ACPManager:
                     {
                         "id": sid,
                         "name": s.display_name,
+                        "backend": s.backend,
+                        "profile_id": s.profile_id,
+                        "model": s.model,
                         "history_count": len(s.history),
                         "created_at": s.created_at,
                         "applied_templates": [

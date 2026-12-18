@@ -1,17 +1,8 @@
 # MCP exposure profiles
 
-Microsoft tools share `mcp_servers/microsoft_mcp.py`, the authentication implementation in `src/services/microsoft_auth.py`, and the existing private `data/microsoft/config.json` and `tokens.json` files.
+The `microsoft` server exposes 39 Microsoft 365 tools for account status, mail, attachments, shared mailboxes, calendars, contacts, To Do, OneNote and OneDrive. Omit `connector` to use the default account or pass a connector ID from Settings > Connectors > Microsoft 365. Named requests use the runtime vault and never switch accounts on failure.
 
-| Server | Tools | Selection |
-|---|---:|---|
-| `microsoft-mail` | 9 | Email list/read/search/send/reply, attachment list/download, shared-mailbox list/send |
-| `microsoft-extras` | 32 | Authentication setup/login/status, calendars, contacts, To Do, OneNote, OneDrive |
-
-Both invoke the same script with `--profile mail` or `--profile extras`. Profile selection filters tool discovery and rejects calls outside the selected profile before dispatch. It controls agent exposure, not operating-system isolation or Microsoft Graph permissions. There is no second account, login, token store or duplicated Microsoft implementation. The shared authentication code serializes token refresh and callback writes with a process lock and atomically publishes private state files.
-
-Existing Microsoft registration migrates to mail and extras profiles. Mail preserves the former enablement; extras defaults off. Enabled profiles run in the shared tools service. Templates supply context only; profiles are enabled globally in Settings.
-
-Enable extras in MCP settings to make its tools available through the shared service.
+Settings merges `microsoft-mail` and `microsoft-extras` into one global switch. If either server was enabled, the switch stays on. The tools service checks every two seconds and runs the enabled server only while at least one Microsoft connector is connected and unlocked.
 
 ## Agent discovery and shared execution
 

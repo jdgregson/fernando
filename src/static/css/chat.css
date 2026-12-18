@@ -58,7 +58,7 @@ body { display: flex; flex-direction: column; }
 
 .msg {
     width: 100%;
-    padding: 14px 20px;
+    padding: 12px 10px;
     font-size: 14px;
     line-height: 1.6;
     word-wrap: break-word;
@@ -67,6 +67,7 @@ body { display: flex; flex-direction: column; }
 }
 .msg .msg-label {
     display: flex;
+    height: 12px;
     align-items: center;
     font-size: 11px;
     font-weight: 600;
@@ -396,11 +397,12 @@ body { display: flex; flex-direction: column; }
 }
 
 .input-area {
+    --composer-gap: 8px;
     background: #0d2848;
-    padding: 20px;
+    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--composer-gap);
     flex-shrink: 0;
     border-top: 1px solid #223450;
 }
@@ -431,7 +433,7 @@ body { display: flex; flex-direction: column; }
 }
 .input-row {
     display: flex;
-    gap: 8px;
+    gap: var(--composer-gap);
     align-items: flex-end;
     margin-bottom: -3px;
 }
@@ -573,7 +575,11 @@ body { display: flex; flex-direction: column; }
     #queueSendBtn { transition: none; }
 }
 @media (hover: hover) { #sendBtn:hover, #queueSendBtn:hover { background: var(--group-btn-hover, #143151); color: #fff; } }
-@media (max-width: 600px) { .msg { padding: 12px 10px; } .msg-label { height: 12px; } .input-area { padding: 10px; } }
+@media (width > 600px) and (height > 500px) {
+    :where(html:not(.split-pane)) .msg { padding: 14px 20px; }
+    :where(html:not(.split-pane)) .msg .msg-label { height: auto; }
+    :where(html:not(.split-pane)) .input-area { padding: 15px; }
+}
 #sendBtn.disabled { background: #555; color: #fff; cursor: not-allowed; pointer-events: none; }
 
 .file-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernando | Microsoft 365 setup</title>
+<meta name="theme-color" content="#0d2848">
+<link rel="icon" href="/static/icons/fernando-128.png">
+<style>
+html { color-scheme: dark; background: #0d2848; accent-color: #3465a3; }
+body { max-width: 54rem; margin: 1rem auto; padding: 1rem; overflow-wrap: anywhere; color: #d4d4d4; font: 1rem/1.6 system-ui; }
+h1, h2, legend, summary { color: white; }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; margin: 1.6rem 0 .4rem; }
+a, #permissions strong { color: #8fc1ff; }
+a:hover { color: white; }
+li { margin-bottom: 1rem; }
+fieldset, details { min-width: 0; border: 1px solid #283d5b; background: #091d35; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+legend, summary { font-weight: 600; }
+summary, button, label, input { cursor: pointer; }
+label { display: block; padding: .25rem; border-radius: 4px; }
+label:hover { background: #143151; color: white; }
+input { width: 16px; height: 16px; vertical-align: middle; margin: 0 4px 0 0; }
+#permissions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15.5rem),1fr)); gap: .7rem; margin-bottom: .75rem; font-size: 13px; }
+textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px; font: .9rem/1.5 monospace; background: #07172a; color: #d4d4d4; border: 1px solid #283d5b; border-radius: 4px; }
+button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 4px; border: 1px solid #283d5b; margin: .4rem .3rem .4rem 0; background: #143151; color: #d4d4d4; }
+button[type=submit] { background: #3465a3; color: white; }
+button:hover { background: #285387; color: white; }
+:focus-visible { outline: 2px solid #8fc1ff; outline-offset: 2px; }
+#error { color: #ff9999; }
+input[type=text] { width: 100%; box-sizing: border-box; height: auto; padding: .6rem; background: #07172a; color: inherit; border: 1px solid #283d5b; border-radius: 4px; cursor: text; font: inherit; }
+</style>
+<h1>Microsoft 365 setup</h1>
+<p>Register one application for your organization. Each Fernando instance can connect multiple Microsoft 365 accounts through separate connectors. You can encrypt individual connectors. Fernando can only use an encrypted connector while it’s unlocked.</p>
+<h2>Generate an Entra registration script</h2>
+<p>Choose sign-in methods and delegated Graph permissions. Already registered? <a href="#pkce">Add browser callbacks</a> or review <a href="#manual">manual configuration</a>.</p>
+<form id="setup">
+<label for="appName">Azure app display name</label>
+<input type="text" id="appName" value="Fernando" maxlength="256" required>
+<label for="tenantId">Directory (tenant) ID (optional)</label>
+<input type="text" id="tenantId" placeholder="Use the active Azure CLI tenant" spellcheck="false">
+<p>Leave blank to use the active Azure CLI tenant. Enter a tenant ID to stop the script before registration if the active tenant differs.</p>
+<fieldset><legend>Script language</legend>
+<label><input type="radio" name="shell" value="PowerShell" checked> PowerShell (.ps1)</label>
+<label><input type="radio" name="shell" value="Bash"> Bash (.sh)</label>
+</fieldset>
+<fieldset><legend>Sign-in methods</legend>
+<label><input type="radio" name="method" value="device" checked> Device code only</label>
+<label><input type="radio" name="method" value="browser"> Browser sign-in (PKCE) only</label>
+<label><input type="radio" name="method" value="both"> Both methods</label>
+<div id="callbacks" hidden><label for="uris">Public client redirect URIs, one per line (optional)</label><textarea id="uris" rows="3" spellcheck="false"></textarea>Use exact HTTPS callbacks for trusted instances only. Leave blank to add them later in Entra before browser sign-in.</div>
+</fieldset>
+<fieldset><legend>Delegated permissions</legend>
+<p>User.Read and offline_access are included for identity and renewal. Inbound automation needs Mail.ReadWrite to mark messages read. Sending requires Mail.Send.</p>
+<div id="permissions"></div>
+<button type="button" id="all">Select all</button><button type="button" id="clear">Clear optional</button>
+</fieldset>
+<button type="submit">Generate script</button><span id="error" role="alert"></span>
+</form>
+<section id="output" hidden>
+<h2>Run once with Azure CLI</h2>
+<p>Use <a href="https://shell.azure.com/" target="_blank" rel="noopener">Azure Cloud Shell</a> or sign in locally with <code>az login</code> as an administrator in the target tenant. Review and paste the script into <strong id="shellName"></strong>, or run the downloaded file with <code id="runCommand"></code>.</p>
+<p>The script creates the registration and enterprise application in the active tenant, prints both IDs and prompts for tenant-wide consent to exactly the selected delegated permissions.</p>
+<textarea id="script" aria-label="Registration script" rows="12" readonly spellcheck="false"></textarea>
+<button type="button" id="copy">Copy script</button><a id="download"></a>
+<p>Once the script finishes, users can sign in from Settings &gt; Connectors with the tenant and client IDs.</p>
+</section>
+<h2 id="pkce">Add browser callbacks</h2>
+<p>In Entra, open App registrations &gt; your app &gt; Authentication &gt; Mobile and desktop applications. Add each trusted instance’s exact HTTPS URL ending in <code>/static/microsoft-callback.html</code>. Do not register it under Web or Single-page application.</p>
+<p>In Fernando, select Browser (PKCE), enter both IDs and start sign-in. Open Microsoft in the same browser and keep the original tab open. Sign-in expires after ten minutes.</p>
+<details id="manual"><summary>Manual Entra configuration</summary>
+<ol>
+<li>In the <a href="https://entra.microsoft.com/">Entra admin center</a>, open App registrations, select New registration and name it Fernando. Choose accounts in this organizational directory only. Leave the redirect URI blank.</li>
+<li>For device code, enable Allow public client flows and permit device code flow in Conditional Access. For browser sign-in, <a href="#pkce">add browser callbacks</a>. No client secret or certificate is required.</li>
+<li>Under API permissions, add Microsoft Graph <strong>delegated</strong> permissions only. Use User.Read for account status and offline_access for renewal. For inbound automation grant Mail.ReadWrite: Fernando marks processed messages, including dropped mail, as read. For sending add Mail.Send. Select only required capabilities, e.g. Calendars.Read, Tasks.ReadWrite or Mail.ReadWrite.Shared. Shared resources also require user access.</li>
+<li>Review and grant admin consent. Limit access under Enterprise applications using assignment if required. Fernando requests Graph .default. Review existing consent grants when reducing permissions.</li>
+<li>Copy Directory (tenant) ID and Application (client) ID from Overview to users. Do not distribute any secrets.</li>
+</ol></details>
+<h2>Connect</h2><p>In Settings &gt; Connectors choose a method and enter both IDs.</p>
+<p><strong>Device code:</strong> Continue, open Microsoft sign-in and enter the displayed code.</p>
+<p>Verify the app and account, then return to Fernando to review the permissions granted to that connector. Agents can specify a connector ID or use the default. Inbound mail automation monitors the default connector’s inbox.</p>
+<p>Disconnecting a connector removes its local credentials. Remove unused redirect URIs and revoke consent separately in Entra.</p>
+<script src="/static/js/microsoft-registration.js"></script></html>

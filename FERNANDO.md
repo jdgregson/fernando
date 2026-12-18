@@ -44,7 +44,7 @@ Before project work or saving project memory, use `chat.list_memory_projects` to
 
 “My” calendar, email and files belong to the user. Use shared access or invite the user's address. Only schedule on Fernando's calendar for internal tracking or by request. Send authorized mail from Fernando on the user's behalf unless directed otherwise. Track progress and long-term goals in Microsoft To Do.
 
-For Microsoft login, use `microsoft_login` and offer the sign-in URL or the signed-in desktop browser. For out-of-band sign-in, submit a returned authorization callback locally only after matching it to the expected localhost callback for that flow. Verify with `microsoft_status`.
+For Microsoft login, direct the owner to Settings > Connectors > Microsoft 365. Verify with `microsoft_status`.
 
 Gather evidence before preparing reports. Honor the user's format, storage and delivery preferences first. Without other instructions, use `create_pdf` for final reports and summaries or `create_docx` for editable documents. Both accept Markdown-like headings, emphasis, lists, code, tables and rules. Use `/tmp/` only for transient files. Default report delivery is an attachment to the owner where email is authorized; pass the returned path as `attachment_path` to `microsoft_mail_send`. Use OneDrive when requested. Never infer email permission against a user's standing instructions.
 
@@ -61,6 +61,8 @@ Agent rules are owner-policy constrained. Defaults: dispatch or summary only, `f
 For durable multi-agent work, Jobs record decomposition, independent work, review and evidence. Closing a Job pauses it and archives its agents while preserving the ledger. Resume continues the interrupted assignment. See [JOBS.md](docs/JOBS.md).
 
 ## Repository access
+
+Use `system.list_access` for provider and repository lock status. Use `system.request_unlock` with the exact returned kind and ID and a reason when access is needed. Keep passphrases in the owner UI. Never substitute another connector when locked.
 
 Commit locally only when requested. No unlock or additional approval is needed. For registered remotes, including Fernando, use repository tools for key setup or timed unlock and `repositories_access` to configure each checkout's `core.sshCommand`. Passphrases belong only in the UI, never chat or tool arguments. Fernando's OS user owns keys and OpenSSH agents; `ssh-add` sets lifetimes.
 

@@ -1,7 +1,7 @@
 import os
 
 import requests
-from flask import Response, request, stream_with_context
+from flask import Response, jsonify, request, stream_with_context
 
 from src.config import get_config
 
@@ -109,6 +109,48 @@ def install_boundary(app, role):
 
     if role == "runtime":
 
+        @app.post("/api/runtime/provider-access")
+        def provider_access_tool():
+            from src.routes.web import _check_api_key
+            from src.services import provider_access
+
+            if not _check_api_key():
+                return {"error": "Unauthorized"}, 401
+            return provider_access.tool(request.get_json())
+
+        @app.route("/api/runtime/govee", methods=["GET", "POST"])
+        def govee_tool():
+            from src.routes.web import _check_api_key
+            from src.services.api_keys import govee_request
+
+            if not _check_api_key():
+                return {"error": "Unauthorized"}, 401
+            if request.method == "POST":
+                return govee_request(request.get_json())
+            return govee_request(None)
+
+        @app.get("/api/runtime/microsoft365")
+        def microsoft365_availability():
+            from src.routes.web import _check_api_key
+            from src.services.microsoft_auth import connector_action
+
+            if not _check_api_key():
+                return {"error": "Unauthorized"}, 401
+            rows = connector_action("list", {})["rows"]
+            return {
+                "available": any(row["connected"] and not row["locked"] for row in rows)
+            }
+
+        @app.post("/api/runtime/microsoft365")
+        def microsoft365_tool():
+            from src.routes.web import _check_api_key
+            from src.services import microsoft365
+
+            if not _check_api_key():
+                return {"error": "Unauthorized"}, 401
+            payload = request.get_json()
+            return jsonify(microsoft365.execute(payload["name"], payload["arguments"]))
+
         @app.get("/api/runtime/status")
         def runtime_status():
             from src.routes.web import _check_api_key
@@ -127,7 +169,13 @@ def install_boundary(app, role):
     def route_to_owner():
         runtime_owned = (
             request.endpoint in RUNTIME_ENDPOINTS
-            or request.path == "/api/runtime/status"
+            or request.path
+            in (
+                "/api/runtime/status",
+                "/api/runtime/microsoft365",
+                "/api/runtime/govee",
+                "/api/runtime/provider-access",
+            )
             or request.blueprint == "provider_profiles"
         )
         if runtime_owned == (role == "runtime"):

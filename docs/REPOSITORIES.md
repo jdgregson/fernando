@@ -45,8 +45,8 @@ The chat header's Session Info modal links to Repositories through the existing 
 ## Tools and Git
 
 - `repositories_create(remote, name)` registers a repository and waits up to five minutes for UI key setup, returning the public deploy key when ready.
-- `repositories_list()` returns public metadata, active grants and pending requests.
-- `repositories_request_unlock(repository_id, duration_seconds, reason)` waits up to five minutes for UI approval. An existing shared unlock is immediately usable.
+- `system.list_access()` returns providers and repositories with their kind, ID and lock status, plus repository public metadata, active grants and pending requests.
+- `system.request_unlock(kind, id, reason)` waits up to five minutes for UI approval. An existing shared unlock is immediately usable. Only `repository` accepts `duration_seconds`. Microsoft 365 (`microsoft365`) and API key (`apiKey`) connectors unlock for one hour.
 - `repositories_access(repository_id)` returns clone and checkout-configuration commands.
 
 After a tool's waiting period ends, its request remains pending in Settings. One shared unlock satisfies all pending requests for that repository.

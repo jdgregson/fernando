@@ -426,9 +426,9 @@ socket.on("jupyter_cmd", (data) => {
       iframe.src.includes("/jupyter/") &&
       iframe.contentWindow
     ) {
-      const m = iframe.src.match(/\/notebooks\/(.+?)\.ipynb/);
-      const iframeName = m ? decodeURIComponent(m[1]).split("/").pop() : "";
-      if (target && iframeName !== target) continue;
+      const path = iframe.contentDocument?.location.pathname;
+      const match = path?.match(/^\/jupyter\/notebooks\/(.+)\.ipynb$/i);
+      if (!match || decodeURIComponent(match[1]) !== target) continue;
       iframe.contentWindow.postMessage(
         { type: "jupyter-cmd", ...data },
         window.location.origin,
@@ -1516,6 +1516,22 @@ function showSessionContextMenu(
       encodeURIComponent(window.FERNANDO_API_KEY);
     downloadBtn.download = "fernando-chat-" + chatId + ".jsonl";
     menu.appendChild(downloadBtn);
+    const chat = _cachedChatSessions.find((c) => c.id === chatId);
+    if (chat) {
+      const switchBtn = document.createElement("div");
+      switchBtn.className = "context-menu-item";
+      switchBtn.textContent = "Switch providers";
+      switchBtn.onclick = () => {
+        menu.remove();
+        providerProfiles.switchChat(
+          chatId,
+          chat.backend,
+          chat.profile_id,
+          chat.model,
+        );
+      };
+      menu.appendChild(switchBtn);
+    }
   }
 
   if (onRename) {

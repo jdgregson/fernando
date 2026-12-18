@@ -18,7 +18,7 @@ def test_calendar_profiles_preserve_distinct_fields():
         "bodyPreview": "a" * 300,
     }
     with patch.object(
-        microsoft_mcp, "graph_request", return_value={"value": [event]}
+        microsoft_mcp.microsoft365, "graph_request", return_value={"value": [event]}
     ) as graph:
         personal = asyncio.run(microsoft_mcp.call_tool("microsoft_calendar_list", {}))
         assert graph.call_args.args[1].startswith("/me/calendarView?")

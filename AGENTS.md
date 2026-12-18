@@ -43,6 +43,8 @@ Treat cross-origin requests as hostile even on internal routes. Cloudflare Zero 
 
 ## Sessions and UI
 
+For Settings changes, inspect the closest existing tab first and reuse its list, actions and editor patterns. Put type-specific setup behind Add or Edit.
+
 Before adding a session type, read [SESSION_INTEGRATION.md](docs/SESSION_INTEGRATION.md) and [PANE_ARCHITECTURE.md](docs/PANE_ARCHITECTURE.md). Trace comparable registered types in `src/static/js/session-adapters.js` and `sessions.js`. Use Jupyter, notebooks and Files as the baseline for non-chat sessions.
 
 Maintain an evidence-backed audit covering panes, focus, sidebar, groups, restoration, context, styling and normal view lifecycle. Optional adapter hooks do not make these requirements optional. Separate application state from opening and closing a view. Do not copy chat archival, sleep/wake, conversation search, transcript export or forking into unrelated session types.
