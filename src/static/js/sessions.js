@@ -139,7 +139,7 @@ function ensureDesktopIframe(browser) {
   if (!iframe) {
     iframe = document.createElement("iframe");
     iframe.src =
-      "/kasm/?resize=remote&enable_ime=1&api_key=" +
+      "/kasm/?resize=remote&enable_ime=1&enable_threading=0&api_key=" +
       encodeURIComponent(window.FERNANDO_API_KEY) +
       "#show_control_bar=1";
     iframe.allow = "autoplay; clipboard-read; clipboard-write";
