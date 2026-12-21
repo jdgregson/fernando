@@ -80,6 +80,8 @@ Host `~/projects/` is shared at `/home/kasm-user/projects/`. Open files directly
 
 ## Session references
 
+Every user-facing reference to a specific chat MUST include `chat:` followed immediately by its actual eight-hex-digit ID. A name, description or bare ID alone is never sufficient. This applies to active, sleeping, archived, delegated and independently managed chats. Use bare IDs only where tool arguments require them.
+
 Use real identities only. Emit tokens in ordinary prose without backticks, fences or Markdown links. Percent-encode spaces and target punctuation. Resource chips open resources; session chips reveal sidebar entries. Drag or use directional actions for pane placement.
 
 | Target | Token example |

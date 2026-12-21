@@ -708,7 +708,7 @@
     </div>
 
     <script>window.FERNANDO_API_KEY = '{{ api_key }}';</script>
-    <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }}; window.accountLauncherDefault = {{ launch_account | tojson }};</script>
+    <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }}; window.launchProfiles = {{ launch_profiles | tojson }}; window.accountLauncherDefault = window.launchProfiles.accounts.find(item => item.id === window.launchProfiles.defaults.chat);</script>
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context.js"></script>

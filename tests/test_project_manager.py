@@ -210,7 +210,9 @@ class ManagerTest(unittest.TestCase):
             self.assertEqual(acp.create_session.call_args.kwargs["purpose"], "project")
             session = sessions["0"]
             self.assertIn("review", dashboard.manager_context(session))
-            self.assertFalse(dashboard.manager_context(session))
+            reminder = dashboard.manager_context(session)
+            self.assertIn("chat:", reminder)
+            self.assertNotIn("review", reminder)
             page = Path(tmp) / "Tasks.md"
             for change in (
                 lambda: page.write_text("one"),
@@ -219,7 +221,7 @@ class ManagerTest(unittest.TestCase):
             ):
                 change()
                 self.assertIn("Tasks.md", dashboard.manager_context(session))
-                self.assertFalse(dashboard.manager_context(session))
+                self.assertEqual(dashboard.manager_context(session), reminder)
             data.update(action="reset", manager_id="0")
             groups.move_session_to_group("chat:worker", gid)
             self.assertEqual(groups.project_parent("worker"), "0")

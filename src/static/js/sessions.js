@@ -510,6 +510,16 @@ function setPaneType(paneNum, type) {
 }
 
 function highlightSidebarItem(sessionKey, isSecondary, fast = false) {
+  document
+    .querySelectorAll(".group-header[data-group-id]")
+    .forEach((header) => {
+      const matches =
+        sessionKey === "group:" + header.dataset.groupId ||
+        (Boolean(header.dataset.managerKey) &&
+          sessionKey === header.dataset.managerKey);
+      header.classList.toggle(isSecondary ? "secondary" : "active", matches);
+      if (matches && !isSecondary) header.classList.remove("secondary");
+    });
   const item =
     sessionKey == null
       ? null
@@ -559,6 +569,17 @@ function refreshSidebarHighlights() {
       .filter((id) => id !== activeTerminal)
       .map((id) => paneController.sessionKey(id)),
   );
+  document
+    .querySelectorAll(".group-header[data-group-id]")
+    .forEach((header) => {
+      header.classList.toggle(
+        "secondary",
+        !header.classList.contains("active") &&
+          (secondary.has("group:" + header.dataset.groupId) ||
+            (Boolean(header.dataset.managerKey) &&
+              secondary.has(header.dataset.managerKey))),
+      );
+    });
   document
     .querySelectorAll(".session-item")
     .forEach((item) =>
@@ -817,6 +838,7 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
   header.className = "group-header";
   header.draggable = !isUngrouped;
   header.dataset.groupId = group.id;
+  if (group.manager_id) header.dataset.managerKey = "chat:" + group.manager_id;
 
   if (isFirst) {
     const borderColor = color

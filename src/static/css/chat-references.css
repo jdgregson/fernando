@@ -1,7 +1,7 @@
 .chat-reference {
     display: inline-flex;
     align-items: stretch;
-    vertical-align: middle;
+    vertical-align: baseline;
     max-width: 100%;
     background: var(--chat-reference-background, #273140);
     border: 1px solid var(--chat-reference-border, #434c5c);
@@ -38,6 +38,7 @@
 }
 
 .chat-reference-name {
+    align-self: baseline;
     padding: 1px 6px;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -45,11 +46,6 @@
 
 .chat-reference[data-request-chat] {
     cursor: default;
-    vertical-align: baseline;
-}
-
-.chat-reference[data-request-chat] .chat-reference-name {
-    align-self: baseline;
 }
 
 .chat-reference:not([data-request-chat]):hover {

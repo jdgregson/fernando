@@ -60,18 +60,22 @@ def index():
     else:
         sessions = pty_service.list_sessions()
     api_key = _startup_key()
-    from src.services.provider_profiles import get as get_account
+    from src.services.provider_profiles import registry
 
-    account = get_account()
-    launch_account = {
-        key: account[key] for key in ("id", "name", "backend", "default_model")
+    profiles = registry()
+    launch_profiles = {
+        "defaults": {"chat": profiles["launch_defaults"]["chat"]},
+        "accounts": [
+            {key: item[key] for key in ("id", "name", "backend", "default_model")}
+            for item in profiles["profiles"]
+        ],
     }
     return render_template(
         "index.html",
         sessions=sessions,
         api_key=api_key,
         provider_settings=get_provider_settings(),
-        launch_account=launch_account,
+        launch_profiles=launch_profiles,
     )
 
 

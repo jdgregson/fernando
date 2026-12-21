@@ -36,8 +36,13 @@
 .group-dashboard [data-reset][hidden] { display:none; }
 .group-dashboard [data-project] form { margin: 8px 0; }
 .group-dashboard [data-project] label, .group-dashboard summary { cursor: pointer; padding: 5px 0; }
-.group-dashboard [data-done] > div { display:flex; align-items:center; gap:8px; }
-.group-dashboard [data-active] > div { display:flex; align-items:center; }
+.group-dashboard :is([data-active], [data-done]) > div {
+    display: flex;
+    align-items: center;
+    padding: 0 4px 0 7px;
+    border-radius: 3px;
+}
+.group-dashboard [data-done] > div { gap:8px; }
 .group-dashboard [data-active] button { flex:1; min-width:0; padding:5px 0 5px 8px; background:none; border:0; color:inherit; font:inherit; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
 .group-dashboard [data-active] > div:hover, .group-dashboard [data-done] > div:hover { background: #143151; }
 #alertButtons:has(.item-action) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }

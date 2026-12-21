@@ -22,10 +22,12 @@ window.providerProfiles = (() => {
       .then((result) => {
         if (generation === cacheGeneration) {
           cache.set(path, { value: result, expires: Date.now() + 300000 });
-          if (path === base)
+          if (path === base) {
+            window.launchProfiles = result;
             window.accountLauncherDefault = result.accounts.find(
               (account) => account.id === result.defaults.chat,
             );
+          }
         }
         return result;
       })
@@ -875,7 +877,7 @@ window.providerProfiles = (() => {
       }
       const path = base + "/" + account.value + "/models";
       showModels(
-        cached(path),
+        cache.get(path)?.value,
         accounts.find((item) => item.id === account.value).default_model,
       );
       const result = await request(path).catch((error) => {
@@ -949,7 +951,7 @@ window.providerProfiles = (() => {
         }
       };
     }
-    const saved = cached(base);
+    const saved = window.launchProfiles;
     const initial = window.accountLauncherDefault;
     if (saved) populate(saved);
     else if (initial)
@@ -959,7 +961,12 @@ window.providerProfiles = (() => {
       if (container.launchToken === token && container.isConnected)
         status.textContent = error.message;
     });
-    if (data && container.launchToken === token && container.isConnected)
+    if (
+      data &&
+      data !== saved &&
+      container.launchToken === token &&
+      container.isConnected
+    )
       populate(data);
   }
   function switchChat(id, backend, profileId, modelId) {
