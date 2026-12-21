@@ -41,8 +41,21 @@ Kiro supports Builder ID, IAM Identity Center, Google, and GitHub login. Claude
 Code supports Claude subscription and Anthropic Console login. OpenCode exposes
 the authentication methods supported by its installed version, including OAuth
 and API keys. The native CLI handles authorization and token exchange. API keys
-and authorization codes are entered in password fields. Closing a pending login
-cancels that flow without logging out other accounts.
+and authorization codes are entered in password fields. Closing the dialog leaves
+sign-in pending. Select **Sign-in pending** in Providers to reopen the dialog.
+OpenAI device sign-in waits up to ten minutes for approval.
+
+For OpenCode · Custom OpenAI-compatible, enter the HTTPS API base URL
+including its version path and the context window in tokens. Add any required
+request headers, such as `Authorization` with `Bearer <token>`, or leave the
+list empty. Discovery and inference use the same headers. OpenCode reserves
+one quarter of the configured context window for output.
+Test and save queries `/models` before saving. Choose a default model in the
+account editor. Edit endpoint settings to change context or add, replace or remove
+headers. Leave a saved value blank to retain it. The URL is fixed per account.
+Credentials are plaintext in a private
+account file and supplied to OpenCode, readable by same-user processes but
+never returned by the account API.
 
 OpenAI device-code login is selected by default. Browser flows can present an
 authorization code to paste into the dialog. When a browser redirects to an

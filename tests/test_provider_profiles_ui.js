@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 const { JSDOM } = require("jsdom");
 
-function page() {
+function page(methodLabel = "Builder ID") {
   const dom = new JSDOM(
     '<div id="accountLaunchDefaults"></div><div id="authenticatedProfiles"></div><div class="account-launch-card" tabindex="0"><div class="session-card-title">Chat</div><div id="launcher"></div></div>',
     { url: "https://fernando.test", runScripts: "outside-only" },
@@ -53,7 +53,7 @@ function page() {
               id: "kiro",
               name: "Kiro",
               connected: false,
-              methods: [{ type: "oauth", label: "Builder ID" }],
+              methods: [{ type: "oauth", label: methodLabel }],
             },
           ],
         }),
@@ -83,6 +83,7 @@ function page() {
           defaults: {
             chat: "primary",
             subagent: "kiro-one",
+            project: "primary",
             job: "claude-one",
           },
           accounts: [
@@ -237,7 +238,7 @@ test("default account action does not open a model picker or alter chats", async
   );
   assert.deepEqual(
     [...selects].map((select) => select.value),
-    ["primary", "kiro-one", "claude-one"],
+    ["primary", "primary", "kiro-one", "claude-one"],
   );
   selects[1].value = "secondary";
   await selects[1].onchange();
@@ -245,7 +246,7 @@ test("default account action does not open a model picker or alter chats", async
   const posts = p.requests.filter((item) => item.options.method === "POST");
   assert.equal(posts.length, 1);
   assert.equal(posts[0].url, "/api/provider-profiles/secondary/default");
-  assert.equal(posts[0].options.body, '{"purpose":"subagent"}');
+  assert.equal(posts[0].options.body, '{"purpose":"project"}');
   assert.equal(p.win.document.querySelector('[role="dialog"]'), null);
 });
 
@@ -371,6 +372,36 @@ test("account selection works for each runtime without a provider-within-profile
   }
 });
 
+test("headless login completes while the dialog is dismissed", async (t) => {
+  const p = page("ChatGPT Pro/Plus (headless)");
+  const w = p.win;
+  t.after(() => w.close());
+  let poll, notice;
+  w.setTimeout = (fn) => {
+    poll = fn;
+  };
+  w.showAlert = (message) => {
+    notice = message;
+  };
+  await w.providerProfiles.add();
+  for (const label of ["Sign in", "Sign in", "Close"]) {
+    [...w.document.querySelectorAll("button")]
+      .find((b) => b.textContent === label)
+      .click();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.match(w.document.body.textContent, /Sign-in pending/);
+  assert.ok(!p.requests.some((r) => r.url.endsWith("/cancel")));
+  const fetch = w.fetch;
+  w.fetch = async (url, options) =>
+    url.endsWith("/authentication/flow")
+      ? { ok: true, json: async () => ({ status: "complete" }) }
+      : fetch(url, options);
+  await poll();
+  assert.match(notice, /signed in/);
+  assert.doesNotMatch(w.document.body.textContent, /Sign-in pending/);
+});
+
 test("adding an account binds its provider once and keeps the sign-in link visible while polling", async (t) => {
   const p = page();
   t.after(() => p.win.close());
@@ -405,8 +436,16 @@ test("adding an account binds its provider once and keeps the sign-in link visib
     .click();
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(
-    p.requests.some((item) => item.url.endsWith("/authentication/flow/cancel")),
+    !p.requests.some((item) =>
+      item.url.endsWith("/authentication/flow/cancel"),
+    ),
   );
+  assert.equal(dialog.isConnected, false);
+  [...p.win.document.querySelectorAll("button")]
+    .find((node) => node.textContent.includes("Sign-in pending"))
+    .click();
+  assert.equal(dialog.isConnected, true);
+  assert.equal(link.href, "https://auth.example/device");
 });
 
 test("inline launcher uses the chat default and overrides do not save defaults", async (t) => {

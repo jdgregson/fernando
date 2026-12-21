@@ -34,18 +34,18 @@ class ErrorRetryTests(unittest.TestCase):
             [{"type": "text", "text": "Continue"}],
         )
 
-    def test_rolling_limit_survives_success_and_allows_expired_retry(self):
-        with patch.object(acp.time, "time", return_value=1000):
-            for _ in range(4):
-                self.fail_turn()
-                self.session._dispatch({"id": 43, "result": {"stopReason": "end_turn"}})
+    def test_unavailable_and_generic_errors_share_one_retry_per_prompt(self):
+        self.session._is_prompting = True
+        self.session._dispatch(
+            {"id": 42, "error": {"message": "Model is not available"}}
+        )
+        self.assertEqual(self.session.history[-1]["text"], "Continue")
+        self.fail_turn()
+        self.session._send.assert_called_once()
+        self.session.send_prompt("New request")
+        self.fail_turn()
+        self.fail_turn()
         self.assertEqual(self.session._send.call_count, 3)
-        with patch.object(acp.time, "time", return_value=1299):
-            self.fail_turn()
-        self.assertEqual(self.session._send.call_count, 3)
-        with patch.object(acp.time, "time", return_value=1300):
-            self.fail_turn()
-        self.assertEqual(self.session._send.call_count, 4)
 
     def test_busy_or_unready_session_is_not_interrupted(self):
         self.session._is_prompting = True

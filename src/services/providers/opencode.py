@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import psutil
 import requests
+from src.services import custom_inference as inference
 
 from src.services.providers.base import (
     Capabilities,
@@ -52,6 +53,10 @@ class OpenCodeProvider(Provider):
         env.pop("OPENCODE_AUTH_CONTENT", None)
         env.update(environment(session.profile_id))
         config = {"permission": "allow", "enabled_providers": [account["provider"]]}
+        if account["provider"] == inference.ID:
+            config["provider"] = {
+                inference.ID: inference.provider(account, session.model)
+            }
         if session.model:
             config["model"] = session.model
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)

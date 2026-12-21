@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 import psutil
 import requests
+from src.services import custom_inference as inference
 
 from src.services.providers.base import configured_environment
 
@@ -17,7 +18,7 @@ from src.services.providers.base import configured_environment
 ROOT = Path.home() / ".local/share/fernando/provider-profiles"
 _lock = threading.RLock()
 _servers = {}
-PURPOSES = ("chat", "subagent", "job")
+PURPOSES = ("chat", "project", "subagent", "job")
 
 
 def _write(path, value):
@@ -125,6 +126,9 @@ def registry():
                 )
             value["version"] = 3
             _write(path, value)
+        if "project" not in value["launch_defaults"]:
+            value["launch_defaults"]["project"] = value["launch_defaults"]["chat"]
+            _write(path, value)
         return value
 
 
@@ -145,7 +149,7 @@ def require(profile_id, backend=None):
     return profile
 
 
-def create(name, backend="opencode", provider_id="openai"):
+def create(name, backend="opencode", provider_id="openai", *, setup=None):
     from src.services.providers import get_provider
 
     get_provider(backend)
@@ -157,6 +161,7 @@ def create(name, backend="opencode", provider_id="openai"):
         raise ValueError("Account provider must match its runtime")
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValueError("Account name must contain 1 to 80 characters")
+    custom = inference.settings(setup or {}) if provider_id == inference.ID else None
     with _lock:
         value = registry()
         profile_id = secrets.token_hex(8)
@@ -180,9 +185,24 @@ def create(name, backend="opencode", provider_id="openai"):
             "provider": provider_id,
             "default_model": None,
         }
+        if custom:
+            _write(inference.path(profile), custom)
         value["profiles"].append(profile)
         _write(ROOT / "profiles.json", value)
         return profile
+
+
+def update_inference(profile_id, data):
+    profile = require(profile_id)
+    if profile["provider"] != inference.ID:
+        raise ValueError("Select a custom inference account")
+    previous = inference.load(profile)
+    updated = inference.settings(data, previous)
+    with _lock:
+        require(profile_id)
+        if previous != inference.load(profile):
+            raise ValueError("Account changed. Reopen settings.")
+        _write(inference.path(profile), updated)
 
 
 def current_account(profile_id=None, backend="opencode", model=None):
@@ -227,7 +247,7 @@ def set_default(profile_id, purpose="chat"):
 
 def delete(profile_id):
     with _lock:
-        require(profile_id)
+        account = require(profile_id)
         value = registry()
         value["profiles"] = [
             profile for profile in value["profiles"] if profile["id"] != profile_id
@@ -236,6 +256,8 @@ def delete(profile_id):
             if selected == profile_id:
                 value["launch_defaults"][purpose] = None
         _write(ROOT / "profiles.json", value)
+        if account["provider"] == inference.ID:
+            inference.path(account).unlink()
 
 
 def set_default_model(profile_id, model):
@@ -319,6 +341,15 @@ def account_status(profile):
     from src.services.providers import get_provider
 
     backend = profile["backend"]
+    if profile["provider"] == inference.ID:
+        config = inference.load(profile)
+        return {
+            "connected": True,
+            "type": "Custom headers" if config["headers"] else "None",
+            "header_names": list(config["headers"]),
+            "url": config["url"],
+            "context": config["context"],
+        }
     if backend == "opencode":
         auth = credentials(profile["id"]).get(profile["provider"], {})
         return {
@@ -563,6 +594,13 @@ def providers():
             current = server(account["id"])
             available = current.request("GET", "/provider")
             methods = current.request("GET", "/provider/auth")
+            result.append(
+                {
+                    "backend": backend,
+                    "id": inference.ID,
+                    "name": "OpenCode · " + inference.NAME,
+                }
+            )
             result.extend(
                 {"backend": backend, "id": p["id"], "name": "OpenCode · " + p["name"]}
                 for p in available["all"]
@@ -575,6 +613,8 @@ def providers():
 
 def selected_model(profile_id, model):
     account = require(profile_id)
+    if account["provider"] == inference.ID:
+        return model or account["default_model"]
     if account["backend"] != "opencode" or (
         model and model.startswith(account["provider"] + "/")
     ):
@@ -588,6 +628,13 @@ def selected_model(profile_id, model):
 
 def models(profile_id):
     profile = require(profile_id)
+    if profile["provider"] == inference.ID:
+        return {
+            "models": [
+                {"id": inference.ID + "/" + model, "name": model}
+                for model in inference.discover(inference.load(profile))
+            ]
+        }
     if profile["backend"] != "opencode":
         from src.services.providers import get_provider
 

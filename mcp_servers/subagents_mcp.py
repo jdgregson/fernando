@@ -217,7 +217,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="spawn_subagent",
-            description="Spawn now or scheduled; use instead of writing cron. Recurring default resume starts one child now, then wakes that conversation, skipping busy checks. Fresh children require schedule_mode='spawn'. Manage either mode with manage_subagent_schedule; cancel when monitoring ends. Ending a turn does NOT cancel recurrence.",
+            description="For a project manager this launches an independent ACP chat in the same group, immediate only, using the chat default. Otherwise spawn now or scheduled; use instead of writing cron. Recurring default resume starts one child now, then wakes that conversation, skipping busy checks. Fresh children require schedule_mode='spawn'. Manage either mode with manage_subagent_schedule; cancel when monitoring ends. Ending a turn does NOT cancel recurrence.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -324,7 +324,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="list_subagents",
-            description="List all subagent tasks and their current status",
+            description="List subagent tasks and status. Project managers see all other active and sleeping ACP chats in their group, with session IDs for message_child.",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
@@ -343,7 +343,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="message_parent",
-            description="Queue a message for your parent; does not end your turn. Requires being a spawned child.",
+            description="Report to your parent, or for independent group chats, your current project manager. Does not end your turn.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -351,13 +351,17 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "The message to send to your parent agent",
                     },
+                    "project_manager": {
+                        "type": "boolean",
+                        "description": "If you also have a direct parent, set true to address the current project manager instead.",
+                    },
                 },
                 "required": ["message"],
             },
         ),
         Tool(
             name="message_child",
-            description="Message your child only: immediate when idle, queued when busy. Children consume queued messages with read_parent_messages.",
+            description="Message your child or, as project manager, any other ACP chat in your group. Wakes sleeping chats, queues when busy. Recipients use read_parent_messages.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -416,6 +420,23 @@ async def list_tools() -> list[Tool]:
 
 @concurrent_tool(app)
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    from src.services import groups
+
+    if name in ("list_subagents", "spawn_subagent") and groups.managed_group(
+        find_my_session_id()
+    ):
+        actor = find_my_session_id(require_acp=True)
+        req = urllib.request.Request(
+            "http://localhost:5000/api/acp/project_chat",
+            data=json.dumps({**arguments, "actor": actor, "action": name}).encode(),
+            headers={"Content-Type": "application/json", "X-API-Key": read_api_key()},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                result = json.load(response)
+        except urllib.error.HTTPError as error:
+            result = json.load(error)
+        return [TextContent(type="text", text=json.dumps(result))]
     if name == "list_agent_accounts":
         from src.services.provider_profiles import public_profiles, models
 
@@ -529,7 +550,11 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             req = urllib.request.Request(
                 "http://localhost:5000/api/acp/child_messages",
                 data=json.dumps(
-                    {"session_id": my_session, "message": arguments["message"]}
+                    {
+                        "session_id": my_session,
+                        "message": arguments["message"],
+                        "project_manager": arguments.get("project_manager") is True,
+                    }
                 ).encode(),
                 headers={
                     "Content-Type": "application/json",
@@ -543,10 +568,10 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         if not my_session:
             result = {"error": "Could not determine your session ID"}
         else:
-            from src.services.acp import is_child_of
+            from src.services.acp import message_parents
 
             child_id = arguments["session_id"]
-            if not is_child_of(child_id, my_session):
+            if my_session not in message_parents(child_id):
                 result = {"error": f"Session {child_id} is not your child"}
             else:
                 api_key = read_api_key()

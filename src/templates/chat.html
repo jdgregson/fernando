@@ -6,6 +6,8 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js" integrity="sha384-pcBjnGbkyKeOXaoFkmJiuR9E08/6gkmus6/Strimnxtl3uk0Hx23v345pWyC/MMr" crossorigin="anonymous"></script>
     <link rel="stylesheet" href="/static/css/modal.css">
+    <link rel="stylesheet" href="/static/css/panel-tabs.css">
+    <script src="/static/js/chat-header.js"></script>
     <link rel="stylesheet" href="/static/css/chat.css">
     <link rel="stylesheet" href="/static/css/openai-usage.css">
     <script src="/static/js/openai-usage.js"></script>
@@ -82,6 +84,19 @@
         </div>
     </form>
 
+    <div class="tool-modal-overlay" id="turnEditor" role="dialog" aria-modal="true" aria-labelledby="turnTitle">
+        <div class="tool-modal">
+            <div class="tool-modal-header"><span class="tool-modal-title" id="turnTitle"></span></div>
+            <div class="tool-modal-body">
+                <div class="sa-panel-tabs-wrapper" id="turnTabs" hidden><div class="sa-panel-tabs"></div></div>
+                <div class="tool-exec-params" id="turnFields"></div>
+                <div class="tool-exec-footer">
+                    <button type="button" class="tool-exec-back" id="turnCancel">Cancel</button>
+                    <button type="button" class="tool-exec-run" id="turnSave" disabled>Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="tool-modal-overlay" id="promptModalOverlay" role="dialog" aria-modal="true" aria-labelledby="promptModalTitle">
         <div class="tool-modal" onclick="event.stopPropagation()">
             <div class="tool-modal-header">
@@ -410,6 +425,7 @@
         const header = document.getElementById('chatHeader');
         const taskBar = document.getElementById('taskBar');
         if (!header || !groupColor) return;
+        header.classList.toggle('project-manager-header', !!window.frameElement?.closest('.group-dashboard [data-panel="manager"]'));
         const hex = groupColor.replace('#', '');
         const r = parseInt(hex.substring(0, 2), 16);
         const g = parseInt(hex.substring(2, 4), 16);
@@ -426,24 +442,10 @@
         }
         document.documentElement.style.setProperty('--group-btn-foreground', `rgb(${foreground}, ${foreground}, ${foreground})`);
         const br = 10, bg = 33, bb = 61;
-        const mr = Math.round(br * 0.8 + r * 0.2);
-        const mg = Math.round(bg * 0.8 + g * 0.2);
-        const mb = Math.round(bb * 0.8 + b * 0.2);
-        header.style.background = `rgb(${mr}, ${mg}, ${mb})`;
+        const borderColor = themeChatHeader(header, groupColor);
         const xr = 20, xg = 49, xb = 81;
-        const bdr = Math.round(xr * 0.6 + r * 0.4);
-        const bdg = Math.round(xg * 0.6 + g * 0.4);
-        const bdb = Math.round(xb * 0.6 + b * 0.4);
-        const borderColor = `rgb(${bdr}, ${bdg}, ${bdb})`;
         document.documentElement.classList.toggle('split-pane', Boolean(isSplit));
-        if (isSplit) {
-            header.style.border = 'none';
-            header.style.borderBottom = `1px solid ${borderColor}`;
-            if (taskBar) taskBar.classList.remove('with-side-borders');
-        } else {
-            header.style.border = `1px solid ${borderColor}`;
-            if (taskBar) taskBar.classList.add('with-side-borders');
-        }
+        if (taskBar) taskBar.classList.toggle('with-side-borders', !isSplit);
         document.documentElement.style.setProperty('--group-border-color', borderColor);
         const focusR = Math.round(xr * 0.2 + r * 0.8);
         const focusG = Math.round(xg * 0.2 + g * 0.8);
@@ -501,6 +503,7 @@
         if (_replayingHistory) return;
         updateResponseBorder(state);
         document.getElementById('status').className = 'status ' + state;
+        updateTurnActions();
         document.getElementById('statusText').textContent = text;
         const btn = document.getElementById('sendBtn');
         btn.style.color = state === 'working' ? '#fff' : '';
@@ -1261,6 +1264,37 @@
     let _historyReplayEvents = [];
     const chatImages = new ChatImages(document.getElementById('messages'), () => scrollToBottom());
 
+    const turnEditor = document.getElementById('turnEditor');
+    const turnSave = document.getElementById('turnSave');
+    const turnFields = document.getElementById('turnFields');
+    let savingTurn = false;
+    function updateTurnActions() {
+        const ready = document.getElementById('status').classList.contains('ready') && !savingTurn;
+        for (const action of document.querySelectorAll('[data-edit-turn]')) {
+            action.disabled = !ready || !action.editable;
+        }
+        const inputs = [...turnFields.children];
+        const changed = inputs.filter(input => input.value !== input.initial);
+        turnSave.disabled = !ready || !changed.length || changed.some(input => !input.value.trim());
+    }
+    function closeTurnEditor() {
+        if (!savingTurn) turnEditor.classList.remove('open');
+    }
+    bindModalBackdrop(turnEditor, closeTurnEditor);
+    document.getElementById('turnCancel').onclick = closeTurnEditor;
+    turnEditor.onkeydown = e => { if (e.key === 'Escape') closeTurnEditor(); };
+    turnFields.oninput = updateTurnActions;
+    turnSave.onclick = () => {
+        const edits = [...turnFields.children].filter(input => input.initial !== input.value)
+            .map(input => ({...input.range, text: input.value}));
+        savingTurn = true;
+        updateTurnActions();
+        socket.emit('acp_edit_turn', {session_id: sessionId, csrf_token: csrfToken, edits}, result => {
+            savingTurn = false;
+            updateTurnActions();
+            if (result.error) showAlert(result.error);
+        });
+    };
     function showMsgContextMenu(x, y, turnIndex, msgType, label, touch = false, target = label) {
         dismissMsgContextMenu();
         const menu = document.createElement('div');
@@ -1359,6 +1393,72 @@
         menu.appendChild(forkBtn);
         }
         const message = label.closest('.msg');
+        const tool = target.closest('.tool-call')?.editFields;
+        function addEditor(title, blocks) {
+        const edit = addTargetAction(title, '<path d="M12 20h9M16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z"/>', () => {
+            document.getElementById('turnTitle').textContent = title;
+            turnFields.replaceChildren(...blocks.map(block => {
+                const input = document.createElement('textarea');
+                input.rows = 10;
+                input.setAttribute('aria-label', block.tab || title);
+                const original = msgType === 'user' ? block.promptText : block._rawMarkdown;
+                input.range = {...block.editRange, original};
+                input.value = msgType === 'user' ? original.replace(/^\[Pane context:.*\]\n/, '') : original;
+                input.initial = input.value;
+                return input;
+            }));
+            const tabs = document.getElementById('turnTabs');
+            tabs.hidden = !tool;
+            const inputs = [...turnFields.children];
+            tabs.firstElementChild.replaceChildren(...(tool ? blocks : []).map((block, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'sa-tab';
+                button.textContent = block.tab;
+                button.onclick = () => {
+                    inputs.forEach((input, i) => {
+                        input.hidden = i !== index;
+                        const tab = tabs.firstElementChild.children[i];
+                        tab.classList.toggle('active', i === index);
+                        tab.setAttribute('aria-pressed', String(i === index));
+                    });
+                };
+                return button;
+            }));
+            if (tool) tabs.firstElementChild.firstChild.click();
+            turnEditor.classList.add('open');
+            updateTurnActions();
+            turnFields.firstChild.focus();
+        });
+        edit.dataset.editTurn = '';
+        edit.editable = blocks.length && blocks.every(block => block.editRange);
+        edit.disabled = !edit.editable || !document.getElementById('status').classList.contains('ready') || savingTurn;
+        if (blocks.some(block => block.revisions)) {
+            addTargetAction(tool ? `View ${title.slice(5)} history` : 'View edit history', '<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l4 2"/>', () => {
+                const times = [...new Set(blocks.flatMap(block => (block.revisions || []).map(r => r.ts)))].sort((a,b) => a-b);
+                const versions = [0, ...times].map((time, index) => {
+                    const text = blocks.map(block => (block.tab ? block.tab + '\n' : '') + (block.revisions?.find(r => r.ts > time)?.previous ?? block.promptText ?? block._rawMarkdown)).join('\n\n');
+                    const change = blocks.flatMap(block => block.revisions || []).find(r => r.ts === time);
+                    const heading = change ? `Revision ${index} · ${new Date(time * 1000).toLocaleString([], {hour12:false})} · ${change.session_id}` : 'Original';
+                    return heading + (index === times.length ? ' · Current' : '') + '\n\n' + text.replace(/^\[Pane context:.*\]\n/, '');
+                });
+                const {body} = showContinuationModal('', 'Edit history');
+                for (const version of versions.reverse()) {
+                    const card = document.createElement('div');
+                    card.className = 'edit-history-card';
+                    card.textContent = version;
+                    body.appendChild(card);
+                }
+            });
+        }
+        }
+        if (tool) {
+            addEditor('Edit tool call', [tool.rawInput, tool.rawOutput].filter(Boolean));
+        } else if (msgType === 'user') {
+            addEditor('Edit prompt', [message]);
+        } else {
+            addEditor('Edit response', [...message.querySelectorAll(':scope > .msg-content')].filter(block => block._rawMarkdown));
+        }
         if (msgType === 'assistant') {
             const copyIcon = '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/>';
             const contentBlocks = () => Array.from(message.querySelectorAll(':scope > .msg-content'));
@@ -3498,14 +3598,25 @@
         });
     }
 
+    function toolResultText(result) {
+        if (typeof result === 'string') return result;
+        if (typeof result?.output === 'string') return result.output;
+        const blocks = result?.items ?? result?.content ?? result;
+        if (!Array.isArray(blocks)) return;
+        const values = blocks.map(b => b.Json ?? b.Text ?? b.text ?? b.data).filter(v => v != null);
+        if (values.length === 1) return toolResultText(values[0]);
+    }
+
     function processEvent(data) {
         const event = data.event;
         const start = event.history_start;
         const end = event.history_end ?? start;
         if (data.seq !== undefined && Number.isSafeInteger(end)) historyOffset = Math.max(historyOffset, end + 1);
-        renderEvent(data);
         const update = event.params?.update;
         const kind = update?.sessionUpdate;
+        if (kind === 'tool_call' && update.status === 'pending' &&
+            ['completed', 'failed'].includes(toolCalls[update.toolCallId]?.status)) return;
+        renderEvent(data);
         let element = null;
         if (['user_prompt', 'continuation', 'agent_message'].includes(event.type) || kind === 'user_message_chunk') {
             element = _messagesEl.lastElementChild;
@@ -3517,10 +3628,43 @@
             element = toolCalls[update.toolCallId]?.div;
         }
         searchNavigation.register(event, element, start, end);
+        if (element && Number.isSafeInteger(start)) {
+            if (event.type === 'user_prompt') {
+                element.promptText = event.text;
+                element.editRange = {start, end};
+            } else if (kind === 'agent_message_chunk' && update.content?.type === 'text') {
+                element.editRange = {start: element.editRange?.start ?? start, end};
+            }
+            if (kind === 'tool_call' || kind === 'tool_call_update') {
+                const fields = element.editFields ??= {};
+                for (const field of ['rawInput', 'rawOutput']) {
+                    const value = update[field];
+                    if (value == null) continue;
+                    if (field === 'rawInput' && fields.rawInput && !Object.keys(value).length) continue;
+                    const format = v => field === 'rawInput' ? JSON.stringify(v, null, 2) : toolResultText(v);
+                    const text = format(value);
+                    if (text === undefined) continue;
+                    const revisions = event.revisions?.filter(r => r.field === field).map(r => ({...r, previous: format(r.previous)}));
+                    fields[field] = {tab: field === 'rawInput' ? 'Input' : 'Output', _rawMarkdown: text, editRange: {start, end, field}, revisions: revisions?.length ? revisions : null};
+                }
+            }
+            if (event.revisions?.length) {
+                element.revisions = event.revisions;
+                const label = element.closest('.msg').querySelector('.msg-label');
+                if (!label.querySelector('[data-edited]')) {
+                    const marker = document.createElement('span');
+                    marker.className = 'msg-ts';
+                    marker.dataset.edited = '';
+                    marker.textContent = '· Edited';
+                    label.insertBefore(marker, label.querySelector('.msg-actions-button'));
+                }
+            }
+        }
     }
 
     function renderEvent(data) {
         const evt = data.event;
+        if (evt.type === 'history_edited') return window.location.reload();
 
         if (evt.type === 'authorization_request') {
             if (!_replayingHistory) showAuthorizationRequest(evt);

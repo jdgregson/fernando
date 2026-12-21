@@ -13,6 +13,7 @@ RUNTIME_ENDPOINTS = frozenset(
         "web.api_auth_check",
         "web.api_test_acp_command",
         "web.api_spawn_subagent",
+        "web.api_project_chat",
         "web.api_subagent_schedule",
         "web.api_send_continuation",
         "web.api_chat_resume",

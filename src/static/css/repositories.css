@@ -29,6 +29,13 @@
 .repository-form .repository-field[hidden] { display: none; }
 .repository-form .repository-field:has(+ .repository-error:not([hidden])) { margin-bottom: 6px; }
 .repository-form .repository-error { margin: 0 0 16px; }
+.inference-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-bottom: 16px; }
+.repository-form .inference-header .repository-field { margin: 0; min-width: 0; }
+.inference-header input { min-width: 0; width: 100%; box-sizing: border-box; }
+@media (max-width: 520px) {
+  .inference-header { grid-template-columns: minmax(0, 1fr) auto; }
+  .inference-header label:first-child { grid-column: 1 / -1; }
+}
 .repository-dialog .settings-label { color: #a8bbce; line-height: 1.5; margin-bottom: 8px; }
 .provider-account-facts { margin: 0 0 20px; }
 .provider-account-facts dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }

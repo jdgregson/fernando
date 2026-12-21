@@ -51,7 +51,10 @@ def load(session_id, ancestors=()):
         parent = load(ref["session_id"], (*ancestors, session_id))
         if count > len(parent):
             raise ValueError("Referenced history is incomplete")
-        return parent[:count] + events[1:]
+        inherited = parent[:count]
+        for index, event in ref.get("overrides", {}).items():
+            inherited[int(index)] = event
+        return inherited + events[1:]
 
 
 def fork(source_id, new_id, event_count):
@@ -103,6 +106,8 @@ def collapse_replay(events):
                 continue
             if not chunks:
                 metadata["history_start"] = event["history_start"]
+                if event.get("revisions"):
+                    metadata["revisions"] = event["revisions"]
             metadata["history_end"] = event["history_end"]
             chunks.append(content["text"])
             continue

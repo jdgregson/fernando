@@ -263,6 +263,55 @@ def api_opencode_models():
     return _provider_models_response("opencode")
 
 
+@bp.route("/api/acp/project_chat", methods=["POST"])
+def api_project_chat():
+    if not _check_api_key():
+        return {"error": "Unauthorized"}, 401
+    from src.services import groups
+
+    data = request.get_json()
+    actor = data["actor"]
+    state = groups.get_all()
+    members = state["session_groups"]
+    gid = members.get("chat:" + actor)
+    group = next((g for g in state["groups"] if g["id"] == gid), None)
+    if not group or not group.get("manager_id") or not acp_manager.get_session(actor):
+        return {"error": "No active project manager in this group"}, 403
+    manager = group["manager_id"]
+    action = data["action"]
+    if actor != manager:
+        return {"error": "Only the project manager can perform this action"}, 403
+    if action == "list_subagents":
+        return [
+            dict(
+                session_id=s["id"],
+                name=s["name"],
+                status=s["status"],
+                loaded=s["loaded"],
+            )
+            for s in acp_manager.list_sessions()
+            if s["id"] != actor and members.get("chat:" + s["id"]) == gid
+        ]
+    if action != "spawn_subagent" or data.get("group_id") not in (None, "", gid):
+        return {"error": "Can only launch chats in this project"}, 403
+    if (
+        data.get("at_schedule")
+        or data.get("cron_schedule")
+        or data.get("schedule_mode") == "resume"
+    ):
+        return {"error": "Project managers can only launch immediate ACP chats"}, 400
+    task = data["task"].strip()
+    if not task:
+        return {"error": "Empty task"}, 400
+    from src.services.group_dashboard import launch_agent
+
+    try:
+        sid = launch_agent(acp_manager, gid, task, data)
+    except (ValueError, OSError) as error:
+        return {"error": str(error)}, 400
+    return {"session_id": sid, "group_id": gid, "kind": "chat", "status": "starting"}
+
+
 @bp.route("/api/spawn_subagent", methods=["POST"])
 def api_spawn_subagent():
     if not _check_api_key():
@@ -273,6 +322,10 @@ def api_spawn_subagent():
         )
     data = request.get_json(force=True)
     from src.services.subagent_core import schedule_guard, prepare_scheduled_spawn
+    from src.services import groups
+
+    if groups.managed_group(data.get("parent_session_id")):
+        return {"error": "Project managers cannot create child agents"}, 403
 
     with schedule_guard():
         try:
@@ -710,12 +763,20 @@ def api_acp_child_messages():
     message = data.get("message")
     if not isinstance(child_id, str) or not isinstance(message, str) or not message:
         return {"error": "Missing session_id or message"}, 400
-    parent_id = get_parent(child_id)
+    from src.services.groups import project_parent
+
+    parent_id = None if data.get("project_manager") else get_parent(child_id)
+    if not parent_id:
+        parent_id = project_parent(child_id)
+        if parent_id and not acp_manager.get_session(child_id):
+            return {"error": "Inactive sender"}, 403
     if not parent_id:
         return {"error": "Session has no parent"}, 403
     session = acp_manager.get_session(parent_id)
     if not session:
         return {"error": "Parent session not found"}, 404
+    if not session.is_loaded:
+        acp_manager.reload_session(parent_id)
     message_id = session.receive_child_message(child_id, message)
     return {"ok": True, "message_id": message_id, "parent_session": parent_id}
 
@@ -768,13 +829,15 @@ def api_acp_agent_message():
             400,
             {"Content-Type": "application/json"},
         )
+    from src.services.acp import message_parents
+
+    if from_session not in message_parents(session_id) or not acp_manager.get_session(
+        from_session
+    ):
+        return {"error": "Not a messaging parent of this session"}, 403
     session = acp_manager.get_session(session_id)
     if not session:
-        return (
-            json.dumps({"error": "Session not found"}),
-            404,
-            {"Content-Type": "application/json"},
-        )
+        return {"error": "Session not found"}, 404
     if not session.ready:
         return (
             json.dumps({"error": "Session not ready"}),

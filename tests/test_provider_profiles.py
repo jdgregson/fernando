@@ -159,7 +159,74 @@ class ProfileTests(unittest.TestCase):
         ):
             result = profiles.providers()
         server.assert_called_once_with("existing")
-        self.assertEqual(len(result["providers"]), 3)
+        self.assertEqual(len(result["providers"]), 4)
+        self.assertIn("custom-inference", [p["id"] for p in result["providers"]])
+
+    @patch("requests.Session.get")
+    def test_custom_inference_account(self, get):
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = {"data": [{"id": "org/model"}]}
+        data = dict(
+            url="https://example.org/v1/",
+            headers={
+                "X-Project": "fixture-id",
+                "Authorization": "Bearer fixture-token",
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "context"):
+            profiles.create("Local", provider_id="custom-inference", setup=data)
+        get.assert_not_called()
+        account = profiles.create(
+            "Local", provider_id="custom-inference", setup=dict(data, context=32000)
+        )
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+        self.assertEqual(get.call_args.args[0], "https://example.org/v1/models")
+        pid = account["id"]
+        self.assertEqual(get.call_args.kwargs["headers"], data["headers"])
+        model = "custom-inference/org/model"
+        profiles.set_default_model(pid, model)
+        self.assertEqual(profiles.launch_selection(pid)["model"], model)
+        profiles.update_inference(pid, dict(url="https://other.org", context=16384))
+        provider = profiles.inference.provider(account, model)
+        self.assertEqual(provider["models"]["org/model"]["limit"]["context"], 16384)
+        self.assertEqual(provider["models"]["org/model"]["limit"]["output"], 4096)
+        self.assertEqual(provider["options"]["baseURL"], "https://example.org/v1")
+        self.assertEqual(provider["options"]["headers"], data["headers"])
+        public = json.dumps(
+            [
+                profiles.account_status(account),
+                profiles.registry(),
+                profiles.models(pid),
+            ]
+        )
+        self.assertNotIn("fixture-token", public)
+        self.assertNotIn("fixture-id", public)
+        profiles.update_inference(
+            pid,
+            dict(
+                context=16384, headers={"Authorization": None, "X-Project": "changed"}
+            ),
+        )
+        self.assertEqual(
+            get.call_args.kwargs["headers"],
+            {"Authorization": "Bearer fixture-token", "X-Project": "changed"},
+        )
+        profiles.update_inference(pid, dict(context=16384, headers={}))
+        self.assertEqual(
+            profiles.inference.provider(account, model)["options"]["headers"], {}
+        )
+        profiles.delete(pid)
+        self.assertFalse(profiles.inference.path(account).exists())
+
+    def test_custom_header_validation(self):
+        for headers in (
+            {"Host": "example.org"},
+            {"X-Test": "a\nb"},
+            {"x": "a", "X": "b"},
+            {"New": None},
+        ):
+            with self.assertRaises(ValueError):
+                profiles.inference.request_headers(headers, {})
 
     def test_job_migration_preserves_worker_reviewer_and_draft_bindings(self):
         from src.services.jobs import JobStore

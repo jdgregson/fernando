@@ -38,8 +38,8 @@ def events(root, session_id, ancestors=()):
                 for parent in itertools.islice(
                     events(root, event["session_id"], (*ancestors, session_id)), count
                 ):
+                    yield event.get("overrides", {}).get(str(inherited), parent)
                     inherited += 1
-                    yield parent
                 if inherited != count:
                     raise ValueError("Referenced history is incomplete")
             else:
@@ -54,6 +54,8 @@ def strings(value):
         if value.get("type") in ("image", "audio"):
             return
         for key, child in value.items():
+            if key == "revisions":
+                continue
             yield key
             yield from strings(child)
     elif isinstance(value, list):

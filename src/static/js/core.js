@@ -239,11 +239,14 @@ function showAlert(message) {
   });
 }
 
-function showConfirm(message) {
+function showConfirm(message, accept = "OK", decline = "Cancel") {
   return new Promise((resolve) => {
     document.getElementById("alertMessage").textContent = message;
-    document.getElementById("alertButtons").innerHTML =
-      '<button class="cancel" onclick="closeAlert(false)">Cancel</button><button onclick="closeAlert(true)">OK</button>';
+    const buttons = document.getElementById("alertButtons");
+    buttons.innerHTML =
+      '<button class="cancel" onclick="closeAlert(false)"></button><button onclick="closeAlert(true)"></button>';
+    buttons.firstElementChild.textContent = decline;
+    buttons.lastElementChild.textContent = accept;
     document.getElementById("alertModal").classList.add("open");
     window.alertResolve = resolve;
   });

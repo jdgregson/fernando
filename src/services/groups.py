@@ -39,6 +39,31 @@ def get_session_groups():
         return data.get("session_groups", {})
 
 
+def managed_group(session_id):
+    if session_id:
+        return next(
+            (g for g in list_groups() if g.get("manager_id") == session_id), None
+        )
+
+
+def project_parent(session_id):
+    state = get_all()
+    members = state["session_groups"]
+    gid = members.get("chat:" + session_id)
+    if not gid:
+        return None
+    for group in state["groups"]:
+        if group["id"] == gid:
+            manager = group.get("manager_id")
+            if (
+                manager
+                and manager != session_id
+                and members.get("chat:" + manager) == gid
+            ):
+                return manager
+    return None
+
+
 def get_all():
     with _lock:
         data = _load()

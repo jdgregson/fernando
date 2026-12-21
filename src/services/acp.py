@@ -152,6 +152,12 @@ def is_child_of(child_id, parent_id):
         return lineage.get(child_id, {}).get("parent") == parent_id
 
 
+def message_parents(session_id):
+    from src.services.groups import project_parent
+
+    return {get_parent(session_id), project_parent(session_id)} - {None}
+
+
 def _get_message_queue_path(parent_id):
     return os.path.join(CHILD_MESSAGES_DIR, f"{parent_id}.json")
 
@@ -316,8 +322,6 @@ class ACPSession:
         self._has_unread = False
         self._flushed = 0
         self._retry_count = 0
-        self._max_retries = 5
-        self._retry_backoff_base = 5
         self._retry_pending = False
         self._reloading = False
         self._exit_recovery_used = False
@@ -331,6 +335,7 @@ class ACPSession:
             transient = event.get("type") in {
                 "mcp_status",
                 "session_loading",
+                "history_edited",
                 "session_ready",
                 "session_working",
                 "session_ended",
@@ -540,15 +545,13 @@ class ACPSession:
                 logger.warning(f"[{self.id}] send_prompt called but session not ready")
                 return
             if error_retry:
-                now = time.time()
-                retries = sum(
-                    event.get("type") == "user_prompt"
-                    and event.get("error_retry", False)
-                    and now - event.get("ts", 0) < 300
-                    for event in self.history
-                )
-                if not self._alive or self._is_prompting or retries >= 3:
+                if not self._alive or self._is_prompting:
                     return
+                for event in reversed(self.history):
+                    if event.get("type") == "user_prompt":
+                        if event.get("error_retry"):
+                            return
+                        break
             if initial_only and (
                 self._is_prompting
                 or any(
@@ -692,14 +695,14 @@ class ACPSession:
 
     def read_parent_messages(self):
         with self._lock:
-            parent_id = get_parent(self.id)
-            if not parent_id:
+            parents = message_parents(self.id)
+            if not parents:
                 return []
             messages = [
                 dict(message)
                 for message in self._agent_message_queue
                 if message["type"] == "agent_message_queued"
-                and message.get("from") == parent_id
+                and message.get("from") in parents
                 and "child_message_id" not in message
                 and "inbound_message_id" not in message
             ]
@@ -794,7 +797,7 @@ class ACPSession:
         self.publish_update({"type": "session_status", "status": self.get_status()})
         self._last_activity = time.time()
         prefixed = f"[AGENT MESSAGE from {queued['from']}] {queued['text']}"
-        if queued["from"] == get_parent(self.id):
+        if queued["from"] in message_parents(self.id):
             prefixed += "\n\nUse read_parent_messages() to consume any additional queued parent instructions before acting."
         evt = {**queued, "type": "agent_message", "ts": time.time()}
         self.publish_update(evt)
@@ -938,6 +941,22 @@ class ACPSession:
                 from src.services.context_templates import registered_server_names
 
                 names = tuple(registered_server_names())
+                if getattr(self, "manager_group", None):
+                    from src.services.group_dashboard import manager_context
+
+                    notice = manager_context(self)
+                    if notice:
+                        params = msg["params"]
+                        msg = {
+                            **msg,
+                            "params": {
+                                **params,
+                                "prompt": [
+                                    {"type": "text", "text": notice},
+                                    *params["prompt"],
+                                ],
+                            },
+                        }
                 if names != self._mcp_server_names:
                     update = {
                         "type": "text",
@@ -1150,15 +1169,6 @@ class ACPSession:
                 return
         self.publish_update({"type": "session_ended"})
 
-    def _retry_policy_once(self):
-        for event in reversed(self.history):
-            if event.get("type") != "user_prompt":
-                continue
-            if event.get("error_retry"):
-                return
-            break
-        self.send_prompt("Continue", error_retry=True)
-
     def _stderr_loop(self, process):
         pending = b""
         try:
@@ -1213,38 +1223,6 @@ class ACPSession:
             self.publish_update(
                 {"type": "system_message", "text": f"Auto-reload failed: {e}"}
             )
-
-    def _retry_after_unavailable(self):
-        self._retry_count += 1
-        self._retry_pending = True
-        delay = self._retry_backoff_base * (2 ** (self._retry_count - 1))
-        logger.info(
-            f"[{self.id}] Model unavailable, retry {self._retry_count}/{self._max_retries} in {delay}s"
-        )
-        self.publish_update(
-            {
-                "type": "system_message",
-                "text": f"Model unavailable. Retrying ({self._retry_count}/{self._max_retries}) in {delay}s...",
-            }
-        )
-        time.sleep(delay)
-        if not self._alive or not self.acp_session_id or not self._retry_pending:
-            self._retry_pending = False
-            return
-        self._retry_pending = False
-        self._is_prompting = True
-        self._last_activity = time.time()
-        self._send(
-            {
-                "jsonrpc": "2.0",
-                "id": self._get_id(),
-                "method": "session/prompt",
-                "params": {
-                    "sessionId": self.acp_session_id,
-                    "prompt": [{"type": "text", "text": "continue"}],
-                },
-            }
-        )
 
     def _dispatch(self, msg):
         msg_id = msg.get("id")
@@ -1304,34 +1282,6 @@ class ACPSession:
             err_json = json.dumps(err)
             cyber_rejection = is_cyber_policy_rejection(err_json)
             quota_exhausted = is_quota_exhausted(err_json)
-            if (
-                "is not available" in err_text
-                and not cyber_rejection
-                and not quota_exhausted
-            ):
-                if self._retry_count < self._max_retries:
-                    threading.Thread(
-                        target=self._retry_after_unavailable, daemon=True
-                    ).start()
-                else:
-                    logger.warning(
-                        f"[{self.id}] Model unavailable: max retries ({self._max_retries}) exhausted"
-                    )
-                    self._retry_count = 0
-                    self.publish_update(
-                        {
-                            "type": "system_message",
-                            "text": f"Model unavailable after {self._max_retries} retries. Send any message to try again.",
-                        }
-                    )
-                    error_evt = {
-                        "type": "acp_error",
-                        "error": err_text,
-                        "ts": time.time(),
-                    }
-                    self.publish_update(error_evt)
-                    self.send_prompt("Continue", error_retry=True)
-                return
             self._retry_count = 0
             error_evt = {
                 "type": "acp_error",
@@ -1343,7 +1293,7 @@ class ACPSession:
                 self._retry_pending = False
                 return
             if is_policy_rejection(err_json):
-                self._retry_policy_once()
+                self.send_prompt("Continue", error_retry=True)
                 return
             if "Transport" in err_text and "closed" in err_text:
                 logger.error(
@@ -1515,6 +1465,9 @@ class ACPManager:
         use_template_prompt=True,
         profile_id=None,
         purpose="chat",
+        manager_ready=None,
+        manager_prompt=None,
+        assignment=None,
     ):
         from src.services.provider_profiles import launch_selection
 
@@ -1556,6 +1509,22 @@ class ACPManager:
         with self._lock:
             self.sessions[session_id] = session
         initial_prompt = snapshot["initial_prompt"] if use_template_prompt else None
+        if assignment:
+            initial_prompt = "\n\n".join(filter(None, (initial_prompt, assignment)))
+        if manager_ready:
+            session.manager_group = group_id
+            session.display_name = "Project Manager"
+            self._start_new(
+                session_id,
+                session,
+                initial_prompt if manager_prompt is None else manager_prompt,
+                manager_ready,
+            )
+            if self.get_session(session_id) is not session:
+                raise ValueError(
+                    "Project Manager failed to start. Check the provider and account."
+                )
+            return session_id
         threading.Thread(
             target=self._start_new,
             args=(session_id, session, initial_prompt),
@@ -1563,7 +1532,7 @@ class ACPManager:
         ).start()
         return session_id
 
-    def _start_new(self, session_id, session, initial_prompt=None):
+    def _start_new(self, session_id, session, initial_prompt=None, manager_ready=None):
         try:
             if self.get_session(session_id) is not session:
                 return
@@ -1576,6 +1545,8 @@ class ACPManager:
             session._reloading = False
             self._save()
             self._save_pid_map()
+            if manager_ready:
+                manager_ready(session, initial_prompt)
             session.publish_update({"type": "session_ready"})
             if initial_prompt:
                 session.send_prompt(
@@ -1608,6 +1579,11 @@ class ACPManager:
         if group:
             fields["group_name"] = json.dumps(group["name"], ensure_ascii=False)
             fields["group_id"] = group_id
+            if group.get("notebook"):
+                fields["group_notebook"] = (
+                    f'{json.dumps(group["notebook"])} (default for “the notebook” even when closed; '
+                    'use notes tools for relevant pages, Tasks for action items and Project Status for progress)'
+                )
             from src.services.jobs import store as job_store
 
             jobs = [
@@ -1649,6 +1625,13 @@ class ACPManager:
         continuation = _pop_continuation()
         restarting = set(_restart_sessions())
         saved = _load_sessions_map()
+        from src.services import groups
+
+        managers = {
+            g["manager_id"]: g["id"]
+            for g in groups.list_groups()
+            if g.get("manager_id")
+        }
         for fernando_id, info in saved.items():
             session_continuation = continuation
             if fernando_id in restarting and (
@@ -1679,6 +1662,7 @@ class ACPManager:
                 info.get("last_interaction", 0) if isinstance(info, dict) else 0
             )
             session.display_name = name
+            session.manager_group = managers.get(fernando_id)
             session.context_snapshot = (
                 info.get("context_snapshot") if isinstance(info, dict) else None
             )
@@ -2195,6 +2179,45 @@ class ACPManager:
             args=(session_id, session, session.acp_session_id),
             daemon=True,
         ).start()
+
+    def edit_turn(self, session_id, edits):
+        from src.services import turn_edits
+
+        if (
+            not isinstance(edits, list)
+            or not edits
+            or not all(isinstance(e, dict) for e in edits)
+        ):
+            raise ValueError("Invalid edits")
+        session = self.get_session(session_id)
+        if not session:
+            raise ValueError("Chat not found")
+        with session._lock:
+            if (
+                not session.ready
+                or session._reloading
+                or session._is_prompting
+                or session._retry_pending
+                or not session.is_loaded
+            ):
+                raise ValueError("Wait for the agent to be ready.")
+            session._reloading = True
+            session.ready = False
+            session._recording = False
+            session._broadcasting = False
+        session.publish_update({"type": "session_loading"})
+        try:
+            if session.backend != "opencode":
+                session._stop_process()
+            turn_edits.save(session, edits)
+            session.publish_update({"type": "history_edited"})
+        finally:
+            session.stop()
+            threading.Thread(
+                target=self._load_existing,
+                args=(session_id, session, session.acp_session_id),
+                daemon=True,
+            ).start()
 
     def restart_session(self, session_id):
         session = self.get_session(session_id)

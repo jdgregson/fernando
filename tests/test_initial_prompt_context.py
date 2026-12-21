@@ -55,6 +55,26 @@ class InitialPromptContextTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_project_notebook_follows_membership_without_opening_it(self):
+        manager = object.__new__(acp.ACPManager)
+        manager._lock = threading.Lock()
+        manager._pane_contexts = {}
+        session = Mock(_prompt_fields={})
+        group = {"id": "g", "name": "Project"}
+        data = {"groups": [group], "session_groups": {"chat:self": "g"}}
+        with patch("src.services.groups.get_all", return_value=data):
+            context = manager._initial_prompt_context
+            self.assertNotIn("group_notebook", context("self", session))
+            group["notebook"] = "adopted"
+            self.assertIn('group_notebook: "adopted"', context("self", session))
+            manager.set_pane_context("browser", ["self"], {"pane2": "notebook:other"})
+            self.assertNotIn("group_notebook", context("self", session))
+            group["notebook"] = "replacement"
+            self.assertIn('group_notebook: "replacement"', context("self", session))
+            self.assertNotIn("group_notebook", context("self", session))
+            data["session_groups"].clear()
+            self.assertIn("group_notebook: removed", context("self", session))
+
     def test_initial_turn_includes_live_group_context_without_panes(self):
         manager = object.__new__(acp.ACPManager)
         manager._lock = threading.Lock()

@@ -811,7 +811,11 @@ const paneController = {
       this.get(pane).surface !== "browser"
     )
       return;
-    const adapter = this.adapter(this.sessionKey(pane));
+    const surface = this.adapter(this.sessionKey(pane));
+    const adapter =
+      surface?.type === "group" && frame.closest(".group-dashboard")
+        ? this.sessionTypes.get("chat")
+        : surface;
     if (message.event === "session-references") {
       sessionReferenceHost.resolve(pane, message.payload?.references);
     } else if (message.event === "session-reference-reveal") {
@@ -1095,35 +1099,82 @@ const paneController = {
   },
 
   bindContextMenu(item, showMenu) {
+    let touching = false;
     item.addEventListener("contextmenu", function (e) {
       e.preventDefault();
-      showMenu(e, e.clientX, e.clientY);
+      if (!touching && e.pointerType !== "touch")
+        showMenu(e, e.clientX, e.clientY);
     });
-    let holdTimer = null;
-    let touchMoved = false;
     item.addEventListener(
       "touchstart",
-      function (e) {
-        touchMoved = false;
-        holdTimer = setTimeout(() => {
-          if (!touchMoved) {
-            holdTimer = "fired";
-            showMenu(e, e.touches[0].clientX, e.touches[0].clientY);
-          }
+      (event) => {
+        if (
+          touching ||
+          event.touches.length !== 1 ||
+          event.target.closest(
+            ".group-color-dot,button,input,textarea,.parent-chevron",
+          )
+        )
+          return;
+        touching = true;
+        const draggable = item.draggable;
+        item.draggable = false;
+        const start = event.touches[0];
+        const controller = new AbortController();
+        const options = {
+          signal: controller.signal,
+          passive: false,
+          capture: true,
+        };
+        let held = false,
+          drag;
+        const timer = setTimeout(() => {
+          if (!item.isConnected) return;
+          held = true;
+          if (draggable) item.classList.add("sidebar-lift");
+          showMenu(event, start.clientX, start.clientY);
         }, 500);
+        function finish(e) {
+          clearTimeout(timer);
+          controller.abort();
+          touching = false;
+          item.draggable = draggable;
+          item.classList.remove("sidebar-lift");
+          if (held && e.cancelable) e.preventDefault();
+          if (held && e.type !== "touchend") dismissContextMenus();
+          if (drag) drag.finish(e.type === "touchend");
+        }
+        window.addEventListener(
+          "touchmove",
+          (e) => {
+            const point = e.touches[0];
+            if (held && e.cancelable) e.preventDefault();
+            if (
+              !drag &&
+              Math.hypot(
+                point.clientX - start.clientX,
+                point.clientY - start.clientY,
+              ) < 12
+            )
+              return;
+            if (!held) return finish(e);
+            if (!draggable) return;
+            if (!drag) {
+              dismissContextMenus();
+              drag = startSidebarTouchDrag(item, start);
+            }
+            drag.move(point);
+          },
+          options,
+        );
+        for (const type of ["touchend", "touchcancel", "touchstart", "blur"])
+          window.addEventListener(type, finish, {
+            ...options,
+            capture: type !== "blur",
+          });
       },
       { passive: true },
     );
-    item.addEventListener("touchend", function (e) {
-      if (holdTimer === "fired") e.preventDefault();
-      else clearTimeout(holdTimer);
-      holdTimer = null;
-    });
-    item.addEventListener("touchmove", function () {
-      touchMoved = true;
-      if (holdTimer === "fired") dismissContextMenus();
-      else clearTimeout(holdTimer);
-    });
   },
 };
 

@@ -103,6 +103,7 @@ window.providerProfiles = (() => {
     view.status.textContent = error.message;
     view.status.classList.add("repository-error");
   }
+  const backgroundLogins = new Map();
   async function render() {
     const container = document.getElementById("authenticatedProfiles");
     if (!container) return;
@@ -113,12 +114,14 @@ window.providerProfiles = (() => {
     const data = await request(base);
     if (generation !== renderGeneration) return;
     container.replaceChildren();
+    for (const resume of backgroundLogins.values()) container.append(resume);
     const accounts = data.accounts.filter((account) => account.connected);
     const defaults = document.getElementById("accountLaunchDefaults");
     if (defaults) {
       defaults.replaceChildren();
       for (const [purpose, label] of [
         ["chat", "ACP chats"],
+        ["project", "Projects"],
         ["subagent", "Subagents"],
         ["job", "Jobs"],
       ]) {
@@ -320,10 +323,15 @@ window.providerProfiles = (() => {
         );
     }
     view.field(details);
-    const reconnect = element("button", "Sign in again");
+    const custom = account.provider === "custom-inference";
+    const reconnect = element(
+      "button",
+      custom ? "Edit endpoint settings" : "Sign in again",
+    );
     reconnect.onclick = () => {
       view.overlay.remove();
-      connectProfile(account);
+      if (custom) inferenceSetup(account, true);
+      else connectProfile(account);
     };
     view.actions.prepend(reconnect);
     const model = element("select");
@@ -376,6 +384,96 @@ window.providerProfiles = (() => {
         });
     };
   }
+  function inferenceSetup(account, editing) {
+    const view = dialog("Custom OpenAI-compatible");
+    function input(label, type, value = "") {
+      const node = element("input");
+      node.type = type;
+      node.value = value;
+      node.autocomplete = type === "password" ? "new-password" : "off";
+      view.field(field(label, node));
+      return node;
+    }
+    const url = input("API base URL", "url", account.url);
+    url.placeholder = "https://example.com/v1";
+    url.readOnly = editing;
+    const context = input("Context window (tokens)", "number", account.context);
+    context.min = "1";
+    const rows = new Map();
+    const list = element("div");
+    view.field(list);
+    function addHeader(savedName = "") {
+      const row = element("div", "", "inference-header");
+      const name = element("input");
+      name.value = savedName;
+      name.readOnly = Boolean(savedName);
+      name.autocomplete = "off";
+      const value = element("input");
+      value.type = "password";
+      value.autocomplete = "new-password";
+      if (savedName) value.placeholder = "Keep saved value";
+      const remove = element("button", "Remove");
+      remove.onclick = () => {
+        rows.delete(row);
+        row.remove();
+      };
+      row.append(field("Header name", name), field("Value", value), remove);
+      list.append(row);
+      rows.set(row, { name, value });
+      if (!savedName) name.focus();
+    }
+    if (editing) account.header_names.forEach(addHeader);
+    const add = element("button", "Add header");
+    add.onclick = () => addHeader();
+    view.field(add);
+    view.status.textContent = editing
+      ? "Leave saved values blank to keep them. Changes apply to new launches."
+      : "Headers are optional. Values are stored unencrypted and cannot be viewed in Settings.";
+    const save = element("button", "Test and save");
+    save.onclick = async () => {
+      if (
+        !Number.isSafeInteger(context.valueAsNumber) ||
+        context.valueAsNumber < 1
+      ) {
+        view.status.textContent =
+          "Enter a positive integer context window in tokens.";
+        return;
+      }
+      const headers = Object.create(null);
+      for (const { name, value } of rows.values()) {
+        const key = name.value.trim();
+        if (
+          !key ||
+          Object.hasOwn(headers, key) ||
+          (!name.readOnly && !value.value.trim())
+        ) {
+          view.status.textContent =
+            "Enter a unique name and a value for each new header.";
+          return;
+        }
+        headers[key] = value.value.trim() || null;
+      }
+      save.disabled = true;
+      view.status.textContent = "Checking models...";
+      const path = editing ? base + "/" + account.id + "/inference" : base;
+      const saved = await request(path, {
+        ...(!editing && account),
+        url: url.value.trim(),
+        context: context.valueAsNumber,
+        headers,
+      }).catch((error) => report(view, error));
+      save.disabled = false;
+      if (!saved) return;
+      view.overlay.remove();
+      await render();
+      const result = await request(base);
+      await showDetails(
+        result.accounts.find((item) => item.id === (account.id || saved.id)),
+      );
+    };
+    view.actions.prepend(save);
+    (editing ? context : url).focus();
+  }
   async function add() {
     const view = dialog("Add account");
     view.status.textContent = "Loading supported providers...";
@@ -394,14 +492,26 @@ window.providerProfiles = (() => {
     view.field(field("Account label", name));
     view.status.textContent = "";
     const save = element("button", "Sign in");
+    provider.onchange = () => {
+      save.textContent =
+        catalog.providers[Number(provider.value)].id === "custom-inference"
+          ? "Configure"
+          : "Sign in";
+    };
+    provider.onchange();
     save.onclick = async () => {
       save.disabled = true;
       const selected = catalog.providers[Number(provider.value)];
-      await request(base, {
+      const account = {
         name: name.value.trim() || selected.name,
         backend: selected.backend,
         provider: selected.id,
-      })
+      };
+      if (selected.id === "custom-inference") {
+        view.overlay.remove();
+        return inferenceSetup(account, false);
+      }
+      await request(base, account)
         .then(async (profile) => {
           view.overlay.remove();
           await render();
@@ -527,15 +637,17 @@ window.providerProfiles = (() => {
         await render();
         return;
       }
-      view.close.onclick = async () => {
-        await request(
-          base + "/" + profile.id + "/authentication/" + flow.id + "/cancel",
-          {},
-        ).catch((error) => {
-          report(view, error);
-        });
+      const pending = element("button", profile.name + ": Sign-in pending");
+      pending.onclick = () => {
+        backgroundLogins.delete(flow.id);
+        pending.remove();
+        document.body.append(view.overlay);
+        view.close.focus();
+      };
+      view.close.onclick = () => {
+        backgroundLogins.set(flow.id, pending);
         view.overlay.remove();
-        await render();
+        render().catch((error) => showAlert(error.message));
       };
       method.disabled = true;
       view.status.textContent = flow.instructions;
@@ -609,19 +721,25 @@ window.providerProfiles = (() => {
         view.actions.prepend(submit);
       }
       const poll = async () => {
-        if (!view.overlay.isConnected) return;
+        if (!view.overlay.isConnected && !backgroundLogins.has(flow.id)) return;
         const result = await request(
           base + "/" + profile.id + "/authentication/" + flow.id,
         ).catch((error) => {
+          backgroundLogins.get(flow.id)?.click();
           report(view, error);
         });
         if (!result) return;
         if (result.status === "complete") {
+          if (backgroundLogins.delete(flow.id))
+            showAlert(profile.name + " signed in.");
           view.overlay.remove();
           await render();
           return;
         }
-        if (result.status === "failed") {
+        if (result.status === "failed" || result.status === "cancelled") {
+          backgroundLogins.get(flow.id)?.click();
+          view.close.textContent = "Close";
+          view.close.onclick = () => view.overlay.remove();
           report(view, new Error(result.error));
           return;
         }

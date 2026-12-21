@@ -841,6 +841,17 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
   const nameSpan = document.createElement("span");
   nameSpan.className = "group-name";
   nameSpan.textContent = group.name;
+  if (!isUngrouped) {
+    nameSpan.tabIndex = 0;
+    nameSpan.setAttribute("role", "button");
+    nameSpan.title = "Open group dashboard";
+    nameSpan.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        paneController.select("group:" + group.id, e, nameSpan);
+      }
+    };
+  }
 
   header.appendChild(chevron);
   header.appendChild(colorDot);
@@ -871,6 +882,10 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
       startGroupRename(group.id, nameSpan);
     } else {
       clickTimer = setTimeout(() => {
+        if (!isUngrouped) {
+          paneController.select("group:" + group.id, e, nameSpan);
+          return;
+        }
         const nowExpanded = toggleGroupExpanded(group.id);
         chevron.classList.toggle("expanded", nowExpanded);
         body.classList.toggle("expanded", nowExpanded);
@@ -890,35 +905,9 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
     });
   }
 
-  header.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    showGroupContextMenu(group.id, e.clientX, e.clientY, sessionItems.length);
-  });
-
-  let holdTimer = null;
-  header.addEventListener(
-    "touchstart",
-    (e) => {
-      holdTimer = setTimeout(() => {
-        holdTimer = "fired";
-        showGroupContextMenu(
-          group.id,
-          e.touches[0].clientX,
-          e.touches[0].clientY,
-          sessionItems.length,
-        );
-      }, 500);
-    },
-    { passive: true },
+  paneController.bindContextMenu(header, (event, x, y) =>
+    showGroupContextMenu(group.id, x, y, sessionItems.length),
   );
-  header.addEventListener("touchend", () => {
-    if (holdTimer !== "fired") clearTimeout(holdTimer);
-    holdTimer = null;
-  });
-  header.addEventListener("touchmove", () => {
-    if (holdTimer === "fired") dismissContextMenus();
-    else clearTimeout(holdTimer);
-  });
 
   header.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData("application/x-group-id", group.id);
@@ -985,7 +974,15 @@ function groupColorForeground(color) {
 
 let groupColorPickerCleanup = null;
 
-function showGroupColorPicker(groupId, anchor) {
+function showGroupColorPicker(
+  groupId,
+  anchor,
+  {
+    color = _cachedGroups.find((group) => group.id === groupId).color,
+    onSelect = (color) =>
+      emitWithCsrf("group_set_color", { group_id: groupId, color }),
+  } = {},
+) {
   if (groupColorPickerCleanup) groupColorPickerCleanup();
 
   const picker = document.createElement("div");
@@ -1043,7 +1040,7 @@ function showGroupColorPicker(groupId, anchor) {
     swatch.className = "color-swatch";
     swatch.style.background = color;
     swatch.addEventListener("click", () => {
-      emitWithCsrf("group_set_color", { group_id: groupId, color: color });
+      onSelect(color);
       close();
     });
     picker.appendChild(swatch);
@@ -1128,10 +1125,7 @@ function showGroupColorPicker(groupId, anchor) {
     selectButton.textContent = "Select";
     const save = () => {
       if (!/^#[0-9a-f]{6}$/i.test(hex.value)) return;
-      emitWithCsrf("group_set_color", {
-        group_id: groupId,
-        color: hex.value.toLowerCase(),
-      });
+      onSelect(hex.value.toLowerCase());
       close();
     };
     selectButton.addEventListener("click", save);
@@ -1254,7 +1248,7 @@ function showGroupColorPicker(groupId, anchor) {
     wheel.append(ring, field);
     panel.append(wheel, controls);
     document.body.append(panel);
-    loadHex(_cachedGroups.find((group) => group.id === groupId).color);
+    loadHex(color);
     position();
   });
   picker.appendChild(custom);
@@ -1801,7 +1795,6 @@ function setupDropZone(element, groupId) {
       element.classList.add("drop-target");
       const color = getGroupColor();
       element.style.outline = `2px dashed ${color}`;
-      element.style.background = `${color}20`;
     }
   });
   element.addEventListener("dragover", (e) => {
@@ -1815,14 +1808,12 @@ function setupDropZone(element, groupId) {
     if (dragCounter === 0) {
       element.classList.remove("drop-target");
       element.style.removeProperty("outline");
-      element.style.removeProperty("background");
     }
   });
   element.addEventListener("drop", (e) => {
     dragCounter = 0;
     element.classList.remove("drop-target");
     element.style.removeProperty("outline");
-    element.style.removeProperty("background");
     const sessionKey = e.dataTransfer.getData("application/x-session-key");
     if (sessionKey) {
       e.preventDefault();
@@ -1883,6 +1874,90 @@ function reorderGroup(draggedId, targetId, insertBefore) {
   emitWithCsrf("get_sessions");
 }
 
+function startSidebarTouchDrag(item, start) {
+  const list = document.getElementById("sessionList");
+  const rect = item.getBoundingClientRect();
+  const ghost = item.cloneNode(true);
+  ghost.style.setProperty(
+    "--group-color",
+    getComputedStyle(item).getPropertyValue("--group-color"),
+  );
+  ghost.classList.add("sidebar-touch-drag");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.width = rect.width + "px";
+  document.body.append(ghost);
+  item.classList.remove("sidebar-lift");
+  const dataTransfer = new DataTransfer();
+  let point = start,
+    target,
+    frame,
+    expand;
+  function dispatch(element, type) {
+    element.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        clientX: point.clientX,
+        clientY: point.clientY,
+      }),
+    );
+  }
+  dispatch(item, "dragstart");
+  function update() {
+    const { clientX: x, clientY: y } = point;
+    const next = document
+      .elementFromPoint(x, y)
+      ?.closest(".group-wrapper,.pane-drop-layer");
+    if (next !== target) {
+      clearTimeout(expand);
+      if (target) dispatch(target, "dragleave");
+      target = next;
+      if (target) {
+        dispatch(target, "dragenter");
+        if (
+          item.classList.contains("session-item") &&
+          target.matches(".group-wrapper")
+        ) {
+          expand = setTimeout(() => {
+            target.querySelector(".group-chevron:not(.expanded)")?.click();
+          }, 650);
+        }
+      }
+    }
+    if (target) dispatch(target, "dragover");
+  }
+  function scroll() {
+    const box = list.getBoundingClientRect();
+    const { clientX: x, clientY: y } = point;
+    if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+      const delta =
+        Math.max(0, y - box.bottom + 40) - Math.max(0, box.top + 40 - y);
+      if (delta) {
+        list.scrollTop += delta / 4;
+        update();
+      }
+    }
+    frame = requestAnimationFrame(scroll);
+  }
+  frame = requestAnimationFrame(scroll);
+  return {
+    move(touch) {
+      point = touch;
+      ghost.style.left = rect.left + point.clientX - start.clientX + "px";
+      ghost.style.top = rect.top + point.clientY - start.clientY + "px";
+      update();
+    },
+    finish(drop) {
+      cancelAnimationFrame(frame);
+      clearTimeout(expand);
+      ghost.remove();
+      if (target) dispatch(target, drop ? "drop" : "dragleave");
+      dispatch(item, "dragend");
+    },
+  };
+}
+
 function makeSessionDraggable(item, sessionKey) {
   item.draggable = true;
   item.addEventListener("dragstart", (e) => {
@@ -1899,7 +1974,9 @@ function updateSessionList(sessions, chatSessions, data) {
   _cachedChatSessions = chatSessions;
   _cachedData = data;
   _cachedGroups = data.groups || [];
-  _cachedSessionGroups = data.session_groups || {};
+  _cachedSessionGroups = { ...data.session_groups };
+  for (const group of _cachedGroups)
+    _cachedSessionGroups["group:" + group.id] = group.id;
 
   const sessionList = document.getElementById("sessionList");
 
@@ -1946,7 +2023,13 @@ function updateSessionList(sessions, chatSessions, data) {
   const fragment = document.createDocumentFragment();
 
   const allItems = Object.create(null);
+  const managerKeys = new Set(
+    _cachedGroups
+      .filter((g) => g.manager_id)
+      .map((g) => "chat:" + g.manager_id),
+  );
   for (const session of inventory) {
+    if (!searchingConversations && managerKeys.has(session.key)) continue;
     if (session.hidden && !searchingConversations) continue;
     const element = paneController.sidebarItem(session);
     if (session.pinned) fragment.appendChild(element);

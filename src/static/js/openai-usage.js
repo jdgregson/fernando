@@ -200,16 +200,13 @@ function createOpenAIUsage(
           : window.reset_after_seconds;
         if (seconds > 0) {
           reset.textContent =
-            inline && seconds >= 86400
+            seconds >= 86400
               ? `Resets in ${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`
               : `Resets in ${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
-          if (window.reset_at && !inline)
-            reset.textContent +=
-              " (" +
-              new Date(window.reset_at * 1000).toLocaleString([], {
-                hourCycle: "h23",
-              }) +
-              ")";
+          if (window.reset_at)
+            reset.title = new Date(window.reset_at * 1000).toLocaleString([], {
+              hourCycle: "h23",
+            });
           section.appendChild(reset);
         }
         target.appendChild(section);

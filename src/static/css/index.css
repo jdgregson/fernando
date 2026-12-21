@@ -118,11 +118,13 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
 }
 
 @media (max-width: 500px) {
+    .content-wrapper { position: relative; }
+
     .sidebar {
         width: 300px;
-        position: fixed;
+        position: absolute;
         left: 0;
-        top: calc(35px + env(safe-area-inset-top));
+        top: 0;
         bottom: 0;
         z-index: 1002;
         transform: translateX(-100%);
@@ -145,6 +147,25 @@ body { font-family: 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; b
     font-weight: bold;
 }
 
+.session-list :is(.session-item,.group-header) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.sidebar-lift:is(.group-header,.session-item,.sidebar-touch-drag) {
+    position: relative;
+    z-index: 2;
+    transform: scale(1.025);
+    box-shadow: 0 5px 14px #0009;
+    background-color: color-mix(in srgb, var(--group-color, #3465a3) 40%, #0d2848);
+}
+.sidebar-touch-drag.sidebar-lift {
+    position: fixed;
+    z-index: 10000;
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.sidebar-touch-drag * { pointer-events: none; }
 .session-list {
     flex: 1;
     overflow-y: auto;
@@ -620,24 +641,6 @@ button.notebook-delete-btn {
     background: none; border: none; color: #888; font-size: 18px; cursor: pointer; padding: 4px 8px;
 }
 .sa-panel-close:hover { color: #fff; }
-.sa-panel-tabs {
-    display: flex;
-    border-bottom: 1px solid #143151;
-    flex-shrink: 0;
-}
-.sa-tab {
-    padding: 10px 14px;
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: #888;
-    font-size: 13px;
-    cursor: pointer;
-    font-family: inherit;
-    transition: color 0.15s, border-color 0.15s;
-}
-.sa-tab:hover { color: #d4d4d4; }
-.sa-tab.active { color: #3465a3; border-bottom-color: #3465a3; }
 .auto-tab { background: none; border: none; border-bottom: 2px solid transparent; color: #888; padding: 10px 14px; cursor: pointer; font-size: 13px; transition: color 0.2s; }
 .auto-tab:hover { color: #d4d4d4; }
 .auto-tab.active { color: #3465a3; border-bottom-color: #3465a3; }
@@ -675,8 +678,10 @@ button.notebook-delete-btn {
 :is(#settingsModal, #healthModal) .sa-panel-tabs-wrapper.scrolled-end::after { opacity: 0; }
 :is(#settingsModal, #healthModal) .sa-panel-tabs-wrapper.scrolled-start::before { opacity: 0; }
 :is(#settingsModal, #healthModal) .sa-panel-tabs-wrapper.has-overflow:not(.scrolled-start)::before { opacity: 1; }
-:is(#settingsModal, #healthModal) .sa-tab { flex-shrink: 0; color: #9aaec3; padding: 12px 14px; font-weight: 500; }
-:is(#settingsModal, #healthModal) .sa-tab:hover { color: #e5edf5; background: #ffffff05; }
+:is(#settingsModal, #healthModal) .sa-tab, .group-dashboard .sa-tab { color: #9aaec3; }
+:is(#settingsModal, #healthModal) .sa-tab { flex-shrink: 0; padding: 12px 14px; font-weight: 500; }
+:is(#settingsModal, #healthModal) .sa-tab:hover { color: #e5edf5; }
+:is(#settingsModal, #healthModal) .sa-tab:hover, .group-dashboard .sa-tab:hover { background: #ffffff05; }
 :is(#settingsModal, #healthModal) .sa-tab.active { color: #9cdcfe; border-bottom-color: #5b9be5; }
 #settingsModal .settings-section,
 #settingsModal .settings-provider-card,
@@ -1529,6 +1534,18 @@ button.notebook-delete-btn {
 }
 .group-color-dot:hover {
     transform: scale(1.2);
+}
+@media (max-width: 500px), (pointer: coarse) {
+    .group-color-dot {
+        position: relative;
+        margin: 0 5px;
+    }
+    .group-color-dot::after {
+        content: "";
+        position: absolute;
+        inset: -17px -10px;
+    }
+    .group-color-dot:hover { transform: none; }
 }
 .group-name {
     flex: 1;

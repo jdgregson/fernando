@@ -491,6 +491,29 @@ def register_handlers(socketio):
             return {"error": str(error)}
         return {"ok": True}
 
+    @socketio.on("group_dashboard")
+    def group_dashboard_event(data):
+        if not validate_csrf(data):
+            return {"error": "Invalid CSRF token"}
+        from src.services import group_dashboard
+
+        try:
+            if data["action"] in ("manager", "reset"):
+                group = group_dashboard.manager(data, acp_manager, acp_on_event)
+                broadcast_sessions_list()
+                return {"group": group}
+            if data["action"] in ("ask", "delegate"):
+                result = group_dashboard.item_action(data, acp_manager)
+                if data["action"] == "delegate":
+                    broadcast_sessions_list()
+                return result
+            result = group_dashboard.dispatch(data)
+        except (ValueError, OSError) as error:
+            return {"error": str(error)}
+        if data["action"] in ("enable", "save") and "group" in result:
+            emit("group_updated", {"group": result["group"]}, broadcast=True)
+        return result
+
     @socketio.on("group_rename")
     def handle_group_rename(data):
         if not validate_csrf(data):
@@ -971,6 +994,19 @@ def register_handlers(socketio):
 
             groups.move_session_to_group("chat:" + new_id, group_id)
         emit("acp_created", {"session_id": new_id})
+
+    @socketio.on("acp_edit_turn")
+    def acp_edit_turn(data):
+        if not validate_csrf(data):
+            return {"error": "Invalid CSRF token"}
+        try:
+            acp_manager.edit_turn(data.get("session_id"), data.get("edits"))
+        except ValueError as error:
+            return {"error": str(error)}
+        except Exception:
+            logger.exception("Conversation edit failed")
+            return {"error": "Could not save the edit. Check the runtime log."}
+        return {"ok": True}
 
     @socketio.on("acp_fork_at_turn")
     def acp_fork_at_turn(data):

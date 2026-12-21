@@ -51,6 +51,10 @@
 .image-viewer-toolbar svg { filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000); }
 .image-viewer-toolbar button:focus-visible { outline: 2px solid #9bbcff; outline-offset: 2px; }
 .image-viewer-zoom { flex: 1; text-align: center; font: 13px system-ui; }
+@media (max-width: 390px) {
+    .image-viewer-toolbar { gap: 4px; justify-content: space-between; flex-wrap: wrap; }
+    .image-viewer-zoom { display: none; }
+}
 .image-viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
 .image-viewer-stage:active { cursor: grabbing; }
 .image-viewer-stage img {

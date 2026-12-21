@@ -36,8 +36,16 @@ def listing():
 @bp.post("")
 def create():
     data = request.get_json()
-    profile = profiles.create(data["name"], data["backend"], data["provider"])
+    profile = profiles.create(
+        data["name"], data["backend"], data["provider"], setup=data
+    )
     return {"id": profile["id"], "name": profile["name"]}, 201
+
+
+@bp.post("/<profile_id>/inference")
+def inference(profile_id):
+    profiles.update_inference(profile_id, request.get_json())
+    return {"ok": True}
 
 
 @bp.get("/providers")

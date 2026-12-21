@@ -13,6 +13,9 @@ function element() {
   return {
     dataset: {},
     style: {},
+    querySelectorAll() {
+      return [];
+    },
     children: [],
     appendChild(child) {
       this.children.push(child);
@@ -121,7 +124,13 @@ for (const role of ["user", "assistant"]) {
     },
   });
   const menu = body.children.at(-1);
-  assert.equal(menu.children.length, 3);
+  assert.equal(menu.children.length, 4);
+  const edit = menu.children[role === "user" ? 2 : 0];
+  assert.equal(
+    edit.children[0].textContent,
+    role === "user" ? "Edit prompt" : "Edit response",
+  );
+  assert.equal(edit.disabled, true);
   const pin = menu.children.at(-1);
   assert.equal(pin.children[0].textContent, "Pin message");
   pin.onclick();

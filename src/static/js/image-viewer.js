@@ -125,10 +125,31 @@
     }
   });
   dialog
+    .querySelector('[data-action="close"]')
+    .insertAdjacentHTML(
+      "beforebegin",
+      '<button type="button" data-action="download" title="Download" aria-label="Download image"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg></button>',
+    );
+  dialog
     .querySelector(".image-viewer-toolbar")
     .addEventListener("click", (event) => {
       const action = event.target.closest("button")?.dataset.action;
       if (action === "close") dialog.close();
+      if (action === "download") {
+        const link = document.createElement("a");
+        const url = new URL(image.src);
+        if (
+          url.origin === location.origin &&
+          url.pathname === "/api/file-browser/content"
+        ) {
+          url.searchParams.delete("inline");
+          link.download = url.searchParams.get("path").split("/").pop();
+        } else {
+          link.download = "";
+        }
+        link.href = url.href;
+        link.click();
+      }
       if (action === "fit") fit();
       if (action === "actual") zoom(1);
       if (action === "in") zoom(scale * 1.5);
