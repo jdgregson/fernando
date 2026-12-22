@@ -2,7 +2,7 @@
   const key = "fernando.chatMood";
   const selector = document.getElementById("chatMood");
   let mood = localStorage.getItem(key) ?? "";
-  if (mood && !["happy", "rage"].includes(mood)) {
+  if (mood && !["happy", "rage", "love"].includes(mood)) {
     mood = mood === "power" ? "happy" : "";
     localStorage.setItem(key, mood);
   }
@@ -39,6 +39,8 @@
   let intensity = 1;
   const bars = new Set();
   let barFrame;
+  let awaitingFrame = false;
+  let burstId = 0;
 
   function stop() {
     cancelAnimationFrame(barFrame);
@@ -46,6 +48,7 @@
     bars.clear();
     worker?.terminate();
     worker = null;
+    awaitingFrame = false;
     canvas?.remove();
     mirror.remove();
     prefix.data = marker.textContent = "";
@@ -72,6 +75,11 @@
     canvas.setAttribute("aria-hidden", "true");
     const surface = canvas.transferControlToOffscreen();
     worker = new Worker("/static/js/chat-particles.js");
+    worker.onmessage = ({ data }) => {
+      if (data.barFrame) awaitingFrame = false;
+      if (data.idle === burstId && !awaitingFrame && !bars.size)
+        canvas.hidden = true;
+    };
     worker.postMessage({ surface }, [surface]);
     effects.append(canvas);
   }
@@ -101,6 +109,10 @@
   });
   function drawBars() {
     barFrame = null;
+    if (awaitingFrame) {
+      barFrame = requestAnimationFrame(drawBars);
+      return;
+    }
     const edges = [];
     const viewport = document
       .getElementById("messages")
@@ -124,13 +136,19 @@
       ) {
         edges.push({
           x: rect.right,
-          y: mood === "happy" ? rect.bottom : y,
-          barHeight: rect.height,
+          y,
+          barHeight: Math.max(
+            2,
+            rect.height -
+              2 * parseFloat(getComputedStyle(bar).borderTopRightRadius),
+          ),
         });
       }
     }
     if (edges.length && !worker) start();
-    if (worker)
+    if (worker) {
+      canvas.hidden = false;
+      awaitingFrame = true;
       worker.postMessage({
         edges,
         mood,
@@ -138,6 +156,7 @@
         height: innerHeight,
         time: performance.timeOrigin + performance.now(),
       });
+    }
     if (bars.size) barFrame = requestAnimationFrame(drawBars);
   }
 
@@ -152,7 +171,11 @@
     )
       return;
     if (!worker) start();
+    canvas.hidden = false;
+    const boosted = !reduced.matches && Math.random() < 0.05;
     worker.postMessage({
+      burstId: ++burstId,
+      boosted,
       x,
       y,
       mood,
@@ -162,25 +185,23 @@
       height: innerHeight,
       time: performance.timeOrigin + performance.now(),
     });
+    if (boosted) {
+      shakes.forEach((animation) => animation.cancel());
+      strength *= 2;
+    }
     if (
       !reduced.matches &&
       !shakes.some((animation) => animation.playState === "running")
     ) {
-      const motion =
-        mood === "rage"
-          ? [
-              [5, -6],
-              [-6, 3],
-              [4, -2],
-              [-2, 1],
-              [0, 0],
-            ]
-          : [
-              [2, -2],
-              [-3, 1],
-              [1, 1],
-              [0, 0],
-            ];
+      const radii = mood === "rage" ? [12.5, 10.5, 7, 3.5] : [2.8, 3.1, 1.4];
+      const motion = [];
+      let angle = Math.random() * 2 * Math.PI;
+      for (const radius of radii) {
+        const distance = radius * (0.85 + Math.random() * 0.3);
+        motion.push([Math.cos(angle) * distance, Math.sin(angle) * distance]);
+        angle += Math.PI + (Math.random() - 0.5) * 1.4;
+      }
+      motion.push([0, 0]);
       const frames = motion.map(([dx, dy]) => ({
         translate: `${dx * strength}px ${dy * strength}px`,
       }));

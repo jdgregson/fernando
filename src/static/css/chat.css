@@ -30,7 +30,13 @@ body { display: flex; flex-direction: column; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
 
 @media (prefers-reduced-motion: no-preference) {
-    :root:is([data-mood="happy"], [data-mood="rage"]) .messages-viewport {
+    :root:not([data-mood=""])[data-mood] #chat-composer {
+        will-change: translate;
+    }
+    .chat-responding + #response-border {
+        will-change: opacity;
+    }
+    :root:is([data-mood="happy"], [data-mood="rage"], [data-mood="love"]) .messages-viewport {
         contain: paint;
         will-change: translate;
     }
