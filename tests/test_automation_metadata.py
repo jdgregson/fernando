@@ -20,9 +20,9 @@ class AutomationMetadataTest(unittest.TestCase):
             (folder / "status.json").write_text(json.dumps(status))
 
     def test_inbound_visibility_and_legacy_records(self):
-        inbound = {"source": "inbound"}
+        inbound = {"source": "inbound", "schedule": "daily"}
         self.task("mail", inbound, {})
-        self.task("legacy", {}, inbound)
+        self.task("legacy", {"schedule": "daily"}, inbound)
         self.task("pending", inbound, None)
         self.task(
             "scheduled", {"task": "report", "schedule": "daily"}, {"status": "waiting"}
@@ -42,6 +42,18 @@ class AutomationMetadataTest(unittest.TestCase):
                 )
             ],
         )
+
+    def test_chat_workers_remain_accessible_outside_automation(self):
+        parent = {"parent_session_id": "1234abcd"}
+        self.task("worker", parent, {"status": "running"})
+        self.task("legacy-worker", {}, {})
+        self.task("report", dict(parent, schedule="at noon"), {})
+        self.assertEqual(
+            subagent_core.get_subagent_status("worker")["status"], "running"
+        )
+        self.assertEqual(len(subagent_core.list_subagents()), 3)
+        tasks = automation.AutomationManager().list_subagents()
+        self.assertEqual([task["task_id"] for task in tasks], ["report"])
 
     def test_unreadable_metadata_and_recovery(self):
         self.task("scheduled", {}, {})

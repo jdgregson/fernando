@@ -682,6 +682,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         with patch.object(acp.threading, "Thread") as thread:
             self.assertTrue(manager.reload_session(restored.id))
             self.assertIs(thread.call_args.kwargs["args"][1], restored)
+        restored.history.append({"type": "user_prompt", "text": "Hello"})
         manager.archive_session(restored.id)
         with (
             patch.object(manager, "_recover_orphans"),

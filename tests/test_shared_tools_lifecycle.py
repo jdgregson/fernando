@@ -48,6 +48,17 @@ class SharedToolsLifecycleTests(unittest.IsolatedAsyncioTestCase):
             while not predicate():
                 await asyncio.sleep(0.025)
 
+    async def test_connect_replaces_catalog_on_same_session(self):
+        (self.path / "locked").touch()
+        await self.service.synchronize({"fixture": self.definition()})
+        backend = await self.ready("fixture")
+        session = backend.session
+        self.assertEqual(set(self.service.catalog()), {"fixture.connect"})
+        await asyncio.wait_for(session.call_tool("connect", {}), 15)
+        await self.wait_for(lambda: "fixture.probe_34" in self.service.catalog())
+        self.assertNotIn("fixture.connect", self.service.catalog())
+        self.assertIs(backend.session, session)
+
     async def test_backend_exit_invalidates_catalog_and_reconnects(self):
         definitions = {"fixture": self.definition()}
         await self.service.synchronize(definitions)

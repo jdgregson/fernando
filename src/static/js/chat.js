@@ -555,6 +555,7 @@ function renderArchivedChats(data) {
     const item = document.createElement("div");
     item.className = "session-item chat-session-item archived-item";
     item.dataset.session = "chat:" + s.id;
+    makeSessionDraggable(item, item.dataset.session);
     item.dataset.treeId = s.id;
     if (s.parent_id) item.dataset.treeParent = s.parent_id;
     item.dataset.subagent = String(!!s.is_subagent);

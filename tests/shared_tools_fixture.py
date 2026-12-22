@@ -15,6 +15,8 @@ delay = float(sys.argv[2])
 @app.list_tools()
 async def tools():
     await asyncio.sleep(delay)
+    if (directory / "locked").exists():
+        return [Tool(name="connect", inputSchema={"type": "object"})]
     return [
         Tool(
             name=f"probe_{index:02}",
@@ -33,6 +35,9 @@ async def tools():
 
 @app.call_tool()
 async def call(name, arguments):
+    if name == "connect":
+        (directory / "locked").unlink()
+        await app.request_context.session.send_tool_list_changed()
     if name == "wait":
         (directory / "started").touch()
         try:

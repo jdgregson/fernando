@@ -60,7 +60,7 @@ def index():
     else:
         sessions = pty_service.list_sessions()
     api_key = _startup_key()
-    from src.services.provider_profiles import registry
+    from src.services.provider_profiles import account_status, registry
 
     profiles = registry()
     launch_profiles = {
@@ -68,6 +68,7 @@ def index():
         "accounts": [
             {key: item[key] for key in ("id", "name", "backend", "default_model")}
             for item in profiles["profiles"]
+            if item["backend"] != "opencode" or account_status(item)["connected"]
         ],
     }
     return render_template(
@@ -446,6 +447,16 @@ def _spawn_subagent(data, task_id=None):
         threading.Thread(target=_send_when_ready, daemon=True).start()
 
     return json.dumps(result), 200, {"Content-Type": "application/json"}
+
+
+@bp.route("/api/automation/refresh_email_poller", methods=["POST"])
+def api_refresh_email_poller():
+    if not _check_api_key():
+        return {"error": "Unauthorized"}, 401
+    from src.services.automation import automation_manager
+
+    automation_manager.refresh()
+    return "", 204
 
 
 @bp.route("/api/acp/subagent_schedule", methods=["POST"])
@@ -2421,6 +2432,9 @@ def api_openai_quota():
         "fetched_at": now,
     }
 
+    from src.services import quota_history
+
+    quota_history.record(profile["id"], result)
     cache["data"] = result
     cache["ts"] = now
 

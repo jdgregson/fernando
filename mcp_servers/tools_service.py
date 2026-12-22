@@ -21,6 +21,8 @@ from mcp.types import (
     ClientNotification,
     CancelledNotification,
     CancelledNotificationParams,
+    ServerNotification,
+    ToolListChangedNotification,
 )
 
 from src.services.context_templates import get_config, server_config
@@ -127,7 +129,32 @@ class Backend:
         self.retry_at = 0
         self.stop = asyncio.Event()
         self.ready = asyncio.Event()
+        self.tools_changed = asyncio.Event()
         self.task = asyncio.create_task(self.run())
+
+    async def handle_message(self, message):
+        if isinstance(message, ServerNotification) and isinstance(
+            message.root, ToolListChangedNotification
+        ):
+            self.tools_changed.set()
+
+    async def refresh_tools(self):
+        self.tools_changed.clear()
+        tools = {}
+        cursor = None
+        while True:
+            catalog = await self.session.list_tools(cursor=cursor)
+            tools.update({tool.name: tool for tool in catalog.tools})
+            cursor = catalog.nextCursor
+            if not cursor:
+                self.tools = tools
+                return
+
+    async def watch_tools(self):
+        while True:
+            await self.tools_changed.wait()
+            async with asyncio.timeout(60):
+                await self.refresh_tools()
 
     async def run(self):
         try:
@@ -157,31 +184,27 @@ class Backend:
                         stdio_client(parameters)
                     )
                 self.session = await stack.enter_async_context(
-                    BackendSession(reader, writer)
+                    BackendSession(reader, writer, message_handler=self.handle_message)
                 )
                 async with asyncio.timeout(60):
                     await self.session.initialize()
-                    cursor = None
-                    while True:
-                        catalog = await self.session.list_tools(cursor=cursor)
-                        self.tools.update({tool.name: tool for tool in catalog.tools})
-                        cursor = catalog.nextCursor
-                        if not cursor:
-                            break
+                    await self.refresh_tools()
                 self.status = "connected"
                 self.ready.set()
                 stopped = asyncio.create_task(self.stop.wait())
                 disconnected = asyncio.create_task(self.session.disconnected.wait())
+                watcher = asyncio.create_task(self.watch_tools())
+                tasks = [stopped, disconnected, watcher]
                 try:
-                    await asyncio.wait(
-                        [stopped, disconnected], return_when=asyncio.FIRST_COMPLETED
-                    )
+                    await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    if watcher.done():
+                        watcher.result()
                     if not self.stop.is_set():
                         raise ConnectionError("Backend transport closed")
                 finally:
-                    stopped.cancel()
-                    disconnected.cancel()
-                    await asyncio.gather(stopped, disconnected, return_exceptions=True)
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
         except Exception as error:
             if not self.stop.is_set():
                 self.status = "failed"

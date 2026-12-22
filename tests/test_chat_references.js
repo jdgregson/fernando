@@ -124,6 +124,7 @@ function sidebar(t) {
   win._cachedGroups = [];
   win._cachedSessionGroups = {};
   win.paneController = {
+    bindContextMenu() {},
     panes: new Map(),
     register() {},
     restore() {},

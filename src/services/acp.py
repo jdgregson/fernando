@@ -970,6 +970,17 @@ class ACPSession:
                             "prompt": [update, *msg["params"]["prompt"]],
                         },
                     }
+            if names is not None and self.backend in {"opencode", "claude-code"}:
+                from src.services.quota_history import record_turn
+
+                turn = (
+                    self.profile_id,
+                    self.id,
+                    msg["params"]["sessionId"],
+                    time.time(),
+                )
+            else:
+                turn = None
             try:
                 self.proc.stdin.write((json.dumps(msg) + "\n").encode())
                 self.proc.stdin.flush()
@@ -979,6 +990,9 @@ class ACPSession:
                 if strict:
                     raise
                 logger.error(f"ACP send error: {e}")
+            else:
+                if turn:
+                    record_turn(*turn)
 
     def _request(self, method, params, timeout=30, return_error=False):
         req_id = self._get_id()
@@ -1310,6 +1324,21 @@ class ACPSession:
             logger.debug(f"[{self.id}] session/update: {su}")
 
         self.publish_update(msg)
+
+
+def _has_archive_content(events):
+    for event in events:
+        if event.get("method") != "session/update":
+            return True
+        if event["params"]["update"]["sessionUpdate"] not in {
+            "available_commands_update",
+            "current_mode_update",
+            "config_option_update",
+            "session_info_update",
+            "usage_update",
+        }:
+            return True
+    return False
 
 
 class ACPManager:
@@ -2328,6 +2357,12 @@ class ACPManager:
             relation = lineage.get(session_id, {})
             session_kind = _session_origin(session, relation)[0]
             session.stop()
+            if not _has_archive_content(session.history) and not _has_archive_content(
+                chat_history.load(session_id)
+            ):
+                for removed_id in chat_history.delete(session_id):
+                    rag.delete_session(removed_id)
+                continue
             records[session_id] = {
                 "acp_id": session.acp_session_id,
                 "name": session.display_name,
@@ -2353,7 +2388,8 @@ class ACPManager:
         self._save()
 
         for session in sessions:
-            session.publish_update({"type": "archived_preview"})
+            event = "archived_preview" if session.id in records else "session_deleted"
+            session.publish_update({"type": event})
 
     def list_archived(self):
         with self._lock:

@@ -36,7 +36,12 @@ class SessionReferences {
       }),
     ];
     this.events = new AbortController();
-    const options = { signal: this.events.signal };
+    SessionReferences.bind(root, bridge, this.names, {
+      signal: this.events.signal,
+    });
+  }
+
+  static bind(root, bridge, names, options) {
     root.addEventListener(
       "click",
       (event) => {
@@ -58,7 +63,7 @@ class SessionReferences {
           "application/x-session-reference",
           link.dataset.reference,
         );
-        const entry = this.names.get(link.dataset.reference);
+        const entry = names?.get(link.dataset.reference);
         const key = link.dataset.chatId
           ? "chat:" + link.dataset.chatId
           : entry?.resource
@@ -140,6 +145,17 @@ class SessionReferences {
       : "Reveal " + (name || target.reference) + " in the sidebar";
   }
 
+  static chip(target, entry) {
+    const link = document.createElement("a");
+    link.className = "chat-reference session-reference";
+    link.draggable = true;
+    link.dataset.reference = target.reference;
+    if (target.type === "chat") link.dataset.chatId = target.value;
+    link.href = "/?reference=" + encodeURIComponent(target.reference);
+    SessionReferences.renderLabel(link, target, entry);
+    return link;
+  }
+
   enhance(root) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -161,14 +177,9 @@ class SessionReferences {
         const target = SessionReferenceTarget.parse(reference);
         if (!target || !this.schemes.has(target.type)) continue;
         fragment.append(node.data.slice(offset, match.index));
-        const link = document.createElement("a");
-        link.className = "chat-reference session-reference";
-        link.draggable = true;
-        link.dataset.reference = reference;
-        if (target.type === "chat") link.dataset.chatId = target.value;
-        link.href = "/?reference=" + encodeURIComponent(reference);
-        this.label(link);
-        fragment.append(link);
+        fragment.append(
+          SessionReferences.chip(target, this.names.get(reference)),
+        );
         if (!this.names.has(reference)) this.pending.add(reference);
         offset = match.index + reference.length;
       }

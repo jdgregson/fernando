@@ -27,7 +27,21 @@ paneController.register("group", {
     <div class="sa-panel-tabs" role="group" aria-label="Project view">
       <button class="sa-tab active" aria-pressed="true" data-view="manager">Project Manager</button>
       <button class="sa-tab" aria-pressed="false" data-view="todo">Action Items</button>
+      <button class="sa-tab" aria-pressed="false" data-view="conversations">Conversations</button>
     </div>
+    <section data-panel="conversations" hidden>
+      <div class="chat-header collapsed" data-index-header>
+        <span class="status-text">Enable Background in Settings &gt; Providers for automatic summaries.</span>
+        <button type="button" data-dismiss-index aria-label="Dismiss summary reminder" title="Dismiss"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+      </div>
+      <div data-filters><input type="search" placeholder="Search chats, topics, and summaries" aria-label="Search conversations">
+        <select class="modal-input" aria-label="Conversation status"><option value="all">All chats</option><option value="active">Active</option><option value="archived">Archived</option></select></div>
+      <div data-count role="status"></div>
+      <div class="settings-table" data-index-table>
+        <div class="context-list-header"><span class="context-col-name">Conversation</span><span class="context-col-meta conversation-id">ID</span><span class="context-col-meta">Status</span><span class="context-col-meta">Last activity</span></div>
+        <div data-conversations></div>
+      </div>
+    </section>
     <section data-panel="todo" hidden>
     <div class="chat-header"><span class="status-text">Notebook: <a data-book></a></span></div>
     <div data-items><div data-active></div>
@@ -35,7 +49,9 @@ paneController.register("group", {
     <details><summary></summary><div data-done></div></details></div>
     </section><section data-panel="manager"></section></section>`;
     root
-      .querySelectorAll("button:not(.icon-btn,.sa-tab,.color-swatch)")
+      .querySelectorAll(
+        "button:not(.icon-btn,.sa-tab,.color-swatch,[data-dismiss-index])",
+      )
       .forEach((b) => b.classList.add("sa-btn"));
     const tabs = root.querySelectorAll("[data-view]");
     for (const tab of tabs)
@@ -46,6 +62,8 @@ paneController.register("group", {
         }
         for (const panel of root.querySelectorAll("[data-panel]"))
           panel.hidden = panel.dataset.panel !== tab.dataset.view;
+        clearTimeout(refreshIndex);
+        if (tab.dataset.view === "conversations") loadIndex();
       };
     root
       .querySelectorAll("input,textarea")
@@ -54,6 +72,119 @@ paneController.register("group", {
       id = key.slice(6),
       settings = $("[data-settings]");
     const reset = $("[data-reset]");
+    const search = $("[data-filters] input"),
+      filter = $("[data-filters] select");
+    const results = $("[data-conversations]"),
+      count = $("[data-count]");
+    const indexHeader = $("[data-index-header]");
+    const dismissed = "conversationSummaryReminderDismissed";
+    $("[data-dismiss-index]").onclick = () => {
+      localStorage.setItem(dismissed, "true");
+      indexHeader.classList.add("collapsed");
+    };
+    let index,
+      refreshIndex,
+      indexRequest = 0;
+    SessionReferences.bind(results, {
+      revealReference: (reference) =>
+        sessionReferenceHost.reveal(reference, pane),
+      dragReference: (reference) => sessionReferenceHost.drag(reference, pane),
+      endReferenceDrag: () => paneLayout.endDrag(),
+    });
+    function renderIndex() {
+      if (!index) return;
+      const terms = search.value.toLowerCase().split(/\s+/);
+      const rows = index.conversations.filter((row) => {
+        if (
+          filter.value !== "all" &&
+          row.archived !== (filter.value === "archived")
+        )
+          return false;
+        const text = ["chat:" + row.id, row.name, row.summary, ...row.topics]
+          .join(" ")
+          .toLowerCase();
+        return terms.every((term) => text.includes(term));
+      });
+      const total = index.conversations.length;
+      $('[data-view="conversations"]').textContent =
+        `Conversations (${rows.length === total ? total : `${rows.length} of ${total}`})`;
+      count.textContent = "";
+      indexHeader.classList.toggle(
+        "collapsed",
+        index.enabled || localStorage.getItem(dismissed) === "true",
+      );
+      const fragment = document.createDocumentFragment();
+      for (const row of rows) {
+        const item = document.createElement("div");
+        item.className = "context-list-row";
+        const details = document.createElement("div");
+        details.className = "context-col-name";
+        const target = SessionReferenceTarget.parse("chat:" + row.id);
+        const title = SessionReferences.chip(target, {
+          name: row.name,
+          color: group.color,
+          icon: chatSidebarDescriptor({ ...row, key: target.reference }).icon,
+        });
+        const chatId = document.createElement("span");
+        chatId.className = "context-col-meta conversation-id";
+        chatId.textContent = row.id;
+        const status = document.createElement("span");
+        const activity = document.createElement("span");
+        status.className = activity.className = "context-col-meta";
+        status.textContent = row.archived ? "Archived" : "Active";
+        if (row.activity)
+          activity.textContent = new Date(row.activity * 1000).toLocaleString(
+            undefined,
+            {
+              dateStyle: "medium",
+              timeStyle: "short",
+              hour12: false,
+            },
+          );
+        item.append(details, chatId, status, activity);
+        details.append(title);
+        for (const text of [
+          row.summary,
+          row.topics.join(" · "),
+          index.enabled &&
+            row.pending &&
+            (row.error ? `Retry pending: ${row.error}` : "Summary pending"),
+        ]) {
+          if (!text) continue;
+          const description = document.createElement("div");
+          description.className = "context-item-desc";
+          description.textContent = text;
+          details.append(description);
+        }
+        fragment.append(item);
+      }
+      results.replaceChildren(fragment);
+    }
+    function loadIndex() {
+      if (!root.isConnected) return;
+      const request = ++indexRequest;
+      if (!index) count.textContent = "Loading conversations…";
+      emitWithCsrf(
+        "group_dashboard",
+        { group_id: id, action: "conversations" },
+        (data) => {
+          if (request !== indexRequest || !root.isConnected) return;
+          if (!data.conversations) {
+            count.textContent = data.error || "Project unavailable";
+            results.replaceChildren();
+            index = null;
+            return;
+          }
+          if (JSON.stringify(data) !== JSON.stringify(index)) {
+            index = data;
+            renderIndex();
+          }
+          if (!$('[data-panel="conversations"]').hidden)
+            refreshIndex = setTimeout(loadIndex, 30000);
+        },
+      );
+    }
+    search.oninput = filter.onchange = renderIndex;
     let revision,
       managerId,
       group,
@@ -155,12 +286,14 @@ paneController.register("group", {
           group = data.group;
           $("h2").textContent = group.name;
           root.style.setProperty("--accent", group.color);
-          themeChatHeader($(".chat-header"), group.color);
+          for (const header of root.querySelectorAll(".chat-header"))
+            themeChatHeader(header, group.color);
           $("[data-description]").textContent = group.description || "";
           $("[data-setup]").hidden = !!group.notebook;
           $("[data-project]").hidden = !group.notebook;
           reset.hidden = !group.notebook;
           if (!group.notebook) return;
+          if (!indexRequest) loadIndex();
           $("[data-book]").textContent = group.notebook;
           $("[data-book]").href =
             "/notes/" + encodeURIComponent(group.notebook) + "/";
@@ -168,8 +301,10 @@ paneController.register("group", {
             revision = data.revision;
             $("[data-done]").replaceChildren();
             $("[data-active]").replaceChildren();
-            $("summary").textContent =
-              `Completed (${data.items.filter((t) => t.done).length})`;
+            const completed = data.items.filter((task) => task.done).length;
+            $('[data-view="todo"]').textContent =
+              `Action Items (${data.items.length - completed})`;
+            $("summary").textContent = `Completed (${completed})`;
             const itemRevision = revision;
             for (const task of data.items) {
               const box = document.createElement("input");

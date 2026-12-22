@@ -62,7 +62,7 @@ socket.on("subagents_list", (data) => {
   const subagents = data.subagents;
   const list = document.getElementById("subagentsList");
   if (subagents.length === 0) {
-    list.innerHTML = '<div class="sa-empty">No subagents yet</div>';
+    list.innerHTML = '<div class="sa-empty">No scheduled subagents</div>';
     return;
   }
   list.innerHTML = subagents

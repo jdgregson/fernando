@@ -2948,7 +2948,19 @@
         return el;
     }
 
+    function splitAssistantSegment() {
+        if (!currentAssistantMsg) return;
+        if (_chunkRenderPending) _renderCurrentChunk();
+        closeThought();
+        collapseCodeBlocks(currentAssistantMsg, 30);
+        highlightDiffs(currentAssistantMsg);
+        currentAssistantMsg = null;
+        currentContentDiv = null;
+        currentText = '';
+    }
+
     function addSystemMessage(text, extraClass) {
+        splitAssistantSegment();
         const el = document.createElement('div');
         el.className = 'msg system' + (extraClass ? ' ' + extraClass : '');
         let prefix = '⟳ ';
@@ -3075,6 +3087,7 @@
             }
         };
         if (!existing) {
+            splitAssistantSegment();
             document.getElementById('messages').appendChild(element);
             scrollToBottom();
         }
@@ -3146,6 +3159,7 @@
     }
 
     function addAgentMessage(fromSession, text, ts) {
+        splitAssistantSegment();
         const el = document.createElement('div');
         el.className = 'msg agent-message';
         if (ts) el.dataset.ts = ts;

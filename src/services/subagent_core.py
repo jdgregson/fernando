@@ -559,26 +559,28 @@ def run_immediately(session_name, instructions_file):
 
 
 def get_subagent_status(task_id):
-    return _load_status(task_id, exclude_inbound=False)
+    return _load_status(task_id, automation_only=False)
 
 
-def _load_status(task_id, *, exclude_inbound):
+def _load_status(task_id, *, automation_only):
     workspace = f"{SUBAGENT_DIR}/{task_id}"
     status_file = f"{workspace}/status.json"
     task_file = f"{workspace}/task.json"
 
     has_status = os.path.exists(status_file)
     has_task = os.path.exists(task_file)
-    if has_task and (has_status or exclude_inbound):
+    if has_task and (has_status or automation_only):
         with open(task_file) as f:
             task_data = json.load(f)
-        if exclude_inbound and task_data.get("source") == "inbound":
+        if automation_only and (
+            not task_data.get("schedule") or task_data.get("source") == "inbound"
+        ):
             return None
     if not has_status:
         return {"error": "Task not found"}
     with open(status_file) as f:
         status = json.load(f)
-    if exclude_inbound and status.get("source") == "inbound":
+    if automation_only and status.get("source") == "inbound":
         return None
     if has_task:
         status["task"] = task_data.get("task", "")
@@ -604,7 +606,7 @@ def _load_status(task_id, *, exclude_inbound):
     return status
 
 
-def list_subagents(*, exclude_inbound=False):
+def list_subagents(*, automation_only=False):
     if not os.path.exists(SUBAGENT_DIR):
         return []
     tasks = []
@@ -612,7 +614,7 @@ def list_subagents(*, exclude_inbound=False):
         task_path = f"{SUBAGENT_DIR}/{task_id}"
         if not os.path.isdir(task_path) or not os.path.exists(f"{task_path}/task.json"):
             continue
-        status = _load_status(task_id, exclude_inbound=exclude_inbound)
+        status = _load_status(task_id, automation_only=automation_only)
         if status is not None:
             tasks.append({"task_id": task_id, "status": status})
     return tasks

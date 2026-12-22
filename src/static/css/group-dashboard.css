@@ -28,6 +28,28 @@
 .group-dashboard [data-project]:not([hidden]) { display:flex; flex-direction:column; flex:1; min-height:180px; }
 .group-dashboard [data-panel] { flex:1; min-height:0; overflow:auto; }
 .group-dashboard [data-panel] iframe { display:block; }
+.group-dashboard [data-panel="conversations"]:not([hidden]) { display:flex; flex-direction:column; }
+.group-dashboard [data-index-header] .status-text { white-space:normal; }
+.group-dashboard [data-dismiss-index] { display:flex; padding:2px; background:none; border:0; color:#aeb2b8; cursor:pointer; }
+.group-dashboard [data-dismiss-index]:hover { color:white; }
+.group-dashboard [data-index-header].collapsed { padding:0; border-width:0 0 1px; }
+.group-dashboard [data-index-header].collapsed > * { display:none; }
+.group-dashboard [data-filters], .group-dashboard [data-index-table] { margin:8px 8px 0; }
+.group-dashboard [data-filters] { display:flex; gap:8px; }
+.group-dashboard [data-filters] input { flex:1; width:auto; }
+.group-dashboard [data-filters] select { width:auto; background:#102f51; color:inherit; }
+.group-dashboard [data-filters] select:not(:focus) { border-color:#37516e; }
+.group-dashboard [data-count]:not(:empty) { color:#a1b6cd; margin:6px 8px 0; }
+.group-dashboard [data-index-table] { overflow:auto; container-type:inline-size; }
+.group-dashboard [data-index-table] .context-list-header { position:sticky; top:0; }
+.group-dashboard [data-index-table] .context-col-name { cursor:default; }
+.group-dashboard [data-index-table] .chat-reference { box-sizing:border-box; }
+.group-dashboard [data-conversations] .conversation-id { font-family:ui-monospace,monospace; user-select:all; }
+.group-dashboard [data-index-table] .context-item-desc, .group-dashboard [data-conversations] .context-col-meta { color:#a1b6cd; }
+@container (max-width: 600px) {
+    :is(#settingsModal, .group-dashboard) [data-index-table] :is(.context-list-row,.context-list-header) { gap:8px; padding:10px 4px; }
+    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-meta { flex-basis:64px; width:64px; }
+}
 .group-dashboard .sa-panel-tabs { flex:none; overflow-x:auto; white-space:nowrap; gap: 8px; border-bottom:0; }
 .group-dashboard .sa-tab { padding-inline: 6px; }
 .group-dashboard .sa-tab:hover, .group-dashboard .sa-tab.active { color: var(--accent); }

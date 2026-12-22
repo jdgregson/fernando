@@ -18,7 +18,7 @@ from src.services.providers.base import configured_environment
 ROOT = Path.home() / ".local/share/fernando/provider-profiles"
 _lock = threading.RLock()
 _servers = {}
-PURPOSES = ("chat", "project", "subagent", "job")
+PURPOSES = ("chat", "project", "subagent", "job", "background")
 
 
 def _write(path, value):
@@ -108,6 +108,7 @@ def registry():
             backend = default_backend(settings)
             chosen = value["defaults"][backend]
             value["launch_defaults"] = {purpose: chosen for purpose in PURPOSES}
+            value["launch_defaults"]["background"] = None
             value["migration_accounts"] = value.pop("defaults")
             value["migration_models"] = {
                 name: settings.get(get_provider(name).model_setting)
@@ -129,6 +130,7 @@ def registry():
         if "project" not in value["launch_defaults"]:
             value["launch_defaults"]["project"] = value["launch_defaults"]["chat"]
             _write(path, value)
+        value["launch_defaults"].setdefault("background", None)
         return value
 
 
@@ -239,7 +241,13 @@ def set_default(profile_id, purpose="chat"):
     if purpose not in PURPOSES:
         raise ValueError("Unknown account default purpose")
     with _lock:
-        require(profile_id)
+        if purpose == "background" and profile_id == "off":
+            profile_id = None
+        elif purpose == "background":
+            if not require(profile_id)["default_model"]:
+                raise ValueError("Set a default model for background work first")
+        else:
+            require(profile_id)
         value = registry()
         value["launch_defaults"][purpose] = profile_id
         _write(ROOT / "profiles.json", value)

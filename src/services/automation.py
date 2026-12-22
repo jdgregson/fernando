@@ -102,6 +102,7 @@ def _load_rules():
 
 def _save_rules(rules):
     _save_json(RULES_FILE, rules)
+    automation_manager.refresh()
 
 
 def validate_rule(rule, meta_policy=None):
@@ -433,13 +434,13 @@ def get_history(limit=50):
     return _load_history()[-limit:]
 
 
-def _match_inbound(rule, message):
+def _active_inbound(rule, source, channel):
     if not rule.get("enabled", True):
         return False
     trigger = rule.get("trigger", {})
     if trigger.get("type") != "inbound":
         return False
-    if trigger.get("source", "microsoft365") != message.get("source", "microsoft365"):
+    if trigger.get("source", "microsoft365") != source:
         return False
     if rule.get("expires_at"):
         try:
@@ -447,8 +448,15 @@ def _match_inbound(rule, message):
                 return False
         except (ValueError, TypeError):
             pass
-    if trigger.get("channel") and message.get("channel") != trigger["channel"]:
+    return not trigger.get("channel") or channel == trigger["channel"]
+
+
+def _match_inbound(rule, message):
+    if not _active_inbound(
+        rule, message.get("source", "microsoft365"), message.get("channel")
+    ):
         return False
+    trigger = rule["trigger"]
     if trigger.get("from"):
         msg_from = (message.get("from") or "").lower()
         rule_from = trigger["from"].lower()
@@ -518,7 +526,8 @@ def evaluate_inbound(message):
 
 
 class EmailPoller:
-    def __init__(self, on_dispatch=None, interval=60):
+    def __init__(self, on_dispatch=None, interval=60, manager=None):
+        self.manager = manager
         self.on_dispatch = on_dispatch
         self.interval = interval
         self._thread = None
@@ -535,13 +544,13 @@ class EmailPoller:
     def stop(self):
         self._stop.set()
 
-    def _has_inbound_rules(self):
-        return any(r.get("trigger", {}).get("type") == "inbound" for r in _load_rules())
-
     def _poll_loop(self):
         while not self._stop.is_set():
             try:
-                if self._has_inbound_rules():
+                with self.manager.poll_lock:
+                    self.manager.refresh()
+                    if self._stop.is_set():
+                        return
                     self._poll_once()
             except Exception as e:
                 logger.error("Email poll error: %s", e, exc_info=True)
@@ -563,6 +572,8 @@ class EmailPoller:
         from src.services import microsoft365
 
         for message in microsoft365.unread_messages():
+            if self._stop.is_set():
+                break
             action, rule, processed_msg = evaluate_inbound(message)
             result = None
             if action != "drop" and self.on_dispatch:
@@ -593,15 +604,32 @@ class EmailPoller:
 class AutomationManager:
     def __init__(self):
         self.poller = None
+        self._started = False
+        self._lock = threading.RLock()
+        self.poll_lock = threading.Lock()
 
     def start(self, on_dispatch=None):
         self._purge_expired()
-        self.poller = EmailPoller(on_dispatch=on_dispatch, interval=60)
-        self.poller.start()
+        self._dispatch = on_dispatch
+        self._started = True
+        self.refresh()
 
     def stop(self):
-        if self.poller:
-            self.poller.stop()
+        with self._lock:
+            self._started = False
+            self.refresh()
+
+    def refresh(self):
+        with self._lock:
+            if self._started and any(
+                _active_inbound(r, "microsoft365", "email") for r in _load_rules()
+            ):
+                if not self.poller:
+                    self.poller = EmailPoller(self._dispatch, manager=self)
+                    self.poller.start()
+            elif self.poller:
+                self.poller.stop()
+                self.poller = None
 
     def _purge_expired(self):
         rules = _load_rules()
@@ -620,7 +648,7 @@ class AutomationManager:
 
     def list_subagents(self):
         result = []
-        for t in list_subagents(exclude_inbound=True):
+        for t in list_subagents(automation_only=True):
             status = t["status"]
             result.append(
                 {

@@ -931,6 +931,9 @@ def register_handlers(socketio):
     from src.services.chat_resumes import chat_resume_scheduler
 
     chat_resume_scheduler.start(acp_manager)
+    from src.services import conversation_index
+
+    conversation_index.start()
     from src.services.jobs import controller as job_controller
     from src.services.job_sessions import session_service
 

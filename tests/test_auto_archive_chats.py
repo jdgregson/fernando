@@ -61,10 +61,49 @@ class AutoArchiveTests(unittest.TestCase):
     def session(self, sid="aaaaaaaa", age=None):
         session = acp.ACPSession(sid)
         session.acp_session_id = "native-" + sid
+        session.history = [{"type": "user_prompt", "text": "Hi"}]
         session.last_interaction = self.cutoff if age is None else self.now - age
         session.stop = Mock()
         self.manager.sessions[sid] = session
         return session
+
+    def test_archive_discards_only_empty_chats(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(acp.chat_history, "HISTORY_DIR", Path(directory)),
+            patch.object(acp.chat_history, "ROOT", Path(directory)),
+            patch.object(acp.rag, "delete_session"),
+        ):
+            for sid, update in [
+                ("aaaaaaaa", None),
+                ("bbbbbbbb", "available_commands_update"),
+                ("cccccccc", "agent_message_chunk"),
+            ]:
+                session = self.session(sid)
+                session.publish_update = Mock()
+                session.history = []
+                path = acp.chat_history.path_for(sid)
+                if update:
+                    path.write_text(
+                        json.dumps(
+                            {
+                                "method": "session/update",
+                                "params": {
+                                    "update": {
+                                        "sessionUpdate": update,
+                                        "content": {"type": "text", "text": "Hello"},
+                                    }
+                                },
+                            }
+                        )
+                    )
+                self.manager.archive_session(sid)
+                kept = update == "agent_message_chunk"
+                self.assertEqual(path.exists(), kept)
+                self.assertEqual(sid in self.archived.call_args.args[0], kept)
+                session.publish_update.assert_called_once_with(
+                    {"type": "archived_preview" if kept else "session_deleted"}
+                )
 
     def test_default_is_disabled_and_disabled_sweep_has_no_effect(self):
         self.assertIs(settings.DEFAULTS["auto_archive_sleeping_chats"], False)

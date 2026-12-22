@@ -66,6 +66,7 @@ const sandbox = vm.createContext({
   },
   bindModalBackdrop() {},
   scrollToBottom() {},
+  currentAssistantMsg: null,
   sessionId: "aaaaaaaa",
   csrfToken: "csrf",
   socket: {
@@ -81,6 +82,7 @@ vm.runInContext(
   [
     "showContinuationModal",
     "resumeStatus",
+    "splitAssistantSegment",
     "resumeTime",
     "resumeDetails",
     "showResumeModal",

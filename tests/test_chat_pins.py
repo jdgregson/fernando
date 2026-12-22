@@ -46,6 +46,7 @@ def test_pins_are_part_of_existing_chat_metadata(manager):
 
 
 def test_archive_restore_and_archived_pin_changes(manager, monkeypatch):
+    manager.sessions["0123abcd"].history.append({"type": "user_prompt", "text": "Hi"})
     manager.message_pins("0123abcd", "user:1:0", True)
     manager.archive_session("0123abcd")
     assert acp._load_archived_map()["0123abcd"]["pinned_messages"] == ["user:1:0"]

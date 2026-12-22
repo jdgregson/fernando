@@ -3,6 +3,8 @@ from mcp_servers import _mcp_common
 
 import asyncio
 import json
+import requests
+from src.services.service_boundary import runtime_url
 
 from src.services.automation import (
     create_rule,
@@ -119,6 +121,18 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         result = {"status": "deleted", "rule_id": arguments["rule_id"]}
     else:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
+    if (
+        name in ("create_automation_rule", "delete_automation_rule")
+        and "error" not in result
+    ):
+        response = await asyncio.to_thread(
+            requests.post,
+            runtime_url() + "/api/automation/refresh_email_poller",
+            headers={"X-API-Key": _mcp_common.read_api_key()},
+            timeout=5,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
     return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
 

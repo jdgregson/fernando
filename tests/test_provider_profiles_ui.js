@@ -238,7 +238,7 @@ test("default account action does not open a model picker or alter chats", async
   );
   assert.deepEqual(
     [...selects].map((select) => select.value),
-    ["primary", "primary", "kiro-one", "claude-one"],
+    ["primary", "primary", "kiro-one", "claude-one", "off"],
   );
   selects[1].value = "secondary";
   await selects[1].onchange();

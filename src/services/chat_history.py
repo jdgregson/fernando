@@ -150,6 +150,7 @@ def is_deleted(session_id):
 def delete(session_id):
     with lock:
         path_for(session_id).with_suffix(".deleted").touch(mode=0o600)
+        (ROOT / "conversation_index" / (session_id + ".json")).unlink(missing_ok=True)
         removed = []
         while True:
             referenced = set()

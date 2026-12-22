@@ -126,10 +126,13 @@ window.providerProfiles = (() => {
         ["project", "Projects"],
         ["subagent", "Subagents"],
         ["job", "Jobs"],
+        ["background", "Background"],
       ]) {
         const select = element("select");
         select.append(
-          new Option("Choose an account", ""),
+          purpose === "background"
+            ? new Option("Off", "off")
+            : new Option("Choose an account", ""),
           ...accounts.map(
             (account) =>
               new Option(
@@ -138,19 +141,28 @@ window.providerProfiles = (() => {
               ),
           ),
         );
-        select.value = data.defaults[purpose];
+        const selected =
+          data.defaults[purpose] || (purpose === "background" ? "off" : "");
+        select.value = selected;
         select.onchange = async () => {
           select.disabled = true;
           await request(base + "/" + select.value + "/default", { purpose })
             .then(render)
             .catch((error) => {
-              select.value = data.defaults[purpose];
+              select.value = selected;
               select.disabled = false;
               showAlert(error.message);
             });
         };
         defaults.append(field(label, select));
       }
+      defaults.append(
+        element(
+          "small",
+          "Background uses the account’s default model to summarize active and archived project conversations. Selecting an account starts backfill.",
+          "repository-description",
+        ),
+      );
     }
     if (!accounts.length) {
       container.append(
