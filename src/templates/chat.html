@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/static/css/select.css">
     <link rel="stylesheet" href="/static/css/chat-pins.css">
     <link rel="stylesheet" href="/static/css/context-menu.css">
+    <script src="/static/js/context-menu.js"></script>
     <link rel="stylesheet" href="/static/css/image-viewer.css">
     <script src="/static/js/image-viewer.js" defer></script>
     <script src="/static/js/chat-images.js"></script>
@@ -1301,7 +1302,8 @@
         menu.className = 'msg-context-menu';
         const link = target.closest('a[href]');
         const image = target.closest('img');
-        const addTargetAction = (text, path, action) => {
+        let trigger, submenu;
+        const addTargetAction = (text, path, action, parent = menu) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'msg-context-item';
@@ -1309,30 +1311,36 @@
             const title = document.createElement('span');
             title.textContent = text;
             button.appendChild(title);
-            button.onclick = () => {
+            if (action) button.onclick = () => {
                 dismissMsgContextMenu();
                 action();
             };
-            menu.appendChild(button);
+            parent.appendChild(button);
             return button;
         };
         if (link?.classList.contains('session-reference')) {
+            if (link.dataset.reference.startsWith('chat:')) appendChatIdRow(menu, link.dataset.reference);
+            trigger = addTargetAction('Open in...', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>');
+            trigger.classList.add('has-submenu');
+            markSubmenu(trigger);
+            submenu = document.createElement('div');
+            submenu.className = 'msg-context-menu';
             const actions = [
-                ['left', 'Open in pane to the left', '<path d="M14 6l-6 6 6 6"/>'],
-                ['right', 'Open in pane to the right', '<path d="M10 6l6 6-6 6"/>'],
-                ['up', 'Open in pane above', '<path d="M6 14l6-6 6 6"/>'],
-                ['down', 'Open in pane below', '<path d="M6 10l6 6 6-6"/>'],
+                ['left', 'Pane to the left', '<path d="M14 6l-6 6 6 6"/>'],
+                ['right', 'Pane to the right', '<path d="M10 6l6 6-6 6"/>'],
+                ['up', 'Pane above', '<path d="M6 14l6-6 6 6"/>'],
+                ['down', 'Pane below', '<path d="M6 10l6 6 6-6"/>'],
             ];
             for (const [direction, title, icon] of actions) {
-                const button = addTargetAction(title, icon, () => window.FernandoPane.openReferenceDirection(link.dataset.reference, direction));
+                const button = addTargetAction(title, icon, () => window.FernandoPane.openReferenceDirection(link.dataset.reference, direction), submenu);
                 button.disabled = !chatReferences.directions.includes(direction);
                 if (button.disabled) button.title = 'No adjoining pane; layout or screen size prevents creating one in this direction';
             }
         }
         if (link && ['http:', 'https:', 'mailto:'].includes(new URL(link.href).protocol)) {
-            addTargetAction('Open in new tab', '<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>', () => {
+            addTargetAction(submenu ? 'New tab' : 'Open in new tab', '<path d="M15 3h6v6M10 14 21 3M21 14v7H3V3h7"/>', () => {
                 window.open(link.href, '_blank', 'noopener,noreferrer');
-            });
+            }, submenu);
         }
         if (link) {
             addTargetAction('Copy URL', '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H3V3h12v2"/>', () => {
@@ -1512,10 +1520,22 @@
             listeners.abort();
             menu.remove();
         };
+        if (trigger) {
+            submenu._dismiss = menu._dismiss;
+            const cleanup = trackContextMenu(menu, trigger, (left, top) => {
+                submenu.style.left = left + 'px';
+                submenu.style.top = top + 'px';
+                mountSubmenu(submenu);
+            }, menu._dismiss);
+            listeners.signal.addEventListener('abort', () => {
+                cleanup();
+                closeActiveSubmenu();
+            });
+        }
         
         setTimeout(() => {
             function closeMenu(e) {
-                if (menu.contains(e.target)) return;
+                if (menu.contains(e.target) || submenu?.contains(e.target)) return;
                 const selection = window.getSelection();
                 if (touch && !selection.isCollapsed && message.contains(e.target)) return;
                 menu._dismiss();

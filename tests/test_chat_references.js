@@ -446,6 +446,41 @@ test("directional opening selects an adjoining pane and rejects unavailable or f
   ]);
 });
 
+test("ACP sidebar menu uses the selected chat for copy, download, and provider switching", async (t) => {
+  const dom = new JSDOM(
+    '<div class="session-item" data-session="chat:1234abcd"><span class="session-name">Chat</span></div>',
+    { runScripts: "outside-only", url: "https://fernando.test/" },
+  );
+  const win = dom.window;
+  t.after(() => win.close());
+  win._cachedChatSessions = [{ id: "1234abcd", backend: "acp" }];
+  let copied, switched;
+  win.navigator.clipboard = { writeText: async (key) => (copied = key) };
+  win.providerProfiles = { switchChat: (id) => (switched = id) };
+  const sessions = source("sessions");
+  vm.runInContext(
+    source("context-menu") +
+      sessions.slice(
+        sessions.indexOf("function appendPageTitleAction("),
+        sessions.indexOf("function showGroupContextMenu("),
+      ),
+    dom.getInternalVMContext(),
+  );
+  win.showSessionContextMenu("chat:1234abcd", 10, 10);
+  const menu = win.document.querySelector(".group-context-menu");
+  menu.querySelector(".context-menu-copy-btn").click();
+  await Promise.resolve();
+  assert.equal(copied, "chat:1234abcd");
+  assert.equal(
+    menu.querySelector("a").pathname,
+    "/api/chats/1234abcd/download",
+  );
+  [...menu.children]
+    .find((item) => item.textContent === "Switch providers")
+    .click();
+  assert.equal(switched, "1234abcd");
+});
+
 test("existing message menu retains link and message actions with clean URLs and directional options", async (t) => {
   const dom = new JSDOM(
     '<div id="messages"><div class="msg"><div class="msg-label">Fernando</div><a class="chat-reference session-reference" data-reference="chat:1234abcd" href="/?reference=chat%3A1234abcd"><span>name</span></a></div></div>',
@@ -471,6 +506,7 @@ test("existing message menu retains link and message actions with clean URLs and
     },
   });
   const template = fs.readFileSync("src/templates/chat.html", "utf8");
+  vm.runInContext(source("context-menu"), dom.getInternalVMContext());
   const extract = (name) => {
     const start = template.indexOf("    function " + name + "(");
     return template.slice(start, template.indexOf("\n    }", start) + 6);
@@ -485,23 +521,32 @@ test("existing message menu retains link and message actions with clean URLs and
     win.showMsgContextMenu(10, 10, 1, "assistant", label, false, target);
     return [...win.document.querySelectorAll(".msg-context-item")];
   };
-  const buttons = menu();
+  const openIn = () => {
+    const root = menu();
+    assert.ok(!root.some((button) => button.textContent.startsWith("Pane ")));
+    root.find((button) => button.classList.contains("has-submenu")).click();
+    return [...win.document.querySelectorAll(".msg-context-item")];
+  };
+  menu();
+  const row = win.document.querySelector(".context-menu-id-row");
+  assert.equal(row.textContent, "1234abcd");
+  row.querySelector("button").click();
+  await Promise.resolve();
+  assert.equal(copied, "chat:1234abcd");
+  const buttons = openIn();
   assert.equal(
-    buttons.find((button) => button.textContent === "Open in pane to the left")
+    buttons.find((button) => button.textContent === "Pane to the left")
       .disabled,
     true,
   );
   assert.equal(
-    buttons.find((button) => button.textContent === "Open in pane above")
-      .disabled,
+    buttons.find((button) => button.textContent === "Pane above").disabled,
     true,
   );
-  buttons
-    .find((button) => button.textContent === "Open in pane to the right")
-    .click();
+  buttons.find((button) => button.textContent === "Pane to the right").click();
   assert.deepEqual(opened[0], ["chat:1234abcd", "right"]);
-  menu()
-    .find((button) => button.textContent === "Open in new tab")
+  openIn()
+    .find((button) => button.textContent === "New tab")
     .click();
   assert.deepEqual(opened[1], [
     "https://fernando.test/?reference=chat%3A1234abcd",

@@ -1728,17 +1728,6 @@ button.notebook-delete-btn {
     }
 }
 
-.context-menu-item.has-submenu {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-.context-menu-copy-btn:hover { color: #c0caf5 !important; }
-.submenu-arrow {
-    margin-left: 10px;
-    font-size: 10px;
-    color: #666;
-}
 .template-submenu .template-item label {
     cursor: pointer;
     flex: 1;

@@ -1342,120 +1342,6 @@ function showGroupColorPicker(
   }
 }
 
-let contextMenuCleanup = null;
-
-function dismissContextMenus() {
-  if (contextMenuCleanup) {
-    contextMenuCleanup();
-    contextMenuCleanup = null;
-  }
-  closeActiveSubmenu();
-  document.querySelectorAll(".group-context-menu").forEach((m) => m.remove());
-}
-
-function trackContextMenu(menu, templatesBtn = null, groupId = null) {
-  const controller = new AbortController();
-  const options = { signal: controller.signal };
-  let dismissTimer = null;
-  let openTimer = null;
-  let submenuTimer = null;
-  let templatesRequested = false;
-  const cancelOpen = () => {
-    clearTimeout(openTimer);
-    openTimer = null;
-  };
-  const scheduleDismiss = () => {
-    cancelOpen();
-    if (dismissTimer === null)
-      dismissTimer = setTimeout(dismissContextMenus, 250);
-  };
-  const openTemplates = () => {
-    cancelOpen();
-    templatesRequested = true;
-    clearTimeout(submenuTimer);
-    submenuTimer = null;
-    const rect = templatesBtn.getBoundingClientRect();
-    showGroupTemplatesSubmenu(groupId, menu, rect.right, rect.top);
-  };
-  document.addEventListener(
-    "pointermove",
-    (e) => {
-      if (e.pointerType === "touch") return;
-      const inSubmenu = activeSubmenu && activeSubmenu.contains(e.target);
-      if (menu.contains(e.target) || inSubmenu) {
-        clearTimeout(dismissTimer);
-        dismissTimer = null;
-      } else {
-        scheduleDismiss();
-      }
-      if (templatesBtn && (templatesBtn.contains(e.target) || inSubmenu)) {
-        clearTimeout(submenuTimer);
-        submenuTimer = null;
-        if (
-          !templatesRequested &&
-          openTimer === null &&
-          templatesBtn.contains(e.target)
-        ) {
-          openTimer = setTimeout(openTemplates, 200);
-        }
-      } else {
-        cancelOpen();
-        if (submenuTimer === null)
-          submenuTimer = setTimeout(() => {
-            closeActiveSubmenu();
-            templatesRequested = false;
-            submenuTimer = null;
-          }, 250);
-      }
-    },
-    options,
-  );
-  document.addEventListener(
-    "pointerout",
-    (e) => {
-      if (
-        e.pointerType !== "touch" &&
-        (!e.relatedTarget || e.relatedTarget.tagName === "IFRAME")
-      )
-        scheduleDismiss();
-    },
-    options,
-  );
-  document.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (
-        !menu.contains(e.target) &&
-        !(activeSubmenu && activeSubmenu.contains(e.target))
-      )
-        dismissContextMenus();
-    },
-    options,
-  );
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape") dismissContextMenus();
-    },
-    options,
-  );
-  window.addEventListener("resize", dismissContextMenus, options);
-  menu.addEventListener(
-    "click",
-    (e) => {
-      if (templatesBtn && templatesBtn.contains(e.target)) openTemplates();
-      else dismissContextMenus();
-    },
-    options,
-  );
-  contextMenuCleanup = () => {
-    controller.abort();
-    clearTimeout(dismissTimer);
-    clearTimeout(submenuTimer);
-    cancelOpen();
-  };
-}
-
 function appendPageTitleAction(menu, label) {
   const button = document.createElement("div");
   button.className = "context-menu-item";
@@ -1488,37 +1374,7 @@ function showSessionContextMenu(
 
   if (sessionKey.startsWith("chat:")) {
     const chatId = sessionKey.slice(5);
-    const idRow = document.createElement("div");
-    idRow.className = "context-menu-item context-menu-id-row";
-    idRow.style.cssText =
-      "display:flex;align-items:center;gap:8px;font-family:monospace;font-size:12px;cursor:default;";
-
-    const idText = document.createElement("span");
-    idText.textContent = chatId;
-    idText.style.color = "#7aa2f7";
-
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "context-menu-copy-btn";
-    copyBtn.style.cssText =
-      "background:none;border:none;padding:2px;cursor:pointer;display:flex;align-items:center;color:#666;";
-    copyBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
-    copyBtn.title = "Copy chat ID";
-    copyBtn.onclick = async (e) => {
-      e.stopPropagation();
-      await navigator.clipboard.writeText(sessionKey);
-      copyBtn.innerHTML =
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-      setTimeout(() => {
-        copyBtn.innerHTML =
-          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
-      }, 1500);
-    };
-
-    idRow.appendChild(idText);
-    idRow.appendChild(copyBtn);
-    menu.appendChild(idRow);
+    appendChatIdRow(menu, sessionKey);
     appendPageTitleAction(menu, sidebarItem.querySelector(".session-name"));
     const downloadBtn = document.createElement("a");
     downloadBtn.className = "context-menu-item";
@@ -1686,10 +1542,7 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
   const templatesBtn = document.createElement("div");
   templatesBtn.className = "context-menu-item has-submenu";
   templatesBtn.textContent = "Context templates";
-  const arrow = document.createElement("span");
-  arrow.className = "submenu-arrow";
-  arrow.textContent = "▸";
-  templatesBtn.appendChild(arrow);
+  markSubmenu(templatesBtn);
   menu.appendChild(templatesBtn);
   menu.appendChild(searchBtn);
 
@@ -1798,7 +1651,9 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
   if (menuRect.bottom > window.innerHeight)
     menu.style.top = window.innerHeight - menuRect.height - 10 + "px";
 
-  trackContextMenu(menu, templatesBtn, groupId);
+  trackContextMenu(menu, templatesBtn, (x, y) =>
+    showGroupTemplatesSubmenu(groupId, menu, x, y),
+  );
 }
 
 function setupDropZone(element, groupId) {

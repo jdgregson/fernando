@@ -102,8 +102,9 @@ const created = new Set();
   };
   const fileChip = await chip("files:" + document);
   await fileChip.click({ button: "right" });
+  await chatFrame.locator(".msg-context-item.has-submenu").click();
   await chatFrame
-    .getByRole("button", { name: "Open in pane below", exact: true })
+    .getByRole("button", { name: "Pane below", exact: true })
     .click();
   await page.waitForFunction(() => !!paneController.adjacentPanes(1).down);
   const filePane = await page.evaluate(
@@ -131,8 +132,9 @@ const created = new Set();
   const notebookChip = await chip("notebook:" + notebook + "#index");
   openedNotebook = true;
   await notebookChip.click({ button: "right" });
+  await chatFrame.locator(".msg-context-item.has-submenu").click();
   await chatFrame
-    .getByRole("button", { name: "Open in pane to the right", exact: true })
+    .getByRole("button", { name: "Pane to the right", exact: true })
     .click();
   await page.waitForFunction(() => !!paneController.adjacentPanes(1).right);
   const notesPane = await page.evaluate(

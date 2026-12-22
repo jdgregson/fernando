@@ -115,3 +115,10 @@
         color: #ef6b73;
     }
 }
+
+.context-menu-copy-btn:hover { color: #c0caf5 !important; }
+.submenu-arrow {
+    margin-left: auto;
+    font-size: 10px;
+    color: #666;
+}

@@ -546,9 +546,6 @@ async function deleteTemplate(templateId) {
   }
 }
 
-let activeSubmenu = null;
-let submenuRequest = 0;
-
 async function showGroupTemplatesSubmenu(groupId, parentMenu, x, y) {
   closeActiveSubmenu();
   const request = submenuRequest;
@@ -611,25 +608,10 @@ async function showGroupTemplatesSubmenu(groupId, parentMenu, x, y) {
       }
     }
 
-    document.body.appendChild(submenu);
-    activeSubmenu = submenu;
-
-    const rect = submenu.getBoundingClientRect();
-    if (rect.right > window.innerWidth)
-      submenu.style.left = window.innerWidth - rect.width - 10 + "px";
-    if (rect.bottom > window.innerHeight)
-      submenu.style.top = window.innerHeight - rect.height - 10 + "px";
+    mountSubmenu(submenu);
   } catch (error) {
     if (request === submenuRequest && parentMenu.isConnected)
       showToast("Failed to load templates");
-  }
-}
-
-function closeActiveSubmenu() {
-  submenuRequest++;
-  if (activeSubmenu) {
-    activeSubmenu.remove();
-    activeSubmenu = null;
   }
 }
 
