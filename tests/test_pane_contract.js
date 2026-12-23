@@ -124,7 +124,7 @@ test("archive view builds only archived relationships and rebuilds after parent 
   };
   render([d, c, b]);
   const style = w.win.document.createElement("style");
-  style.textContent = fs.readFileSync("src/static/css/index.css", "utf8");
+  style.textContent = fs.readFileSync("src/static/css/ui.css", "utf8");
   w.win.document.head.appendChild(style);
   const archivedChild = w.win.document.querySelector(
     '.archived-item[data-tree-id="c"]',

@@ -30,10 +30,7 @@ async function workspace({
   const operations = [];
   const copied = [];
   const style = win.document.createElement("style");
-  style.textContent = fs.readFileSync(
-    "src/static/css/file-browser.css",
-    "utf8",
-  );
+  style.textContent = fs.readFileSync("src/static/css/ui.css", "utf8");
   win.document.head.appendChild(style);
   win.matchMedia = () => ({ matches: touch });
   win.HTMLElement.prototype.scrollIntoView = function () {};
@@ -300,9 +297,15 @@ test("desktop flyout stays open until toggled and heading buttons have vertical 
   $("homeButton").click();
   await w.settle();
   assert.equal(w.doc.body.classList.contains("menu-open"), true);
+  const menu = w.win.getComputedStyle($("browserMenu"));
+  assert.equal(menu.borderLeftWidth, "1px");
+  assert.equal(menu.borderLeftStyle, "solid");
+  assert.equal(menu.borderLeftColor, "var(--ui-border)");
   assert.equal(
-    w.win.getComputedStyle($("browserMenu")).borderLeftColor,
-    "rgb(20, 49, 81)",
+    w.win
+      .getComputedStyle(w.doc.documentElement)
+      .getPropertyValue("--ui-border"),
+    "#143151",
   );
   const header = w.doc.querySelector("th");
   assert.equal(w.win.getComputedStyle(header).paddingTop, "4px");

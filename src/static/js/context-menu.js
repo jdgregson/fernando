@@ -1,3 +1,34 @@
+const menuIcons = {
+  title: '<path d="M4 7V4h16v3M12 4v16M8 20h8"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>',
+  switch: '<path d="M3 7h18l-4-4M21 17H3l4 4"/>',
+  edit: '<path d="M12 20h9M16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z"/>',
+  fork: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 01-9 9"/><path d="M6 9a9 9 0 009 9"/>',
+  expand: '<path d="m6 9 6-6 6 6M6 15l6 6 6-6"/>',
+  collapse: '<path d="m6 4 6 6 6-6M6 20l6-6 6 6"/>',
+  wake: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  sleep: '<path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/>',
+  close: '<path d="m5 5 14 14M19 5 5 19"/>',
+  archive:
+    '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v13h16V8M10 12h4"/>',
+  search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
+  add: '<path d="M12 4v16M4 12h16"/>',
+  templates:
+    '<rect x="6" y="3" width="15" height="16" rx="2"/><path d="M3 7v13a1 1 0 0 0 1 1h12M10 8h7m-7 4h5"/>',
+  delete: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
+};
+
+function createContextAction(text, icon, tag = "button") {
+  const item = document.createElement(tag);
+  if (tag === "button") item.type = "button";
+  item.className = "context-menu-item";
+  item.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
+  const label = document.createElement("span");
+  label.textContent = text;
+  item.appendChild(label);
+  return item;
+}
+
 let activeSubmenu = null;
 let submenuRequest = 0;
 
@@ -21,10 +52,10 @@ function mountSubmenu(submenu) {
 }
 
 function markSubmenu(trigger) {
-  const arrow = document.createElement("span");
-  arrow.className = "submenu-arrow";
-  arrow.textContent = "▸";
-  trigger.appendChild(arrow);
+  trigger.insertAdjacentHTML(
+    "beforeend",
+    '<svg class="submenu-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 2 6 6-6 6"/></svg>',
+  );
 }
 
 let contextMenuCleanup = null;

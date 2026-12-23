@@ -443,19 +443,6 @@ class ToolTests(unittest.TestCase):
             all("passphrase" not in tool.inputSchema["properties"] for tool in exposed)
         )
 
-    def test_registered_grant_replaces_legacy_approval(self):
-        config = {"push": {"match_command": "git push", "expire_on_use": True}}
-        with (
-            patch.object(system_mcp, "_load_auth_config", return_value=config),
-            patch.object(repository_tools, "checkout_grant", return_value="repo"),
-            patch.object(system_mcp, "_authorization_state") as legacy,
-        ):
-            self.assertEqual(
-                system_mcp._check_authorization("git push", "chat", "/work"),
-                (True, None),
-            )
-            legacy.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

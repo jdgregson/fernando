@@ -40,7 +40,7 @@ def main():
         assert response.status_code == 200
         assert 'id="authenticatedProfiles"' in response.text
         assert "/static/js/provider-profiles.js" in response.text
-        assert "/static/css/modal.css" in response.text
+        assert "/static/css/ui.css" in response.text
         assert "/static/css/provider-profiles.css" not in response.text
         assert "/static/js/openai-usage.js" in response.text
         response = client.get(

@@ -56,8 +56,7 @@ Fernando uses the session; unavailable bypass mode produces an explicit error.
 
 Claude's adapter owns the SDK permission mode, so setting the SDK
 `permissionMode` option alone is insufficient. Provider permission settings do
-not remove Fernando's authentication or explicit authorization for protected
-operations such as Git commits and pushes.
+not change Fernando's API authentication or repository key locks.
 
 ## HTTP API
 

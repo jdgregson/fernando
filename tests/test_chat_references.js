@@ -155,6 +155,7 @@ function sidebar(t) {
   const browser = win.document.getElementById("browser1");
   browser.append(win.document.createElement("iframe"));
   vm.runInContext(source("modal"), context);
+  vm.runInContext(source("color-picker"), context);
   vm.runInContext(source("session-adapters"), context);
   vm.runInContext(source("sessions"), context);
   vm.runInContext(source("chat"), context);
@@ -466,8 +467,20 @@ test("ACP sidebar menu uses the selected chat for copy, download, and provider s
       ),
     dom.getInternalVMContext(),
   );
-  win.showSessionContextMenu("chat:1234abcd", 10, 10);
+  win.showSessionContextMenu(
+    "chat:1234abcd",
+    10,
+    10,
+    () => {},
+    null,
+    null,
+    () => {},
+  );
   const menu = win.document.querySelector(".group-context-menu");
+  for (const action of menu.querySelectorAll(
+    "button.context-menu-item, a.context-menu-item",
+  ))
+    assert.ok(action.querySelector(':scope > svg[aria-hidden="true"]'));
   menu.querySelector(".context-menu-copy-btn").click();
   await Promise.resolve();
   assert.equal(copied, "chat:1234abcd");
@@ -477,7 +490,8 @@ test("ACP sidebar menu uses the selected chat for copy, download, and provider s
   );
   [...menu.children]
     .find((item) => item.textContent === "Switch providers")
-    .click();
+    .querySelector("svg path")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   assert.equal(switched, "1234abcd");
 });
 
@@ -524,7 +538,14 @@ test("existing message menu retains link and message actions with clean URLs and
   const openIn = () => {
     const root = menu();
     assert.ok(!root.some((button) => button.textContent.startsWith("Pane ")));
-    root.find((button) => button.classList.contains("has-submenu")).click();
+    const trigger = root.find((button) =>
+      button.classList.contains("has-submenu"),
+    );
+    const arrow = trigger.querySelector(
+      'svg.submenu-arrow[aria-hidden="true"]',
+    );
+    assert.equal(arrow.getAttribute("stroke"), "currentColor");
+    arrow.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     return [...win.document.querySelectorAll(".msg-context-item")];
   };
   menu();

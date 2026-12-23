@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html data-ui="shell">
 <head>
     <title>Fernando</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, maximum-scale=1, viewport-fit=cover">
@@ -14,24 +14,15 @@
     <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.5.4/dist/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
     <script src="/static/vendor/wterm/wterm.bundle.js?v=0.5.7-20261202"></script>
     <link rel="stylesheet" href="/static/vendor/wterm/wterm.css?v=0.5.7-20261202" />
-    <link rel="stylesheet" href="/static/css/modal.css">
-    <link rel="stylesheet" href="/static/css/panel-tabs.css">
+    <link rel="stylesheet" href="/static/css/ui.css">
     <script src="/static/js/chat-header.js"></script>
     <link rel="stylesheet" href="/static/css/metrics.css">
-    <link rel="stylesheet" href="/static/css/index.css">
     <link rel="stylesheet" href="/static/css/chat-references.css">
-    <link rel="stylesheet" href="/static/css/pane-layout.css">
-    <link rel="stylesheet" href="/static/css/repositories.css">
-    <link rel="stylesheet" href="/static/css/openai-usage.css">
     <script src="/static/js/openai-usage.js"></script>
     <script src="/static/js/model-options.js"></script>
     <script src="/static/js/provider-profiles.js"></script>
-    <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
-    <link rel="stylesheet" href="/static/css/select.css">
     <link rel="stylesheet" href="/static/css/group-selection.css">
-    <link rel="stylesheet" href="/static/css/context-menu.css">
-    <link rel="stylesheet" href="/static/css/automation.css">
 </head>
 <body>
     <script>
@@ -167,23 +158,23 @@
             <div class="modal-body">
                 <div class="session-cards">
                     <div class="session-card session-card-half" onclick="createSessionType('shell')">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="vertical-align:-4px;margin-right:6px"><polyline points="2 4 6 8 2 12"/><line x1="8" y1="12" x2="14" y2="12"/></svg>Shell</div>
+                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2 4 6 8 2 12"/><line x1="8" y1="12" x2="14" y2="12"/></svg>Shell</div>
                         <div class="session-card-desc">Standard bash shell</div>
                     </div>
                     <div class="session-card session-card-half" id="notebookCard" onclick="showNotebookPicker()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="vertical-align:-4px;margin-right:6px"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Notebook</div>
+                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Notebook</div>
                         <div class="session-card-desc">SilverBullet notes</div>
                     </div>
                     <div class="session-card session-card-half" onclick="createFileSession()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" style="vertical-align:-4px;margin-right:6px"><path d="M3 5h7l2 3h9v12H3z"/></svg>Files</div>
+                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 5h7l2 3h9v12H3z"/></svg>Files</div>
                         <div class="session-card-desc">Browse files and edit text</div>
                     </div>
                     <div class="session-card session-card-half" onclick="openJupyter()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-4px;margin-right:6px"><path d="M7.157 22.201A1.784 1.799 0 0 1 5.374 24a1.784 1.799 0 0 1-1.784-1.799 1.784 1.799 0 0 1 1.784-1.799 1.784 1.799 0 0 1 1.783 1.799zM20.582 1.427a1.415 1.427 0 0 1-1.415 1.428 1.415 1.427 0 0 1-1.416-1.428A1.415 1.427 0 0 1 19.167 0a1.415 1.427 0 0 1 1.415 1.427zM4.992 3.336A1.047 1.056 0 0 1 3.946 4.39a1.047 1.056 0 0 1-1.047-1.055A1.047 1.056 0 0 1 3.946 2.28a1.047 1.056 0 0 1 1.046 1.056zm7.336 1.517c3.769 0 7.06 1.38 8.768 3.424a9.363 9.363 0 0 0-3.393-4.547 9.238 9.238 0 0 0-5.377-1.728A9.238 9.238 0 0 0 6.95 3.73a9.363 9.363 0 0 0-3.394 4.547c1.713-2.04 5.004-3.424 8.772-3.424zm.001 13.295c-3.768 0-7.06-1.381-8.768-3.425a9.363 9.363 0 0 0 3.394 4.547A9.238 9.238 0 0 0 12.33 21a9.238 9.238 0 0 0 5.377-1.729 9.363 9.363 0 0 0 3.393-4.547c-1.712 2.044-5.003 3.425-8.772 3.425Z"/></svg>Jupyter</div>
+                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.157 22.201A1.784 1.799 0 0 1 5.374 24a1.784 1.799 0 0 1-1.784-1.799 1.784 1.799 0 0 1 1.784-1.799 1.784 1.799 0 0 1 1.783 1.799zM20.582 1.427a1.415 1.427 0 0 1-1.415 1.428 1.415 1.427 0 0 1-1.416-1.428A1.415 1.427 0 0 1 19.167 0a1.415 1.427 0 0 1 1.415 1.427zM4.992 3.336A1.047 1.056 0 0 1 3.946 4.39a1.047 1.056 0 0 1-1.047-1.055A1.047 1.056 0 0 1 3.946 2.28a1.047 1.056 0 0 1 1.046 1.056zm7.336 1.517c3.769 0 7.06 1.38 8.768 3.424a9.363 9.363 0 0 0-3.393-4.547 9.238 9.238 0 0 0-5.377-1.728A9.238 9.238 0 0 0 6.95 3.73a9.363 9.363 0 0 0-3.394 4.547c1.713-2.04 5.004-3.424 8.772-3.424zm.001 13.295c-3.768 0-7.06-1.381-8.768-3.425a9.363 9.363 0 0 0 3.394 4.547A9.238 9.238 0 0 0 12.33 21a9.238 9.238 0 0 0 5.377-1.729 9.363 9.363 0 0 0 3.393-4.547c-1.712 2.044-5.003 3.425-8.772 3.425Z"/></svg>Jupyter</div>
                         <div class="session-card-desc">Interactive Python notebooks</div>
                     </div>
                     <div class="session-card" onclick="createJobSession()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="vertical-align:-4px;margin-right:6px"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</div>
+                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</div>
                         <div class="session-card-desc">Tracked work with independent review</div>
                     </div>
                     <div class="session-card account-launch-card" tabindex="0" role="group" aria-label="Chat. Press Enter to launch with defaults.">
@@ -274,7 +265,6 @@
                 <button class="sa-tab" id="repositoriesTabButton" onclick="switchSettingsTab('repositories',this)">Repositories</button>
                 <button class="sa-tab" onclick="switchSettingsTab('health',this)">Health</button>
                 <button class="sa-tab" onclick="switchSettingsTab('metrics',this)">Metrics</button>
-                <button class="sa-tab" onclick="switchSettingsTab('auth',this)">Auth</button>
             </div>
             </div>
             <div class="modal-body">
@@ -514,9 +504,6 @@
                     <div id="steeringList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabMetrics"></div>
-                <div class="settings-tab-content" id="settingsTabAuth">
-                    <div id="authConfigArea" style="color:#8899aa;font-size:13px;">Loading...</div>
-                </div>
                 <div class="settings-tab-content" id="settingsTabRepositories">
                     <div id="repositoryMessage" role="status"></div>
                     <div id="repositoryList" class="settings-table">Loading...</div>
@@ -598,25 +585,25 @@
                         <div class="health-card-title">Memory</div>
                         <div class="health-card-value" id="healthMemValue">--</div>
                         <div class="health-card-detail" id="healthMemDetail">-- / -- GB</div>
-                        <div class="health-bar-container"><div class="health-bar" id="healthMemBar" style="width:0%"></div></div>
+                        <div class="health-bar-container"><div class="health-bar" id="healthMemBar"></div></div>
                     </div>
                     <div class="health-card">
                         <div class="health-card-title">CPU</div>
                         <div class="health-card-value" id="healthCpuValue">--</div>
                         <div class="health-card-detail" id="healthCpuDetail">-- cores</div>
-                        <div class="health-bar-container"><div class="health-bar" id="healthCpuBar" style="width:0%"></div></div>
+                        <div class="health-bar-container"><div class="health-bar" id="healthCpuBar"></div></div>
                     </div>
                     <div class="health-card">
                         <div class="health-card-title">Disk</div>
                         <div class="health-card-value" id="healthDiskValue">--</div>
                         <div class="health-card-detail" id="healthDiskDetail">-- / -- GB</div>
-                        <div class="health-bar-container"><div class="health-bar" id="healthDiskBar" style="width:0%"></div></div>
+                        <div class="health-bar-container"><div class="health-bar" id="healthDiskBar"></div></div>
                     </div>
                     <div class="health-card">
                         <div class="health-card-title">Load Average</div>
                         <div class="health-card-value" id="healthLoadValue">--</div>
                         <div class="health-card-detail" id="healthLoadDetail">-- / -- / -- (1/5/15 min)</div>
-                        <div class="health-bar-container"><div class="health-bar" id="healthLoadBar" style="width:0%"></div></div>
+                        <div class="health-bar-container"><div class="health-bar" id="healthLoadBar"></div></div>
                     </div>
                 </div>
                 <section id="healthDefender" class="health-card health-defender" hidden>
@@ -718,12 +705,12 @@
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context-menu.js"></script>
+    <script src="/static/js/color-picker.js"></script>
     <script src="/static/js/context.js"></script>
     <script src="/static/js/repositories.js"></script>
     <script src="/static/js/scroll-pill.js"></script>
     <script src="/static/js/panes.js"></script>
     <script src="/static/js/session-adapters.js"></script>
-    <link rel="stylesheet" href="/static/css/group-dashboard.css" />
     <script src="/static/js/group-dashboard.js"></script>
     <script src="/static/js/job-session.js"></script>
     <script src="/static/js/file-session.js"></script>

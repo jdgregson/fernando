@@ -60,6 +60,8 @@ function workspace() {
   win.term1 = win.term2 = { focus() {} };
   for (const name of [
     "modal",
+    "context-menu",
+    "color-picker",
     "context",
     "panes",
     "session-adapters",

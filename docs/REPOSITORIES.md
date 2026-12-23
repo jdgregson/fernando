@@ -53,7 +53,7 @@ After a tool's waiting period ends, its request remains pending in Settings. One
 
 Git uses a normal `core.sshCommand` selecting the repository's `IdentityAgent` socket and public `IdentityFile`, with `IdentitiesOnly=yes` and `BatchMode=yes`. There is no custom SSH executable or protocol wrapper. Clone commands persist this configuration in the new checkout. Existing checkouts receive an explicit local configuration command. GitHub enforces the deploy key's repository scope, and normal OpenSSH known-hosts verification applies.
 
-For configured checkouts, an active grant replaces the command tools' one-use commit/push authorization. Unregistered checkouts retain their existing policy. Other credentials and remotes are not automatically changed. Already authenticated SSH connections may finish after key expiration.
+Configured checkouts use the registered SSH key while its grant is active. Other credentials and remotes are not automatically changed. Already authenticated SSH connections may finish after key expiration.
 
 ## Files
 

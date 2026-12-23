@@ -44,6 +44,7 @@ function workspace(t) {
   Object.defineProperty(host, "clientHeight", { value: 800 });
   for (const name of [
     "modal",
+    "color-picker",
     "panes",
     "session-adapters",
     "file-session",

@@ -123,6 +123,10 @@ test("long press keeps native selection and opens actions away from the touch po
   win.ChatPins = { pinIcon: "" };
   win.messagePins = { pins: new Set() };
   vm.runInContext(
+    fs.readFileSync("src/static/js/context-menu.js", "utf8"),
+    dom.getInternalVMContext(),
+  );
+  vm.runInContext(
     ["showMsgContextMenu", "dismissMsgContextMenu", "addMsgContextMenu"]
       .map((name) => extract(chat, name))
       .join("\n"),

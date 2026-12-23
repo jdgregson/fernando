@@ -1,25 +1,17 @@
 <!DOCTYPE html>
-<html>
+<html data-ui="chat">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js" integrity="sha384-pcBjnGbkyKeOXaoFkmJiuR9E08/6gkmus6/Strimnxtl3uk0Hx23v345pWyC/MMr" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="/static/css/modal.css">
-    <link rel="stylesheet" href="/static/css/panel-tabs.css">
+    <link rel="stylesheet" href="/static/css/ui.css">
     <script src="/static/js/chat-header.js"></script>
-    <link rel="stylesheet" href="/static/css/chat.css">
-    <link rel="stylesheet" href="/static/css/openai-usage.css">
     <script src="/static/js/openai-usage.js"></script>
-    <link rel="stylesheet" href="/static/css/repositories.css">
     <script src="/static/js/model-options.js"></script>
     <script src="/static/js/provider-profiles.js"></script>
     <link rel="stylesheet" href="/static/css/chat-references.css">
-    <link rel="stylesheet" href="/static/css/copy-controls.css">
     <script src="/static/js/copy-controls.js"></script>
-    <link rel="stylesheet" href="/static/css/select.css">
-    <link rel="stylesheet" href="/static/css/chat-pins.css">
-    <link rel="stylesheet" href="/static/css/context-menu.css">
     <script src="/static/js/context-menu.js"></script>
     <link rel="stylesheet" href="/static/css/image-viewer.css">
     <script src="/static/js/image-viewer.js" defer></script>
@@ -421,57 +413,16 @@
         setStatus('connecting', 'Reconnecting...');
     });
 
-    function applyGroupColor(groupColor, isSplit) {
-        if (/^#[0-9a-f]{6}$/i.test(groupColor)) {
-            document.documentElement.style.setProperty('--pinned-message-color', groupColor);
-        }
-        const header = document.getElementById('chatHeader');
-        const taskBar = document.getElementById('taskBar');
-        if (!header || !groupColor) return;
-        header.classList.toggle('project-manager-header', !!window.frameElement?.closest('.group-dashboard [data-panel="manager"]'));
-        const hex = groupColor.replace('#', '');
-        const r = parseInt(hex.substring(0, 2), 16);
-        const g = parseInt(hex.substring(2, 4), 16);
-        const b = parseInt(hex.substring(4, 6), 16);
-        const luminance = [r, g, b].map(value => {
-            const channel = value / 255;
-            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-        }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-        let foreground = 255;
-        for (; foreground > 0; foreground--) {
-            const channel = foreground / 255;
-            const candidate = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-            if ((Math.max(luminance, candidate) + 0.05) / (Math.min(luminance, candidate) + 0.05) >= 4.5) break;
-        }
-        document.documentElement.style.setProperty('--group-btn-foreground', `rgb(${foreground}, ${foreground}, ${foreground})`);
-        const br = 10, bg = 33, bb = 61;
-        const borderColor = themeChatHeader(header, groupColor);
-        const xr = 20, xg = 49, xb = 81;
-        document.documentElement.classList.toggle('split-pane', Boolean(isSplit));
-        if (taskBar) taskBar.classList.toggle('with-side-borders', !isSplit);
-        document.documentElement.style.setProperty('--group-border-color', borderColor);
-        const focusR = Math.round(xr * 0.2 + r * 0.8);
-        const focusG = Math.round(xg * 0.2 + g * 0.8);
-        const focusB = Math.round(xb * 0.2 + b * 0.8);
-        document.documentElement.style.setProperty('--group-border-focus', `rgb(${focusR}, ${focusG}, ${focusB})`);
-        document.documentElement.style.setProperty('--group-btn-color', groupColor);
-        document.documentElement.style.setProperty('--group-btn-border', borderColor);
-        const hoverR = Math.round(br * 0.6 + r * 0.4);
-        const hoverG = Math.round(bg * 0.6 + g * 0.4);
-        const hoverB = Math.round(bb * 0.6 + b * 0.4);
-        document.documentElement.style.setProperty('--group-btn-hover', `rgb(${hoverR}, ${hoverG}, ${hoverB})`);
-    }
-
     let _currentGroupId = null;
 
     if (window.parent !== window) {
         FernandoPane.on('context', ctx => {
             _currentGroupId = ctx.group?.id || null;
-            applyGroupColor(ctx.group?.color || '#3465a3', ctx.split);
+            themeChatPane(document, ctx.group?.color || '#3465a3', ctx.split);
         });
         FernandoPane.on('state', state => {
             _currentGroupId = state.group?.id || null;
-            applyGroupColor(state.group?.color || '#3465a3', state.split);
+            themeChatPane(document, state.group?.color || '#3465a3', state.split);
             isActivePane = state.active;
         });
         setTimeout(() => {
@@ -509,14 +460,11 @@
         updateTurnActions();
         document.getElementById('statusText').textContent = text;
         const btn = document.getElementById('sendBtn');
-        btn.style.color = state === 'working' ? '#fff' : '';
         if (state === 'ready') {
             isReady = true;
             btn.classList.remove('disabled');
             btn.textContent = 'Send';
             btn.onclick = sendMessage;
-            btn.style.background = '';
-            btn.style.borderColor = '';
         } else if (state === 'working') {
             isReady = true;
             btn.classList.remove('disabled');
@@ -525,20 +473,15 @@
             stopLabel.textContent = 'Stop';
             btn.replaceChildren(stopLabel);
             btn.onclick = stopGeneration;
-            btn.style.background = '#a03030';
-            btn.style.borderColor = '#511414';
         } else if (state === 'connecting' || state === 'sleeping') {
             isReady = state === 'connecting' && socket.connected && Boolean(csrfToken);
             btn.classList.toggle('disabled', !isReady);
             btn.textContent = 'Send';
             btn.onclick = sendMessage;
-            btn.style.background = '';
-            btn.style.borderColor = '';
         } else if (state === 'error') {
             btn.classList.add('disabled');
             btn.textContent = 'Send';
             btn.onclick = sendMessage;
-            btn.style.background = '';
         }
         updateQueueSendButton();
     }
@@ -1161,86 +1104,6 @@
         }).catch(() => { if (button) button.disabled = false; });
     }
 
-    function showAuthorizationRequest(data) {
-        if (data.session_id !== sessionId) return;
-        document.querySelectorAll(`.auth-modal-card[data-action="${data.action}"]`).forEach(el => el.remove());
-        
-        const chatContainer = document.querySelector('.chat-container') || document.getElementById('messages').parentElement;
-        chatContainer.style.position = 'relative';
-        let backdrop = chatContainer.querySelector('.auth-modal-backdrop');
-        if (!backdrop) {
-            backdrop = document.createElement('div');
-            backdrop.className = 'auth-modal-backdrop';
-            backdrop.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.6);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;';
-            chatContainer.appendChild(backdrop);
-        }
-        
-        const card = document.createElement('div');
-        card.className = 'auth-modal-card';
-        card.dataset.action = data.action;
-        card.dataset.authId = data.auth_id;
-        card.style.cssText = 'position:absolute;background:#1a2236;border:1px solid #2a3a5c;border-radius:10px;padding:24px;width:calc(100% - 40px);max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,0.5);';
-        const safeAction = escapeHtml(data.action);
-        const safeDescription = escapeHtml(data.description || '');
-        const safeReason = data.reason ? escapeHtml(data.reason) : '';
-        const safeSid = escapeHtml(data.session_id);
-        const jsAction = data.action.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const jsSid = data.session_id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        card.innerHTML = `
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f0ad4e" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-                <span style="color:#f0ad4e;font-size:14px;font-weight:600;">Authorization: ${safeAction}</span>
-            </div>
-            <div style="color:#e0e0e0;font-size:14px;margin-bottom:4px;">${safeDescription}</div>
-            ${safeReason ? `<div style="color:#888;font-size:13px;margin-bottom:12px;">${safeReason}</div>` : '<div style="margin-bottom:12px;"></div>'}
-            <textarea class="auth-reason-input" placeholder="Reason / instructions (optional)" style="width:100%;min-height:60px;background:#0d1525;border:1px solid #2a3a5c;border-radius:6px;padding:8px 10px;color:#e0e0e0;font-size:13px;outline:none;resize:vertical;font-family:inherit;box-sizing:border-box;"></textarea>
-            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;user-select:none;">
-                <input type="checkbox" class="auth-auto-approve" style="width:16px;height:16px;accent-color:#2d6b4f;cursor:pointer;">
-                <span style="color:#888;font-size:12px;">Auto-approve for this conversation</span>
-            </label>
-            <div style="display:flex;gap:10px;margin-top:12px;justify-content:flex-end;">
-                <button onclick="respondAuth('${jsSid}','${jsAction}',true,this)" class="auth-btn auth-btn-approve" style="min-width:80px;background:#2d6b4f;color:#fff;border:none;border-radius:5px;padding:8px 16px;cursor:pointer;font-size:13px;font-weight:500;">Approve</button>
-                <button onclick="respondAuth('${jsSid}','${jsAction}',false,this)" class="auth-btn auth-btn-deny" style="min-width:80px;background:#a03030;color:#fff;border:1px solid #511514;border-radius:5px;padding:8px 16px;cursor:pointer;font-size:13px;font-weight:500;">Deny</button>
-            </div>
-        `;
-        backdrop.appendChild(card);
-    }
-
-    window.respondAuth = async function(sid, action, approved, btn) {
-        const card = btn.closest('.auth-modal-card');
-        const reasonInput = card.querySelector('.auth-reason-input');
-        const reason = reasonInput ? reasonInput.value.trim() : '';
-        const autoApproveBox = card.querySelector('.auth-auto-approve');
-        const autoApprove = autoApproveBox ? autoApproveBox.checked : false;
-        const buttons = card.querySelectorAll('button');
-        buttons.forEach(b => { b.disabled = true; b.style.opacity = '0.4'; b.style.pointerEvents = 'none'; });
-        btn.style.opacity = '1';
-        btn.innerHTML = '<span class="auth-dots"><span>.</span><span>.</span><span>.</span></span>';
-        let success = false;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-                const res = await fetch('/api/authorization/grant', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json', 'X-API-Key': apiKey},
-                    body: JSON.stringify({session_id: sid, auth_id: card.dataset.authId, action: action, approved: approved, deny_reason: reason, auto_approve: autoApprove}),
-                });
-                if (res.ok) { success = true; break; }
-            } catch(e) {}
-            await new Promise(r => setTimeout(r, 1000));
-        }
-        if (!success && card.isConnected) {
-            buttons.forEach(b => { b.disabled = false; b.style.opacity = '1'; b.style.pointerEvents = ''; });
-            btn.textContent = approved ? 'Approve' : 'Deny';
-            const errMsg = card.querySelector('.auth-error');
-            if (errMsg) errMsg.remove();
-            const err = document.createElement('div');
-            err.className = 'auth-error';
-            err.style.cssText = 'color:#f55;font-size:12px;margin-top:8px;text-align:center;';
-            err.textContent = 'Failed to send. Check connection and try again.';
-            btn.closest('div').after(err);
-        }
-    };
-
     function forceUnstick() {
         if (!confirm("Kill the stuck agent process and reload the session? The agent's last partial response will be lost.")) return;
         setStatus('working', 'Restarting agent...');
@@ -1311,13 +1174,8 @@
         const image = target.closest('img');
         let trigger, submenu;
         const addTargetAction = (text, path, action, parent = menu) => {
-            const button = document.createElement('button');
-            button.type = 'button';
+            const button = createContextAction(text, path);
             button.className = 'msg-context-item';
-            button.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
-            const title = document.createElement('span');
-            title.textContent = text;
-            button.appendChild(title);
             if (action) button.onclick = () => {
                 dismissMsgContextMenu();
                 action();
@@ -1355,7 +1213,7 @@
             });
         }
         if (image) {
-            addTargetAction('Download', '<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>', () => {
+            addTargetAction('Download', menuIcons.download, () => {
                 const source = image.currentSrc || image.src || chatImages.sources.get(image);
                 const url = new URL(source, document.baseURI);
                 if (!['http:', 'https:', 'blob:', 'data:'].includes(url.protocol)) {
@@ -1396,21 +1254,13 @@
         };
         menu.appendChild(contextBtn);
         
-        const forkBtn = document.createElement('button');
-        forkBtn.type = 'button';
+        const forkBtn = addTargetAction('Fork from here', menuIcons.fork, () => forkAtTurn(turnIndex));
         forkBtn.disabled = !window._sessionProvider?.capabilities.fork_at_turn;
-        forkBtn.className = 'msg-context-item';
-        forkBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 01-9 9"/><path d="M6 9a9 9 0 009 9"/></svg><span>Fork from here</span>';
-        forkBtn.onclick = () => {
-            dismissMsgContextMenu();
-            forkAtTurn(turnIndex);
-        };
-        menu.appendChild(forkBtn);
         }
         const message = label.closest('.msg');
         const tool = target.closest('.tool-call')?.editFields;
         function addEditor(title, blocks) {
-        const edit = addTargetAction(title, '<path d="M12 20h9M16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z"/>', () => {
+        const edit = addTargetAction(title, menuIcons.edit, () => {
             document.getElementById('turnTitle').textContent = title;
             turnError.hidden = true;
             turnFields.replaceChildren(...blocks.map(block => {
@@ -2326,72 +2176,6 @@
         _canvasTimer = setTimeout(_activateCanvases, 1500);
     }
 
-    function showAuthorizationModal() {
-        fetch(`/api/authorization/state?session_id=${sessionId}`, {headers: {'X-API-Key': apiKey}})
-            .then(r => r.json())
-            .then(data => {
-                const auths = data.authorizations || {};
-                document.getElementById('auth-state-modal')?.remove();
-                const overlay = document.createElement('div');
-                overlay.id = 'auth-state-modal';
-                overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center';
-                bindModalBackdrop(overlay, () => overlay.remove());
-                const modal = document.createElement('div');
-                modal.style.cssText = 'background:#1e2030;border:1px solid #3b4261;border-radius:8px;padding:16px;min-width:300px;max-width:90vw;max-height:80vh;overflow-y:auto';
-                const title = document.createElement('div');
-                title.style.cssText = 'color:#c0caf5;font-size:14px;font-weight:600;margin-bottom:12px';
-                title.textContent = 'Authorization State';
-                modal.appendChild(title);
-                const names = Object.keys(auths);
-                if (!names.length) {
-                    const empty = document.createElement('div');
-                    empty.style.cssText = 'color:#666;font-size:13px;padding:8px 0';
-                    empty.textContent = 'No authorizations configured.';
-                    modal.appendChild(empty);
-                } else {
-                    for (const name of names) {
-                        const a = auths[name];
-                        const row = document.createElement('div');
-                        row.style.cssText = 'padding:10px 12px;margin:4px 0;border-radius:6px;background:#24283b;display:flex;justify-content:space-between;align-items:center;gap:12px';
-                        const left = document.createElement('div');
-                        left.innerHTML = `<div style="color:#e0e0e0;font-size:13px;font-weight:500">${escapeHtml(name)}</div><div style="color:#777;font-size:11px">${escapeHtml(a.description)}${a.expire_on_use ? ' · single-use' : ''} · ${a.timeout_seconds}s timeout</div>`;
-                        row.appendChild(left);
-                        const right = document.createElement('div');
-                        if (a.granted) {
-                            const remaining = Math.max(0, Math.round((a.expires_at || 0) - Date.now()/1000));
-                            const safeName = name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                            right.innerHTML = `<span style="color:#4caf50;font-size:12px">Active (${remaining}s)</span> <button onclick="revokeAuth('${safeName}',this)" style="margin-left:6px;background:#6b2d2d;color:#fff;border:none;border-radius:3px;padding:3px 8px;cursor:pointer;font-size:11px">Revoke</button>`;
-                        } else {
-                            right.innerHTML = '<span style="color:#666;font-size:12px">Not granted</span>';
-                        }
-                        row.appendChild(right);
-                        modal.appendChild(row);
-                    }
-                }
-                overlay.appendChild(modal);
-                document.body.appendChild(overlay);
-                document.addEventListener('keydown', function _esc(e) { if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', _esc); } });
-            })
-            .catch(() => showAlert('Failed to load authorization state.'));
-    }
-
-    window.revokeAuth = function(action, btn) {
-        btn.disabled = true;
-        fetch('/api/authorization/revoke', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-API-Key': apiKey},
-            body: JSON.stringify({session_id: sessionId, action: action}),
-        }).then(response => {
-            if (!response.ok) {
-                btn.disabled = false;
-                showAlert('Could not revoke authorization.');
-            }
-        }).catch(() => {
-            btn.disabled = false;
-            showAlert('Could not revoke authorization.');
-        });
-    };
-
     function showModelModal(models, currentModel) {
         const overlay = document.createElement('div');
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center';
@@ -3259,13 +3043,6 @@
             return;
         }
 
-        if (text === '/authorization' && !queueing) {
-            input.value = '';
-            input.style.height = 'auto';
-            localStorage.removeItem(draftKey);
-            showAuthorizationModal();
-            return;
-        }
         if (text === '/provider' || (text === '/model' && !queueing)) {
             input.value = '';
             input.style.height = 'auto';
@@ -3370,9 +3147,6 @@
         }
         updateHeaderStats();
 
-        document.querySelectorAll('.auth-modal-backdrop').forEach(element => element.remove());
-        for (const pending of data.pending_authorizations || []) showAuthorizationRequest(pending);
-        if (document.getElementById('auth-state-modal')) showAuthorizationModal();
         if (data.pins) messagePins.receive(data.pins);
         if (data.state) processEvent({session_id: sessionId, event: data.state});
         for (const sequence of Object.keys(seqBuffer)) {
@@ -3713,25 +3487,6 @@
         const evt = data.event;
         if (evt.type === 'history_edited') return window.location.reload();
 
-        if (evt.type === 'authorization_request') {
-            if (!_replayingHistory) showAuthorizationRequest(evt);
-            return;
-        }
-        if (evt.type === 'authorization_resolved') {
-            for (const card of document.querySelectorAll('.auth-modal-card')) {
-                if (card.dataset.authId !== evt.auth_id) continue;
-                const backdrop = card.closest('.auth-modal-backdrop');
-                card.remove();
-                if (backdrop && !backdrop.querySelector('.auth-modal-card')) backdrop.remove();
-            }
-            addSystemMessage(evt.text);
-            if (!_replayingHistory && document.getElementById('auth-state-modal')) showAuthorizationModal();
-            return;
-        }
-        if (evt.type === 'authorization_state') {
-            if (document.getElementById('auth-state-modal')) showAuthorizationModal();
-            return;
-        }
         if (evt.type === 'message_pins') {
             messagePins.receive(evt.pins);
             return;
@@ -3979,7 +3734,6 @@
         {cmd: '/model', desc: 'Switch AI model'},
         {cmd: '/provider', desc: 'Switch providers'},
         {cmd: '/restart', desc: 'Restart agent session'},
-        {cmd: '/authorization', desc: 'View/manage permissions'},
     ];
     let slashIdx = -1;
 

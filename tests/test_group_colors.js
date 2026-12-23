@@ -12,11 +12,12 @@ function fixture(t) {
   const win = dom.window;
   const messages = [];
   win.emitWithCsrf = (name, data) => messages.push({ name, ...data });
+  win.eval(fs.readFileSync("src/static/js/color-picker.js", "utf8"));
   win.eval(
-    "const GROUP_COLORS = ['#263fce']; const _cachedGroups = [{id:'test',color:'#ffffff'}];\n" +
+    "const _cachedGroups = [{id:'test',color:'#ffffff'}];\n" +
       source.slice(
-        source.indexOf("function groupColorForeground("),
-        source.indexOf("let contextMenuCleanup"),
+        source.indexOf("function showGroupColorPicker("),
+        source.indexOf("function appendPageTitleAction("),
       ),
   );
   win.showGroupColorPicker("test", win.document.getElementById("anchor"));

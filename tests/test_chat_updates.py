@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.services import acp, chat_authorization
+from src.services import acp
 
 
 class ChatUpdateTests(unittest.TestCase):
@@ -63,48 +63,3 @@ class ChatUpdateTests(unittest.TestCase):
         self.session.publish_update({"type": "session_loading"})
         self.assertEqual(self.session.history, [])
         self.assertEqual(self.events[0]["type"], "session_loading")
-
-    def test_permission_resolution_is_server_owned_and_stale_requests_cannot_override_it(
-        self,
-    ):
-        config = self.root / "authorization.json"
-        config.write_text(
-            json.dumps(
-                {
-                    "authorizations": {
-                        "commit": {"timeout_seconds": 300, "expire_on_use": True}
-                    }
-                }
-            )
-        )
-        with (
-            patch.object(chat_authorization, "CONFIG", config),
-            patch.object(chat_authorization, "GRANTS", self.root / "grants"),
-        ):
-            authorization = self.session.authorization
-            authorization.request({"action": "commit", "auth_id": "0000000000000001"})
-            decision = {
-                "action": "commit",
-                "auth_id": "0000000000000001",
-                "approved": True,
-            }
-            authorization.resolve(decision)
-            self.assertEqual(
-                authorization.resolve({**decision, "approved": False}),
-                {"ok": True, "approved": True},
-            )
-            self.assertEqual(len(self.session.history), 1)
-            self.assertEqual(self.session.history[0]["type"], "authorization_resolved")
-            self.assertEqual(
-                self.session.subscribe(lambda: None)["pending_authorizations"], []
-            )
-            authorization.request({"action": "commit", "auth_id": "0000000000000002"})
-            authorization.resolve(decision)
-            self.assertEqual(
-                authorization.pending["commit"]["auth_id"], "0000000000000002"
-            )
-            authorization.consume("commit")
-            self.assertFalse(
-                (self.root / "grants" / self.session.id / "commit").exists()
-            )
-            self.assertEqual(self.events[-1]["type"], "authorization_state")

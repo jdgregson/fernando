@@ -1,0 +1,50 @@
+<!doctype html>
+<html data-ui="chat" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tool progress | Fernando</title>
+  <link rel="stylesheet" href="css/ui.css">
+  <script defer src="js/ui-progress.js"></script>
+</head>
+<body>
+  <div class="messages">
+    <div class="msg assistant">
+      <div class="tool-call">
+        <div class="tool-call-header" role="button" tabindex="0" aria-expanded="false">
+          <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span>
+          <span class="tool-name"></span>
+          <span class="tool-duration" hidden></span>
+          <span class="tool-status"></span>
+        </div>
+        <div class="tool-call-body">
+          <div class="tc-tabs"><div class="tc-tab active" role="button" tabindex="0">Input</div><div class="tc-tab" role="button" tabindex="0">Output</div></div>
+          <div class="tc-panel active"><div class="tc-raw"></div></div>
+          <div class="tc-panel"><div class="tc-raw"></div></div>
+        </div>
+      </div>
+      <div class="pipeline-widget" hidden><button class="pw-cancel">Cancel</button></div>
+      <div class="modal-body"><button id="replay">Replay</button></div>
+    </div>
+  </div>
+  <template id="step">
+    <div class="pw-step">
+      <div class="pw-step-header" role="button" tabindex="0" aria-expanded="false">
+        <span class="pw-bar"></span>
+        <span class="pw-arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span>
+        <span class="pw-icon"></span>
+        <span class="pw-label"></span>
+        <span class="pw-duration"></span>
+      </div>
+      <div class="pw-detail" hidden>
+        <div class="pw-tabs"><div class="pw-tab active" role="button" tabindex="0">Input</div><div class="pw-tab" role="button" tabindex="0">Output</div></div>
+        <div class="pw-panel active"></div><div class="pw-panel"></div>
+      </div>
+    </div>
+  </template>
+  <template id="pending"><svg viewBox="0 0 16 16" fill="none" stroke-width="2"><circle cx="8" cy="8" r="5"/></svg></template>
+  <template id="running"><span class="pw-spinner"><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round"><path d="M8 2a6 6 0 1 1-6 6"/></svg></span></template>
+  <template id="succeeded"><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 8 7 12 13 4"/></svg></template>
+  <template id="cancelled"><svg viewBox="0 0 16 16" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><line x1="5.5" y1="5.5" x2="10.5" y2="10.5"/></svg></template>
+</body>
+</html>

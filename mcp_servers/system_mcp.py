@@ -10,7 +10,6 @@ from mcp_servers._mcp_common import (
 import asyncio
 import json
 import os
-import re
 import secrets
 import signal
 import subprocess
@@ -49,68 +48,6 @@ def _step_progress_emit(
     )
     with urllib.request.urlopen(req, timeout=5) as response:
         response.read()
-
-
-_AUTH_CONFIG_PATH = os.path.join(PROJECT_ROOT, "data", "authorization.json")
-_AUTH_DIR = "/tmp/agent_authorization"
-
-
-def _load_auth_config():
-    try:
-        with open(_AUTH_CONFIG_PATH) as f:
-            return json.load(f).get("authorizations", {})
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def _authorization_state(session_id):
-    request = urllib.request.Request(
-        runtime_url()
-        + "/api/authorization/state?"
-        + urllib.parse.urlencode({"session_id": session_id}),
-        headers={"X-API-Key": read_api_key()},
-    )
-    with urllib.request.urlopen(request, timeout=10) as response:
-        return json.load(response)["authorizations"]
-
-
-def _check_authorization(cmd, session_id, directory=PROJECT_ROOT):
-    config = _load_auth_config()
-    for auth_name, auth in config.items():
-        pattern = auth["match_command"]
-        if re.search(r"(?:^|&&|;|\|)\s*" + re.escape(pattern), cmd):
-            if auth_name in {"commit", "push"} and repository_tools.checkout_grant(
-                directory
-            ):
-                continue
-            if not _authorization_state(session_id).get(auth_name, {}).get("granted"):
-                return False, auth_name
-    return True, None
-
-
-def _consume_authorization(cmd, session_id, directory=PROJECT_ROOT):
-    config = _load_auth_config()
-    for auth_name, auth in config.items():
-        pattern = auth["match_command"]
-        if re.search(r"(?:^|&&|;|\|)\s*" + re.escape(pattern), cmd) and auth.get(
-            "expire_on_use"
-        ):
-            if auth_name in {"commit", "push"} and repository_tools.checkout_repository(
-                directory
-            ):
-                continue
-            request = urllib.request.Request(
-                runtime_url() + "/api/authorization/consume",
-                data=json.dumps(
-                    {"session_id": session_id, "action": auth_name}
-                ).encode(),
-                headers={
-                    "Content-Type": "application/json",
-                    "X-API-Key": read_api_key(),
-                },
-            )
-            with urllib.request.urlopen(request, timeout=10) as response:
-                response.read()
 
 
 def _health_check():
@@ -228,24 +165,6 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
-            name="authorize",
-            description="Request a legacy protected-action authorization. For a checkout configured with a registered repository key, use request_unlock instead: its active shared grant replaces one-use commit/push approval. Unregistered checkouts still require this authorization before commit/push.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "description": "The authorization name to request (e.g. 'commit', 'push')",
-                    },
-                    "reason": {
-                        "type": "string",
-                        "description": "Brief explanation of what you intend to do (shown to user)",
-                    },
-                },
-                "required": ["action", "reason"],
-            },
-        ),
-        Tool(
             name="run_daemon",
             description="Start a persistent, fully detached server/watcher/process; returns PID immediately. Use instead of shell tools for long-lived processes.",
             inputSchema={
@@ -359,93 +278,11 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         cwd = arguments.get("working_dir", PROJECT_ROOT)
 
         session_id = find_my_session_id() or "unknown"
-        allowed, needed_auth = _check_authorization(cmd, session_id, cwd)
-        if not allowed:
-            return [
-                TextContent(
-                    type="text",
-                    text=json.dumps(
-                        {
-                            "error": f"Authorization required: '{needed_auth}'. Use the authorize tool to request permission first.",
-                            "authorization_needed": needed_auth,
-                        },
-                        indent=2,
-                    ),
-                )
-            ]
 
         from mcp_servers.command_execution import execute
 
         cmd_pid_path = f"/tmp/fernando-cmd-{session_id}-{secrets.token_hex(8)}.pid"
         result = await asyncio.to_thread(execute, cmd, timeout_secs, cwd, cmd_pid_path)
-        if result.get("exit_code", -1) == 0:
-            _consume_authorization(cmd, session_id, cwd)
-    elif name == "authorize":
-        action = arguments["action"]
-        reason = arguments.get("reason", "")
-        session_id = find_my_session_id() or "unknown"
-        config = _load_auth_config()
-        if action not in config:
-            result = {"error": f"Unknown authorization: '{action}'"}
-        else:
-            auth_file = os.path.join(_AUTH_DIR, session_id, action)
-            already_granted = (
-                _authorization_state(session_id).get(action, {}).get("granted", False)
-            )
-            if already_granted:
-                result = {"status": "authorized", "action": action}
-            else:
-
-                def _do_authorize():
-                    auth_id = secrets.token_hex(8)
-                    api_key = read_api_key()
-                    req_data = json.dumps(
-                        {
-                            "session_id": session_id,
-                            "auth_id": auth_id,
-                            "action": action,
-                            "reason": reason,
-                            "description": config[action].get("description", action),
-                        }
-                    ).encode()
-                    try:
-                        req = urllib.request.Request(
-                            runtime_url() + "/api/authorization/request",
-                            data=req_data,
-                            headers={
-                                "Content-Type": "application/json",
-                                "X-API-Key": api_key,
-                            },
-                        )
-                        resp = urllib.request.urlopen(req, timeout=10)
-                        resp.read()
-                    except Exception as e:
-                        return {"error": f"Failed to emit authorization request: {e}"}
-                    deny_file = auth_file + ".denied"
-                    granted = False
-                    deny_reason = ""
-                    while True:
-                        if os.path.exists(auth_file):
-                            granted = True
-                            break
-                        if os.path.exists(deny_file):
-                            try:
-                                with open(deny_file) as f:
-                                    d = json.load(f)
-                                    deny_reason = d.get("reason", "")
-                                os.remove(deny_file)
-                            except (OSError, json.JSONDecodeError):
-                                pass
-                            break
-                        time.sleep(0.25)
-                    if granted:
-                        return {"status": "authorized", "action": action}
-                    r = {"status": "denied", "action": action}
-                    if deny_reason:
-                        r["reason"] = deny_reason
-                    return r
-
-                result = await asyncio.to_thread(_do_authorize)
     elif name == "run_daemon":
         cmd = arguments["command"]
         cwd = arguments.get("working_dir", PROJECT_ROOT)
@@ -475,91 +312,74 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         steps = arguments["steps"]
         session_id = find_my_session_id() or ""
 
-        auth_blocked = False
-        for step in steps:
-            allowed, needed_auth = _check_authorization(step["command"], session_id)
-            if not allowed:
-                result = {
-                    "error": f"Authorization required: '{needed_auth}' (in step '{step['label']}'). Use the authorize tool to request permission first.",
-                    "authorization_needed": needed_auth,
-                }
-                auth_blocked = True
-                break
+        api_key = read_api_key()
+        pipeline_id = secrets.token_hex(8)
+        pid_path = f"/tmp/fernando-pipeline-{pipeline_id}.pid"
+        results = []
+        cancelled = False
+        _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -1)
+        for i, step in enumerate(steps):
+            _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
+            from mcp_servers.command_execution import execute
 
-        if not auth_blocked:
-            api_key = read_api_key()
-            pipeline_id = secrets.token_hex(8)
-            pid_path = f"/tmp/fernando-pipeline-{pipeline_id}.pid"
-            results = []
-            cancelled = False
-            _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -1)
-            for i, step in enumerate(steps):
-                _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                from mcp_servers.command_execution import execute
-
-                try:
-                    execution = await asyncio.to_thread(
-                        execute,
-                        step["command"],
-                        step.get("timeout", 30),
-                        PROJECT_ROOT,
-                        pid_path,
-                    )
-                except asyncio.CancelledError:
-                    for pending in steps[i:]:
-                        results.append(
-                            {
-                                "label": pending["label"],
-                                "status": "cancelled",
-                                "exit_code": None,
-                                "stdout": "",
-                                "stderr": "Caller cancelled",
-                                "duration": 0,
-                            }
-                        )
-                    _step_progress_emit(
-                        api_key, session_id, pipeline_id, steps, results, -2
-                    )
-                    raise
-                cancelled = execution["exit_code"] == -signal.SIGKILL
-                status = (
-                    "cancelled"
-                    if cancelled
-                    else "succeeded"
-                    if execution["exit_code"] == 0
-                    else "failed"
-                )
-                results.append({**execution, "label": step["label"], "status": status})
-                _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
-                if results[-1]["status"] in {"failed", "cancelled"}:
-                    for j in range(i + 1, len(steps)):
-                        results.append(
-                            {
-                                "label": steps[j]["label"],
-                                "status": "cancelled" if cancelled else "skipped",
-                                "exit_code": None,
-                                "stdout": "",
-                                "stderr": "",
-                                "duration": 0,
-                            }
-                        )
-                    _step_progress_emit(
-                        api_key, session_id, pipeline_id, steps, results, i
-                    )
-                    break
             try:
-                os.unlink(pid_path)
-            except OSError:
-                pass
-            _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
-            for i, step_result in enumerate(results):
-                if step_result.get("exit_code") == 0:
-                    _consume_authorization(steps[i]["command"], session_id)
-            result = {
-                "pipeline_id": pipeline_id,
-                "cancelled": cancelled,
-                "steps": results,
-            }
+                execution = await asyncio.to_thread(
+                    execute,
+                    step["command"],
+                    step.get("timeout", 30),
+                    PROJECT_ROOT,
+                    pid_path,
+                )
+            except asyncio.CancelledError:
+                for pending in steps[i:]:
+                    results.append(
+                        {
+                            "label": pending["label"],
+                            "status": "cancelled",
+                            "exit_code": None,
+                            "stdout": "",
+                            "stderr": "Caller cancelled",
+                            "duration": 0,
+                        }
+                    )
+                _step_progress_emit(
+                    api_key, session_id, pipeline_id, steps, results, -2
+                )
+                raise
+            cancelled = execution["exit_code"] == -signal.SIGKILL
+            status = (
+                "cancelled"
+                if cancelled
+                else "succeeded"
+                if execution["exit_code"] == 0
+                else "failed"
+            )
+            results.append({**execution, "label": step["label"], "status": status})
+            _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
+            if results[-1]["status"] in {"failed", "cancelled"}:
+                for j in range(i + 1, len(steps)):
+                    results.append(
+                        {
+                            "label": steps[j]["label"],
+                            "status": "cancelled" if cancelled else "skipped",
+                            "exit_code": None,
+                            "stdout": "",
+                            "stderr": "",
+                            "duration": 0,
+                        }
+                    )
+                _step_progress_emit(api_key, session_id, pipeline_id, steps, results, i)
+                break
+        try:
+            os.unlink(pid_path)
+        except OSError:
+            pass
+        _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
+        result = {
+            "pipeline_id": pipeline_id,
+            "cancelled": cancelled,
+            "steps": results,
+        }
     elif name == "mutate":
         if type(arguments.get("force", False)) is not bool:
             return [TextContent(type="text", text="force must be a boolean")]

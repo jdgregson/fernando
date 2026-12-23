@@ -216,7 +216,7 @@ def test_no_new_styles_in_job_template(client):
     browser, ledger = client
     page = browser.get("/jobs/new?api_key=fixture-key")
     assert page.status_code == 200
-    assert b"/static/css/index.css" in page.data
+    assert b"/static/css/ui.css" in page.data
     assert b"<style" not in page.data
     assert b"style=" not in page.data
 

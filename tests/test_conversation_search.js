@@ -335,10 +335,14 @@ test("group menu inserts a scoped query and progressive replies accumulate witho
     "utf8",
   );
   win.eval(
-    source.slice(
-      source.indexOf("function showGroupContextMenu("),
-      source.indexOf("function setupDropZone("),
-    ),
+    fs.readFileSync(
+      require("node:path").join(__dirname, "../src/static/js/context-menu.js"),
+      "utf8",
+    ) +
+      source.slice(
+        source.indexOf("function showGroupContextMenu("),
+        source.indexOf("function setupDropZone("),
+      ),
   );
   win.dismissContextMenus = () =>
     win.document
@@ -351,9 +355,14 @@ test("group menu inserts a scoped query and progressive replies accumulate witho
   const input = win.document.getElementById("archiveSearch");
   input.value = '"needle phrase"';
   win.showGroupContextMenu("a5055f9f", 10, 10, 1);
+  for (const action of win.document.querySelectorAll(
+    "button.context-menu-item",
+  ))
+    assert.ok(action.querySelector(':scope > svg[aria-hidden="true"]'));
   [...win.document.querySelectorAll(".context-menu-item")]
     .find((item) => item.textContent === "Search group")
-    .click();
+    .querySelector("svg path")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   assert.equal(input.value, 'group:a5055f9f "needle phrase"');
   const requestId = emitted.at(-1).data.request_id;
   const response = {

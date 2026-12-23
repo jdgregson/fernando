@@ -45,6 +45,17 @@ Treat cross-origin requests as hostile even on internal routes. Cloudflare Zero 
 
 ## Sessions and UI
 
+### Control catalog
+
+- Define catalog controls and their states in [ui.css](src/static/css/ui.css). The catalog, its embedded examples, and production pages load this file directly. Keep shared selectors reusable. Scope page defaults with `data-ui` and catalog presentation with `data-catalog`. Pass dynamic values through CSS custom properties.
+- Before adding or changing any Fernando control, read [the live catalog source](src/static/ui.html) (served at `/static/ui.html`). This applies everywhere, including menus, pop-ups, dialogs, mobile views, and controls revealed only on hover or in particular states.
+- Pick an entry by its anchor and intended use. Reuse its production classes, markup, icons, and interaction helpers. Feature code may arrange controls but must not create lookalikes, restyle them, or invent variants. An example elsewhere in the app does not authorize an uncataloged pattern.
+- If the needed type or variant is missing, define it in the catalog first. Include a stable anchor, when to use it, an interactive example with the relevant states, and the shared source. Use real production styles and behavior with local sample data. If an existing pattern fits, catalog that implementation. For a new design or competing designs, agree on the choice with the user in the catalog before using it in a feature.
+- Keep the catalog and shared implementation in sync. Reference the selected anchors when reporting UI changes. Leave unrelated existing controls in place until their migration is requested.
+- Reproduce the actual enclosing markup and stylesheet order in each example. Check computed styles against production, including pseudo-elements, disabled, selected, focus, hover, and touch states. Tab hover highlights require a fine hover pointer and must stay off on iOS. Exercise distinct actions and responsive layouts with sample data.
+
+### Settings and sessions
+
 For Settings changes, inspect the closest existing tab first and reuse its list, actions and editor patterns. Put type-specific setup behind Add or Edit.
 
 Before adding a session type, read [SESSION_INTEGRATION.md](docs/SESSION_INTEGRATION.md) and [PANE_ARCHITECTURE.md](docs/PANE_ARCHITECTURE.md). Trace comparable registered types in `src/static/js/session-adapters.js` and `sessions.js`. Use Jupyter, notebooks and Files as the baseline for non-chat sessions.

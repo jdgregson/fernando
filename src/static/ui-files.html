@@ -1,0 +1,29 @@
+<!doctype html>
+<html data-ui="files" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File controls | Fernando</title>
+  <link rel="stylesheet" href="css/ui.css">
+  <script defer src="js/ui-files.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/></symbol>
+    <symbol id="tiles" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1"/></symbol>
+  </defs></svg>
+  <header>
+    <div class="navigation">
+      <button id="refreshButton" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button>
+      <div id="pathBox"><div id="pathDisplay"><nav id="breadcrumbs" aria-label="Directory breadcrumbs"><a href="#projects">Projects</a><span>/</span><a href="#demo">Demo</a></nav></div></div>
+      <button id="tileButton" title="Tile mode" aria-label="Tile mode" aria-pressed="false"><svg><use href="#tiles"/></svg></button>
+    </div>
+  </header>
+  <div id="fileList">
+    <table id="fileTable"><thead><tr><th><button data-sort="name">Name</button></th><th class="size"><button data-sort="size">Size</button></th><th class="modified"><button data-sort="modified">Modified</button></th></tr></thead><tbody id="rows"></tbody></table>
+    <div id="tileGrid" hidden></div>
+  </div>
+</body>
+</html>

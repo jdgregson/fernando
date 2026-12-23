@@ -724,20 +724,6 @@ function setGroupOrder(order) {
 let _cachedGroups = [];
 let _cachedSessionGroups = {};
 
-const GROUP_COLORS = [
-  "#263fce",
-  "#3d8b40",
-  "#b8860b",
-  "#c45c26",
-  "#a62c2c",
-  "#8b4dab",
-  "#2a8a8a",
-  "#a85d8a",
-  "#64748b",
-  "#b52b83",
-  "#594237",
-];
-
 function chatSidebarLabel(chat) {
   const suffix = chat.name.match(/ \(fork(?:@(\d+))?\)$/);
   const kind =
@@ -854,11 +840,7 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
 
   const colorDot = document.createElement("span");
   colorDot.className = "group-color-dot";
-  if (!isUngrouped) {
-    colorDot.style.background = color;
-  } else {
-    colorDot.style.display = "none";
-  }
+  if (isUngrouped) colorDot.style.display = "none";
 
   const nameSpan = document.createElement("span");
   nameSpan.className = "group-name";
@@ -979,23 +961,6 @@ function startGroupRename(groupId, nameSpan) {
   input.addEventListener("click", (e) => e.stopPropagation());
 }
 
-function groupColorForeground(color) {
-  const channels = color
-    .slice(1)
-    .match(/../g)
-    .map((channel) => {
-      const value = parseInt(channel, 16) / 255;
-      return value <= 0.04045
-        ? value / 12.92
-        : ((value + 0.055) / 1.055) ** 2.4;
-    });
-  const luminance =
-    channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-  return luminance > 0.179 ? "#000000" : "#ffffff";
-}
-
-let groupColorPickerCleanup = null;
-
 function showGroupColorPicker(
   groupId,
   anchor,
@@ -1005,347 +970,11 @@ function showGroupColorPicker(
       emitWithCsrf("group_set_color", { group_id: groupId, color }),
   } = {},
 ) {
-  if (groupColorPickerCleanup) groupColorPickerCleanup();
-
-  const picker = document.createElement("div");
-  picker.className = "group-color-picker";
-  const anchorRect = anchor.getBoundingClientRect();
-  let customPanel = null;
-  let dismissTimer = null;
-  const controller = new AbortController();
-  const close = () => {
-    clearTimeout(dismissTimer);
-    controller.abort();
-    picker.remove();
-    if (customPanel) customPanel.remove();
-    groupColorPickerCleanup = null;
-  };
-  groupColorPickerCleanup = close;
-  const position = () => {
-    const viewport = window.visualViewport;
-    const left = (viewport ? viewport.offsetLeft : 0) + 8;
-    const top = (viewport ? viewport.offsetTop : 0) + 8;
-    const right = left + (viewport ? viewport.width : window.innerWidth) - 16;
-    const bottom = top + (viewport ? viewport.height : window.innerHeight) - 16;
-    const rect = anchorRect;
-    picker.style.left =
-      Math.max(left, Math.min(rect.left, right - picker.offsetWidth)) + "px";
-    picker.style.top =
-      Math.max(top, Math.min(rect.bottom + 4, bottom - picker.offsetHeight)) +
-      "px";
-    if (!customPanel) return;
-    customPanel.style.maxWidth = right - left + "px";
-    customPanel.style.maxHeight = bottom - top + "px";
-    const menu = picker.getBoundingClientRect();
-    const width = customPanel.offsetWidth;
-    const height = customPanel.offsetHeight;
-    let x = menu.right + 6;
-    let y = menu.top;
-    if (x + width > right) {
-      if (menu.left - width - 6 >= left) {
-        x = menu.left - width - 6;
-      } else {
-        x = menu.left;
-        y = menu.bottom + 6;
-        if (y + height > bottom && menu.top - height - 6 >= top)
-          y = menu.top - height - 6;
-      }
-    }
-    customPanel.style.left = Math.max(left, Math.min(x, right - width)) + "px";
-    customPanel.style.top = Math.max(top, Math.min(y, bottom - height)) + "px";
-  };
-
-  GROUP_COLORS.forEach((color) => {
-    const swatch = document.createElement("button");
-    swatch.type = "button";
-    swatch.setAttribute("aria-label", color);
-    swatch.className = "color-swatch";
-    swatch.style.background = color;
-    swatch.addEventListener("click", () => {
-      onSelect(color);
-      close();
-    });
-    picker.appendChild(swatch);
-  });
-
-  const custom = document.createElement("button");
-  custom.type = "button";
-  custom.setAttribute("aria-label", "Custom color");
-  custom.className = "color-swatch custom-color-swatch";
-  custom.title = "Custom color";
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("fill", "none");
-  icon.setAttribute("stroke", "currentColor");
-  icon.setAttribute("stroke-width", "1.5");
-  icon.setAttribute("aria-hidden", "true");
-  const outline = document.createElementNS(
-    "http://www.w3.org/2000/svg",
-    "path",
-  );
-  outline.setAttribute(
-    "d",
-    "M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z",
-  );
-  icon.appendChild(outline);
-  for (const [cx, cy] of [
-    [7, 10],
-    [10, 6.5],
-    [15, 7],
-    [18, 10.5],
-  ]) {
-    const dot = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "circle",
-    );
-    dot.setAttribute("cx", cx);
-    dot.setAttribute("cy", cy);
-    dot.setAttribute("r", "1");
-    dot.setAttribute("fill", "currentColor");
-    icon.appendChild(dot);
-  }
-  custom.append(icon);
-  custom.addEventListener("click", () => {
-    if (customPanel) return;
-    const panel = document.createElement("div");
-    panel.className = "group-custom-panel";
-    customPanel = panel;
-    const wheel = document.createElement("div");
-    wheel.className = "group-color-wheel";
-    const ring = document.createElement("div");
-    ring.className = "group-color-ring";
-    ring.setAttribute("aria-label", "Hue");
-    ring.setAttribute("role", "slider");
-    ring.setAttribute("aria-valuemin", "0");
-    ring.setAttribute("aria-valuemax", "360");
-    ring.tabIndex = 0;
-    const hueMarker = document.createElement("span");
-    hueMarker.className = "group-hue-marker";
-    ring.append(hueMarker);
-    const field = document.createElement("div");
-    field.className = "group-color-field";
-    field.setAttribute(
-      "aria-label",
-      "Saturation and brightness; enter an exact color in the hex input",
-    );
-    const marker = document.createElement("span");
-    field.append(marker);
-    let hue = 0,
-      saturation = 0,
-      brightness = 0;
-    const hex = document.createElement("input");
-    hex.type = "text";
-    hex.className = "settings-input";
-    hex.maxLength = 7;
-    hex.spellcheck = false;
-    hex.setAttribute("aria-label", "Hex color");
-    const controls = document.createElement("div");
-    controls.className = "group-color-controls";
-    const selectButton = document.createElement("button");
-    selectButton.type = "button";
-    selectButton.className = "sa-btn";
-    selectButton.textContent = "Select";
-    const save = () => {
-      if (!/^#[0-9a-f]{6}$/i.test(hex.value)) return;
-      onSelect(hex.value.toLowerCase());
-      close();
-    };
-    selectButton.addEventListener("click", save);
-    const render = () => {
-      const h = hue / 60;
-      const s = saturation / 100;
-      const v = brightness / 100;
-      const channel = (n) => {
-        const k = (n + h) % 6;
-        return Math.round(
-          255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))),
-        )
-          .toString(16)
-          .padStart(2, "0");
-      };
-      hex.value = "#" + channel(5) + channel(3) + channel(1);
-      hex.setAttribute("aria-invalid", "false");
-      selectButton.disabled = false;
-      field.style.backgroundColor = `hsl(${hue} 100% 50%)`;
-      ring.setAttribute("aria-valuenow", String(Math.round(hue)));
-      const angle = (hue * Math.PI) / 180;
-      hueMarker.style.left = 50 + 44 * Math.sin(angle) + "%";
-      hueMarker.style.top = 50 - 44 * Math.cos(angle) + "%";
-      marker.style.left = saturation + "%";
-      marker.style.top = 100 - brightness + "%";
-    };
-    const loadHex = (color) => {
-      const [r, g, b] = color
-        .slice(1)
-        .match(/../g)
-        .map((value) => parseInt(value, 16) / 255);
-      const max = Math.max(r, g, b),
-        min = Math.min(r, g, b),
-        delta = max - min;
-      hue =
-        delta === 0
-          ? 0
-          : (60 *
-              (max === r
-                ? (g - b) / delta
-                : max === g
-                  ? (b - r) / delta + 2
-                  : (r - g) / delta + 4) +
-              360) %
-            360;
-      saturation = max === 0 ? 0 : (delta / max) * 100;
-      brightness = max * 100;
-      render();
-      hex.value = color.toLowerCase();
-    };
-    hex.addEventListener("input", () => {
-      const valid = /^#[0-9a-f]{6}$/i.test(hex.value);
-      hex.setAttribute("aria-invalid", String(!valid));
-      selectButton.disabled = !valid;
-      if (valid) {
-        loadHex(hex.value);
-      }
-    });
-    const select = (e) => {
-      const rect = field.getBoundingClientRect();
-      saturation = Math.max(
-        0,
-        Math.min(100, ((e.clientX - rect.left) / rect.width) * 100),
-      );
-      brightness = Math.max(
-        0,
-        Math.min(100, 100 - ((e.clientY - rect.top) / rect.height) * 100),
-      );
-      render();
-    };
-    const selectHue = (e) => {
-      const rect = ring.getBoundingClientRect();
-      hue =
-        ((Math.atan2(
-          e.clientX - rect.left - rect.width / 2,
-          rect.top + rect.height / 2 - e.clientY,
-        ) *
-          180) /
-          Math.PI +
-          360) %
-        360;
-      render();
-    };
-    ring.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      ring.setPointerCapture(e.pointerId);
-      selectHue(e);
-    });
-    ring.addEventListener("pointermove", (e) => {
-      if (ring.hasPointerCapture(e.pointerId)) selectHue(e);
-    });
-    ring.addEventListener("pointerup", (e) => {
-      if (!ring.hasPointerCapture(e.pointerId)) return;
-      selectHue(e);
-      ring.releasePointerCapture(e.pointerId);
-    });
-    ring.addEventListener("keydown", (e) => {
-      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key))
-        return;
-      e.preventDefault();
-      hue =
-        (hue + (["ArrowRight", "ArrowUp"].includes(e.key) ? 1 : -1) + 360) %
-        360;
-      render();
-    });
-    field.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      field.setPointerCapture(e.pointerId);
-      select(e);
-    });
-    field.addEventListener("pointermove", (e) => {
-      if (field.hasPointerCapture(e.pointerId)) select(e);
-    });
-    field.addEventListener("pointerup", (e) => {
-      if (!field.hasPointerCapture(e.pointerId)) return;
-      select(e);
-      field.releasePointerCapture(e.pointerId);
-    });
-    controls.append(hex, selectButton);
-    wheel.append(ring, field);
-    panel.append(wheel, controls);
-    document.body.append(panel);
-    loadHex(color);
-    position();
-  });
-  picker.appendChild(custom);
-
-  document.body.appendChild(picker);
-  position();
-  document.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (
-        !picker.contains(e.target) &&
-        !(customPanel && customPanel.contains(e.target)) &&
-        !anchor.contains(e.target)
-      )
-        close();
-    },
-    { signal: controller.signal },
-  );
-  document.addEventListener(
-    "pointermove",
-    (e) => {
-      if (
-        e.pointerType === "touch" ||
-        !window.matchMedia("(hover: hover)").matches
-      )
-        return;
-      if (
-        e.buttons ||
-        picker.contains(e.target) ||
-        (customPanel && customPanel.contains(e.target)) ||
-        anchor.contains(e.target)
-      ) {
-        clearTimeout(dismissTimer);
-        dismissTimer = null;
-      } else if (dismissTimer === null) {
-        dismissTimer = setTimeout(close, 250);
-      }
-    },
-    { signal: controller.signal },
-  );
-  document.addEventListener(
-    "pointerout",
-    (e) => {
-      if (
-        e.pointerType !== "touch" &&
-        (!e.relatedTarget || e.relatedTarget.tagName === "IFRAME") &&
-        dismissTimer === null
-      ) {
-        dismissTimer = setTimeout(close, 250);
-      }
-    },
-    { signal: controller.signal },
-  );
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape") close();
-    },
-    { signal: controller.signal },
-  );
-  window.addEventListener("resize", position, { signal: controller.signal });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", position, {
-      signal: controller.signal,
-    });
-    window.visualViewport.addEventListener("scroll", position, {
-      signal: controller.signal,
-    });
-  }
+  showColorPicker(anchor, color, onSelect);
 }
 
 function appendPageTitleAction(menu, label) {
-  const button = document.createElement("div");
-  button.className = "context-menu-item";
-  button.textContent = "Set page title";
+  const button = createContextAction("Set page title", menuIcons.title);
   button.onclick = () => {
     paneController.setPageTitle(label.textContent);
     menu.remove();
@@ -1376,11 +1005,11 @@ function showSessionContextMenu(
     const chatId = sessionKey.slice(5);
     appendChatIdRow(menu, sessionKey);
     appendPageTitleAction(menu, sidebarItem.querySelector(".session-name"));
-    const downloadBtn = document.createElement("a");
-    downloadBtn.className = "context-menu-item";
-    downloadBtn.textContent = "Download chat";
-    downloadBtn.style.cssText =
-      "display:block;color:inherit;text-decoration:none;";
+    const downloadBtn = createContextAction(
+      "Download chat",
+      menuIcons.download,
+      "a",
+    );
     downloadBtn.href =
       "/api/chats/" +
       encodeURIComponent(chatId) +
@@ -1390,9 +1019,10 @@ function showSessionContextMenu(
     menu.appendChild(downloadBtn);
     const chat = _cachedChatSessions.find((c) => c.id === chatId);
     if (chat) {
-      const switchBtn = document.createElement("div");
-      switchBtn.className = "context-menu-item";
-      switchBtn.textContent = "Switch providers";
+      const switchBtn = createContextAction(
+        "Switch providers",
+        menuIcons.switch,
+      );
       switchBtn.onclick = () => {
         menu.remove();
         providerProfiles.switchChat(
@@ -1407,9 +1037,7 @@ function showSessionContextMenu(
   }
 
   if (onRename) {
-    const renameBtn = document.createElement("div");
-    renameBtn.className = "context-menu-item";
-    renameBtn.textContent = "Rename";
+    const renameBtn = createContextAction("Rename", menuIcons.edit);
     renameBtn.onclick = () => {
       menu.remove();
       onRename();
@@ -1418,9 +1046,7 @@ function showSessionContextMenu(
   }
 
   if (onClone) {
-    const cloneBtn = document.createElement("div");
-    cloneBtn.className = "context-menu-item";
-    cloneBtn.textContent = "Fork";
+    const cloneBtn = createContextAction("Fork", menuIcons.fork);
     cloneBtn.onclick = () => {
       menu.remove();
       onClone();
@@ -1429,11 +1055,9 @@ function showSessionContextMenu(
   }
 
   if (onCollapse) {
-    const collapseBtn = document.createElement("div");
-    collapseBtn.className = "context-menu-item";
-    collapseBtn.textContent = onCollapse.isCollapsed
-      ? "Expand Subagents"
-      : "Collapse Subagents";
+    const collapseBtn = onCollapse.isCollapsed
+      ? createContextAction("Expand Subagents", menuIcons.expand)
+      : createContextAction("Collapse Subagents", menuIcons.collapse);
     collapseBtn.onclick = () => {
       menu.remove();
       onCollapse.toggle();
@@ -1448,9 +1072,9 @@ function showSessionContextMenu(
   if (onSleep) {
     const chat = _cachedChatSessions.find((c) => "chat:" + c.id === sessionKey);
     const sleeping = chat && !chat.loaded;
-    const sleepBtn = document.createElement("div");
-    sleepBtn.className = "context-menu-item";
-    sleepBtn.textContent = sleeping ? "Wake" : "Sleep";
+    const sleepBtn = sleeping
+      ? createContextAction("Wake", menuIcons.wake)
+      : createContextAction("Sleep", menuIcons.sleep);
     sleepBtn.onclick = () => {
       menu.remove();
       if (sleeping) emitWithCsrf("acp_wake", { session_id: chat.id });
@@ -1462,11 +1086,14 @@ function showSessionContextMenu(
   if (onClose) {
     const chatParent =
       sessionKey.startsWith("chat:") && chatHasDescendants(sessionKey);
-    const closeBtn = document.createElement("div");
-    closeBtn.className = "context-menu-item danger";
-    closeBtn.textContent = chatParent
+    const closeLabel = chatParent
       ? "Archive parent"
       : paneController.adapter(sessionKey)?.closeLabel || "Close";
+    const closeBtn = createContextAction(
+      closeLabel,
+      sessionKey.startsWith("chat:") ? menuIcons.archive : menuIcons.close,
+    );
+    closeBtn.classList.add("danger");
     closeBtn.onclick = () => {
       menu.remove();
       if (chatParent) archiveChatSelection(sessionKey, false);
@@ -1474,9 +1101,8 @@ function showSessionContextMenu(
     };
     menu.appendChild(closeBtn);
     if (chatParent) {
-      const archiveAll = document.createElement("div");
-      archiveAll.className = "context-menu-item danger";
-      archiveAll.textContent = "Archive all";
+      const archiveAll = createContextAction("Archive all", menuIcons.archive);
+      archiveAll.classList.add("danger");
       archiveAll.onclick = () => {
         menu.remove();
         archiveChatSelection(sessionKey, true);
@@ -1508,17 +1134,13 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
     (item) => item.dataset.groupId === groupId,
   );
 
-  const searchBtn = document.createElement("div");
-  searchBtn.className = "context-menu-item";
-  searchBtn.textContent = "Search group";
+  const searchBtn = createContextAction("Search group", menuIcons.search);
   searchBtn.onclick = () => {
     menu.remove();
     searchConversationGroup(groupId);
   };
 
-  const newSessionBtn = document.createElement("div");
-  newSessionBtn.className = "context-menu-item";
-  newSessionBtn.textContent = "New Session";
+  const newSessionBtn = createContextAction("New Session", menuIcons.add);
   newSessionBtn.onclick = () => {
     menu.remove();
     openNewSessionModal(groupId);
@@ -1539,16 +1161,16 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
     return;
   }
 
-  const templatesBtn = document.createElement("div");
-  templatesBtn.className = "context-menu-item has-submenu";
-  templatesBtn.textContent = "Context templates";
+  const templatesBtn = createContextAction(
+    "Context templates",
+    menuIcons.templates,
+  );
+  templatesBtn.classList.add("has-submenu");
   markSubmenu(templatesBtn);
   menu.appendChild(templatesBtn);
   menu.appendChild(searchBtn);
 
-  const renameBtn = document.createElement("div");
-  renameBtn.className = "context-menu-item";
-  renameBtn.textContent = "Rename";
+  const renameBtn = createContextAction("Rename", menuIcons.edit);
   renameBtn.onclick = () => {
     menu.remove();
     const nameSpan = document.querySelector(
@@ -1560,18 +1182,14 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
 
   appendPageTitleAction(menu, sidebarGroup.querySelector(".group-name"));
 
-  const wakeAllBtn = document.createElement("div");
-  wakeAllBtn.className = "context-menu-item";
-  wakeAllBtn.textContent = "Wake All Chats";
+  const wakeAllBtn = createContextAction("Wake All Chats", menuIcons.wake);
   wakeAllBtn.onclick = () => {
     menu.remove();
     emitWithCsrf("acp_wake_group", { group_id: groupId });
   };
   menu.appendChild(wakeAllBtn);
 
-  const sleepAllBtn = document.createElement("div");
-  sleepAllBtn.className = "context-menu-item";
-  sleepAllBtn.textContent = "Sleep All Chats";
+  const sleepAllBtn = createContextAction("Sleep All Chats", menuIcons.sleep);
   sleepAllBtn.onclick = () => {
     menu.remove();
     emitWithCsrf("acp_sleep_group", { group_id: groupId });
@@ -1611,9 +1229,8 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
   };
   menu.appendChild(autoArchiveLabel);
 
-  const archiveBtn = document.createElement("div");
-  archiveBtn.className = "context-menu-item danger";
-  archiveBtn.textContent = "Archive";
+  const archiveBtn = createContextAction("Archive", menuIcons.archive);
+  archiveBtn.classList.add("danger");
   archiveBtn.onclick = () => {
     menu.remove();
     let saving;
@@ -1631,10 +1248,11 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
   };
   menu.appendChild(archiveBtn);
 
-  const deleteBtn = document.createElement("div");
-  deleteBtn.className = "context-menu-item danger";
-  deleteBtn.textContent =
-    sessionCount > 0 ? "Delete (move sessions out)" : "Delete";
+  const deleteBtn = createContextAction(
+    sessionCount > 0 ? "Delete (move sessions out)" : "Delete",
+    menuIcons.delete,
+  );
+  deleteBtn.classList.add("danger");
   deleteBtn.onclick = () => {
     menu.remove();
     emitWithCsrf("group_delete", { group_id: groupId });

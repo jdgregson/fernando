@@ -198,7 +198,7 @@ class BoundaryTests(unittest.TestCase):
             status_url = base + "/api/agents/working"
             try:
                 before = wait_ready(status_url, runtime).json()
-                wait_ready(f"http://127.0.0.1:{web_port}/static/css/index.css", web)
+                wait_ready(f"http://127.0.0.1:{web_port}/static/css/ui.css", web)
                 self.assertEqual(
                     Path(f"/proc/{web.pid}/task/{web.pid}/children")
                     .read_text()
@@ -222,7 +222,7 @@ class BoundaryTests(unittest.TestCase):
                 web.wait(timeout=5)
                 time.sleep(0.3)
                 web = launch("run_web.py")
-                wait_ready(f"http://127.0.0.1:{web_port}/static/css/index.css", web)
+                wait_ready(f"http://127.0.0.1:{web_port}/static/css/ui.css", web)
                 thread.join(timeout=10)
                 self.assertEqual(
                     result, [{"completed": True, "value": {"marker": 123}}]
@@ -234,7 +234,7 @@ class BoundaryTests(unittest.TestCase):
                 self.assertTrue(client.connected)
                 self.assertGreater(len(received), 5)
                 self.assertEqual(received, list(range(received[0], received[-1] + 1)))
-                page = requests.get(base + "/static/css/index.css", timeout=5)
+                page = requests.get(base + "/static/css/ui.css", timeout=5)
                 self.assertEqual(page.status_code, 200)
             finally:
                 client.disconnect()

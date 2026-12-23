@@ -163,6 +163,66 @@ async function test() {
       .locator(".mx-meta")
       .getByText(/Earlier: 07 Dec 2026/)
       .waitFor();
+    const reference = await browser.newPage({
+      viewport: { width, height: 860 },
+      hasTouch: width === 390,
+    });
+    await reference.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/static/ui.html")
+        return route.fulfill({
+          contentType: "text/html",
+          body: read("src/static/ui.html")
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+            .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/g, ""),
+        });
+      if (url.pathname.startsWith("/static/css/"))
+        return route.fulfill({ path: "src" + url.pathname });
+      return route.abort();
+    });
+    await reference.goto("http://metrics.test/static/ui.html");
+    const styles = async (locator) => {
+      const states = [];
+      for (const state of ["default", "hover", "focus", "disabled"]) {
+        if (state === "hover") await locator.hover();
+        if (state === "focus") await locator.focus();
+        if (state === "disabled")
+          await locator.evaluate((n) => (n.disabled = true));
+        await locator.evaluate((n) =>
+          Promise.all(n.getAnimations().map((a) => a.finished)),
+        );
+        states.push(
+          await locator.evaluate((n) =>
+            [null, "::before", "::after"].map((p) => {
+              const s = getComputedStyle(n, p);
+              return [
+                s.backgroundColor,
+                s.backgroundImage,
+                s.color,
+                s.fontSize,
+                s.borderColor,
+                s.padding,
+                s.boxShadow,
+                s.appearance,
+                s.content,
+              ];
+            }),
+          ),
+        );
+      }
+      await locator.evaluate((n) => (n.disabled = false));
+      return states;
+    };
+    for (const [actual, sample] of [
+      ["#mxCompare", "#settings-select select"],
+      ["#mxDays", "#settings-number input"],
+    ]) {
+      assert.deepEqual(
+        await styles(page.locator(actual)),
+        await styles(reference.locator(sample)),
+      );
+    }
+    await reference.close();
     if (width === 390) await page.locator("#mxDays").tap();
     await page.locator("#mxDays").fill("2");
     await page.locator("#mxDays").press("Tab");

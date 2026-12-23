@@ -328,9 +328,6 @@ class ACPSession:
 
         self._stream = ChatStream.get(session_id)
         self._lock = self._stream.lock
-        from src.services.chat_authorization import ChatAuthorization
-
-        self.authorization = ChatAuthorization(self)
         self._agent_message_queue = []
         self._turn_finishing = False
         self._alive = False
@@ -369,8 +366,6 @@ class ACPSession:
                 "session_deleted",
                 "archived_preview",
                 "message_pins",
-                "authorization_request",
-                "authorization_state",
                 "session_status",
                 "session_renamed",
                 "mcp_selection",
@@ -445,7 +440,6 @@ class ACPSession:
                 "provider": self.provider.metadata(),
                 "mcp_status": self.mcp_startup.snapshot(),
                 "state": state,
-                "pending_authorizations": list(self.authorization.pending.values()),
                 "pins": list(self.pinned_messages),
             }
 
@@ -870,7 +864,6 @@ class ACPSession:
         self._stop_process()
 
     def _stop_process(self):
-        self.authorization.cancel_pending()
         process, self.proc = self.proc, None
         self._alive = False
         self.ready = False

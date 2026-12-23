@@ -427,7 +427,6 @@ function openSettings() {
     metricsDashboard.open();
   loadSettings();
   loadContextSettings();
-  loadAuthConfig();
   setTimeout(initSettingsTabsOverflow, 0);
 }
 function closeSettings() {
@@ -882,128 +881,6 @@ function saveHealthThreshold(key, value) {
       window.healthThresholds[metric][level] = numValue;
     })
     .catch(() => {});
-}
-
-function loadAuthConfig() {
-  fetch("/api/authorization/config", {
-    headers: { "X-API-Key": window.FERNANDO_API_KEY },
-  })
-    .then((r) => r.json())
-    .then((config) => {
-      const container = document.getElementById("authConfigArea");
-      const auths = config.authorizations || {};
-      const names = Object.keys(auths);
-      let html = "";
-      for (const name of names) {
-        const a = auths[name];
-        const safeName = escapeHtml(name);
-        const jsName = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        const safeDesc = escapeHtml(a.description || "");
-        const safeMatch = escapeHtml(a.match_command || "");
-        html += `<div class="auth-card" data-auth-card="${safeName}">
-                    <div class="auth-card-header">
-                        <div class="auth-card-name">${safeName}</div>
-                        <button class="icon-btn" onclick="removeAuth('${jsName}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
-                    </div>
-                    <div class="auth-card-row">
-                        <label class="auth-card-label">Description</label>
-                        <input type="text" class="auth-card-input" data-auth="${safeName}" data-field="description" value="${safeDesc}" onchange="saveAuthConfig()">
-                    </div>
-                    <div class="auth-card-row">
-                        <label class="auth-card-label">Match command</label>
-                        <input type="text" class="auth-card-input" data-auth="${safeName}" data-field="match_command" value="${safeMatch}" onchange="saveAuthConfig()">
-                    </div>
-                    <div class="auth-card-row">
-                        <label class="auth-card-label">Timeout (sec)</label>
-                        <input type="number" class="auth-card-input" data-auth="${safeName}" data-field="timeout_seconds" value="${a.timeout_seconds || 300}" onchange="saveAuthConfig()">
-                    </div>
-                    <div class="auth-card-checkbox-row">
-                        <input type="checkbox" data-auth="${safeName}" data-field="expire_on_use" ${a.expire_on_use ? "checked" : ""} onchange="saveAuthConfig()">
-                        <label class="auth-card-label" style="min-width:auto;">Single-use (expire after first use)</label>
-                    </div>
-                </div>`;
-      }
-      html += `<div class="auth-add-row">
-                <input type="text" id="newAuthName" placeholder="New authorization name" class="auth-card-input" style="flex:1;">
-                <button class="auth-add-btn" onclick="addAuth()">Add</button>
-            </div>`;
-      container.innerHTML = html;
-    })
-    .catch(() => {
-      document.getElementById("authConfigArea").textContent =
-        "Failed to load auth config.";
-    });
-}
-
-function removeAuth(name) {
-  const safeName = CSS.escape(name);
-  const el = document.querySelector(`[data-auth-card="${safeName}"]`);
-  if (el) el.remove();
-  saveAuthConfig();
-}
-
-function addAuth() {
-  const nameInput = document.getElementById("newAuthName");
-  const name = nameInput.value.trim();
-  if (!name) return;
-  nameInput.value = "";
-  const safeName = escapeHtml(name);
-  const jsName = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-  const container = document.getElementById("authConfigArea");
-  const addRow = container.querySelector(".auth-add-row");
-  const newItem = document.createElement("div");
-  newItem.className = "auth-card";
-  newItem.setAttribute("data-auth-card", name);
-  newItem.innerHTML = `
-        <div class="auth-card-header">
-            <div class="auth-card-name">${safeName}</div>
-            <button class="icon-btn" onclick="removeAuth('${jsName}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
-        </div>
-        <div class="auth-card-row">
-            <label class="auth-card-label">Description</label>
-            <input type="text" class="auth-card-input" data-auth="${safeName}" data-field="description" value="" onchange="saveAuthConfig()">
-        </div>
-        <div class="auth-card-row">
-            <label class="auth-card-label">Match command</label>
-            <input type="text" class="auth-card-input" data-auth="${safeName}" data-field="match_command" value="" onchange="saveAuthConfig()">
-        </div>
-        <div class="auth-card-row">
-            <label class="auth-card-label">Timeout (sec)</label>
-            <input type="number" class="auth-card-input" data-auth="${safeName}" data-field="timeout_seconds" value="300" onchange="saveAuthConfig()">
-        </div>
-        <div class="auth-card-checkbox-row">
-            <input type="checkbox" data-auth="${safeName}" data-field="expire_on_use" checked onchange="saveAuthConfig()">
-            <label class="auth-card-label" style="min-width:auto;">Single-use (expire after first use)</label>
-        </div>
-    `;
-  container.insertBefore(newItem, addRow);
-  saveAuthConfig();
-}
-
-function saveAuthConfig() {
-  const auths = {};
-  const items = document.querySelectorAll("#authConfigArea .auth-card");
-  items.forEach((item) => {
-    const inputs = item.querySelectorAll("[data-auth]");
-    if (!inputs.length) return;
-    const name = inputs[0].dataset.auth;
-    auths[name] = {};
-    inputs.forEach((inp) => {
-      const field = inp.dataset.field;
-      if (inp.type === "checkbox") auths[name][field] = inp.checked;
-      else if (inp.type === "number")
-        auths[name][field] = parseInt(inp.value) || 0;
-      else auths[name][field] = inp.value;
-    });
-  });
-  fetch("/api/authorization/config", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-Key": window.FERNANDO_API_KEY,
-    },
-    body: JSON.stringify({ authorizations: auths }),
-  }).catch(() => {});
 }
 
 let healthModalOpen = false;
@@ -1674,7 +1551,7 @@ function updateHealthModal(data) {
     (mem.total_mb ? Math.round((mem.total_mb / 1024) * 10) / 10 : "--") +
     " GB";
   const memBar = document.getElementById("healthMemBar");
-  memBar.style.width = memPct + "%";
+  memBar.style.setProperty("--usage", memPct + "%");
   memBar.className = "health-bar" + getHealthClass(memPct, "memory");
 
   const cpu = data.cpu || {};
@@ -1685,7 +1562,7 @@ function updateHealthModal(data) {
   document.getElementById("healthCpuDetail").textContent =
     (data.load ? data.load.cpu_count : "--") + " cores";
   const cpuBar = document.getElementById("healthCpuBar");
-  cpuBar.style.width = cpuPct + "%";
+  cpuBar.style.setProperty("--usage", cpuPct + "%");
   cpuBar.className = "health-bar" + getHealthClass(cpuPct, "cpu");
 
   const disk = data.disk || {};
@@ -1700,7 +1577,7 @@ function updateHealthModal(data) {
   }
   document.getElementById("healthDiskDetail").textContent = diskDetail;
   const diskBar = document.getElementById("healthDiskBar");
-  diskBar.style.width = diskPct + "%";
+  diskBar.style.setProperty("--usage", diskPct + "%");
   diskBar.className = "health-bar" + getHealthClass(diskPct, "disk");
 
   const load = data.load || {};
@@ -1717,7 +1594,7 @@ function updateHealthModal(data) {
     (load["15min"] || "--") +
     " (1/5/15 min)";
   const loadBar = document.getElementById("healthLoadBar");
-  loadBar.style.width = loadPct + "%";
+  loadBar.style.setProperty("--usage", loadPct + "%");
   loadBar.className =
     "health-bar" + getHealthClass(load.per_core_1min || 0, "load");
 

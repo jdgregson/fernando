@@ -385,7 +385,7 @@ function chatSidebarDescriptor(chat) {
       fill +
       '" stroke="' +
       stroke +
-      '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px"><path d="M2 3h12v8H6l-4 3V3z"/></svg>',
+      '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h12v8H6l-4 3V3z"/></svg>',
     label() {
       const element = document.createElement("span");
       const sidebarLabel = chatSidebarLabel(chat);

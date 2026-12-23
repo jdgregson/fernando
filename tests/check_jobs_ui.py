@@ -43,6 +43,8 @@ def prepare(destination):
     </script>"""
     scripts = [
         "modal",
+        "context-menu",
+        "color-picker",
         "context",
         "panes",
         "session-adapters",
@@ -59,11 +61,6 @@ def prepare(destination):
         parent.replace("</body>", bootstrap + "</body>")
     )
     assets = [
-        "css/index.css",
-        "css/select.css",
-        "css/group-selection.css",
-        "css/context-menu.css",
-        "css/automation.css",
         "js/pane-bridge.js",
         "js/job-panel.js",
     ]

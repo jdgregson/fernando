@@ -1,0 +1,618 @@
+<!doctype html>
+<html data-ui="shell" data-catalog lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control catalog | Fernando</title>
+  <link rel="stylesheet" href="css/ui.css">
+  <script defer src="js/modal.js"></script>
+  <script defer src="js/context-menu.js"></script>
+  <script defer src="js/color-picker.js"></script>
+  <script defer src="js/chat-header.js"></script>
+  <script defer src="js/copy-controls.js"></script>
+  <script defer src="js/openai-usage.js"></script>
+  <script defer src="js/ui-catalog.js"></script>
+</head>
+<body>
+<main>
+  <article>
+    <header>
+      <div class="group-dashboard view-mode">
+        <label class="auth-card-checkbox-row"><input id="controls-only" type="checkbox" aria-controls="examples">Show controls only</label>
+      </div>
+      <h1>Fernando control catalog</h1>
+      <p>All examples use <a href="css/ui.css">ui.css</a>. Choose a control by purpose. Each heading links to its example. Actions use local sample data.</p>
+      <nav aria-label="Controls"></nav>
+    </header>
+    <div class="examples" id="examples">
+    <h2 class="catalog-group">Buttons and menus</h2>
+    <section id="outline-buttons">
+      <div>
+        <h2><a href="#outline-buttons">SVG outline buttons</a></h2>
+        <p>Use borderless wireframe icons for workspace commands. Hover, focus, or tap to compare enabled and disabled actions.</p>
+        <code>ui.css · .top-bar .sidebar-toggle · .pane-layout-controls button<br>pane-layout.js · addControls()</code>
+      </div>
+      <div class="sample">
+        <div class="top-bar">
+          <button class="sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+          <div class="top-bar-actions">
+            <span class="pane-layout-controls">
+              <button title="Split top/bottom" aria-label="Split top/bottom"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="M3 10h14"/></svg></button>
+              <button title="Unsplit" aria-label="Unsplit" disabled><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="M6 8l4-4 4 4M6 12l4 4 4-4"/></svg></button>
+              <button title="Split left/right" aria-label="Split left/right"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="M10 3v14"/></svg></button>
+              <button title="Close selected pane" aria-label="Close selected pane"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="M6 6l8 8M14 6l-8 8"/></svg></button>
+            </span>
+          </div>
+        </div>
+        <output>One pane</output>
+      </div>
+    </section>
+    <section id="modal-action">
+      <div>
+        <h2><a href="#modal-action">Modal action buttons</a></h2>
+        <p>Use a primary action to perform a task and a red action for a destructive operation. Both leave the panel open.</p>
+        <code>ui.css · .modal-body button · .sa-btn-danger</code>
+      </div>
+      <div class="sample modal-body">
+        <div class="sample-actions"><button type="button" data-result="Sample saved">Save</button><button class="sa-btn-danger" data-dialog="delete-dialog">Delete</button></div>
+        <output>Unsaved sample</output>
+      </div>
+    </section>
+    <section id="copy-action">
+      <div>
+        <h2><a href="#copy-action">Copy on hover</a></h2>
+        <p>Hover over the code for a second to reveal the copy icon. It stays visible on touch screens. Selecting it copies the sample to the clipboard.</p>
+        <code>ui.css · .tc-copy-btn · .copied<br>copy-controls.js · CopyControls.observe()</code>
+      </div>
+      <div class="sample"><pre><code>sample = "Fernando"</code></pre></div>
+    </section>
+    <section id="icon-action">
+      <div>
+        <h2><a href="#icon-action">Icon action</a></h2>
+        <p>Use beside a field for a familiar action. Give the button a name and tooltip. Try revealing the sample value.</p>
+        <code>ui.css · button.icon-btn</code>
+      </div>
+      <div class="sample auth-card-row">
+        <input class="auth-card-input" size="8" type="password" readonly value="Sample" aria-label="Sample value" id="sample-value">
+        <button class="icon-btn" type="button" aria-label="Reveal value" title="Reveal value" aria-pressed="false" id="reveal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+    <section id="context-menu">
+      <div>
+        <h2><a href="#context-menu">Context menu with icons and submenu</a></h2>
+        <p>Open Item actions, then hover over or select Move to for the submenu. Use wireframe icons alongside labels and separate destructive actions.</p>
+        <code>ui.css · .group-context-menu · .context-menu-item svg · .submenu-arrow · :disabled · .context-separator · .danger<br>context-menu.js · createContextAction() · menuIcons · markSubmenu() · trackContextMenu() · mountSubmenu()</code>
+      </div>
+      <div class="sample modal-body"><button type="button" id="actions">Item actions</button><output></output></div>
+      <template id="menu-example">
+        <div class="group-context-menu">
+          <button class="context-menu-item" data-dialog="preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Preview</button>
+          <button class="context-menu-item" data-submenu><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 5h10v14H3M10 12h12m-5-5 5 5-5 5"/></svg>Move to</button>
+          <label class="context-menu-item"><input type="checkbox" checked>Show details</label>
+          <button class="context-menu-item" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 7 5 3 9 7"/><path d="M5 3v6a4 4 0 0 0 4 4h2"/></svg>Restore</button>
+          <div class="context-separator"></div>
+        </div>
+      </template>
+      <template id="submenu-example">
+        <div class="group-context-menu">
+          <button class="context-menu-item">Personal</button>
+          <button class="context-menu-item">Work</button>
+        </div>
+      </template>
+    </section>
+    <h2 class="catalog-group">Dialogs and feedback</h2>
+    <section id="modal">
+      <div>
+        <h2><a href="#modal">Information modal</a></h2>
+        <p>Use for a focused task with a title and body. Dismiss with Close, Escape, or a click on the backdrop.</p>
+        <code>ui.css · .modal.open · .modal-content · .modal-header · .modal-body · .modal-close<br>modal.js · bindModalBackdrop()</code>
+      </div>
+      <div class="sample modal-body"><button type="button" data-dialog="preview">Open details</button></div>
+    </section>
+    <section id="confirmation">
+      <div>
+        <h2><a href="#confirmation">Alert and confirmation</a></h2>
+        <p>Use OK for a notice, Cancel and a primary action for a decision, or a red action for deletion.</p>
+        <code>ui.css · .alert-modal · .alert-modal-buttons · .cancel · .danger<br>core.js · showAlert() · showConfirm()</code>
+      </div>
+      <div class="sample modal-body">
+        <div class="sample-actions"><button data-dialog="notice">Notice</button><button data-dialog="confirm-dialog">Confirm</button><button data-dialog="delete-dialog">Delete</button></div>
+        <output></output>
+      </div>
+    </section>
+    <section id="modal-choices">
+      <div>
+        <h2><a href="#modal-choices">Multiple actions and Cancel</a></h2>
+        <p>Offer several actions for one item. Keep Cancel separate below the choices so it dismisses the modal without selecting an action.</p>
+        <code>ui.css · .modal-body button · .modal-close · .repository-actions</code>
+      </div>
+      <div class="sample modal-body"><button data-dialog="choices-dialog">Open action chooser</button><output></output></div>
+    </section>
+    <section id="multi-action">
+      <div>
+        <h2><a href="#multi-action">Three-action modal</a></h2>
+        <p>Separate Cancel from the two choices. Reserve the destructive treatment for the broader operation.</p>
+        <code>ui.css · .alert-modal-buttons · .cancel.archive-cancel · .danger<br>session-adapters.js · requestChatArchive()</code>
+      </div>
+      <div class="sample modal-body"><button data-dialog="archive-dialog">Archive conversation</button><output></output></div>
+    </section>
+    <section id="editor">
+      <div>
+        <h2><a href="#editor">Editor modal</a></h2>
+        <p>Use a labeled field with Cancel and Save in the footer. Clear the name to see validation and the disabled action.</p>
+        <code>ui.css · .repository-dialog · .repository-form · .repository-field · .repository-error · .template-form-actions</code>
+      </div>
+      <div class="sample modal-body"><button data-dialog="edit-dialog">Edit name</button><output>Sample item</output></div>
+    </section>
+    <section id="action-grid">
+      <div>
+        <h2><a href="#action-grid">Action item dialog</a></h2>
+        <p>Offer three actions and Cancel in the dashboard’s two-column grid.</p>
+        <code>ui.css · #alertButtons:has(.item-action)<br>group-dashboard.js · chooseAction()</code>
+      </div>
+      <div class="sample modal-body"><button data-dialog="item-dialog">Review task</button><output></output></div>
+    </section>
+    <section id="toast">
+      <div>
+        <h2><a href="#toast">Error toast</a></h2>
+        <p>Show a brief failure message without interrupting the current task.</p>
+        <code>ui.css · .toast · fadeInOut</code>
+      </div>
+      <div class="sample modal-body"><button id="show-toast">Show error</button></div>
+    </section>
+    <section id="modal-input">
+      <div>
+        <h2><a href="#modal-input">Modal input and hint</a></h2>
+        <p>For a short name, place persistent format guidance directly beneath the field.</p>
+        <code>ui.css · .modal-input · .modal-input-hint</code>
+      </div>
+      <div class="sample modal-body">
+        <input type="text" class="modal-input" placeholder="my-notebook" aria-label="Notebook name" aria-describedby="name-hint" autocomplete="off">
+        <div class="modal-input-hint" id="name-hint">Lowercase letters, numbers, hyphens, and underscores only.</div>
+      </div>
+    </section>
+    <h2 class="catalog-group">Settings and tables</h2>
+    <div id="settingsModal">
+    <section id="panel-tabs">
+      <div>
+        <h2><a href="#panel-tabs">Panel tabs</a></h2>
+        <p>Switch between related views. The active tab has a blue underline. Mouse hover adds a subtle background and brightens inactive text. Keep hover off on iOS.</p>
+        <code>ui.css · #settingsModal .sa-panel-tabs-wrapper · .sa-panel-tabs · .sa-tab · .active</code>
+      </div>
+      <div class="sample">
+        <div class="sa-panel-tabs-wrapper"><div class="sa-panel-tabs">
+          <button class="sa-tab active" aria-pressed="true">Overview</button>
+          <button class="sa-tab" aria-pressed="false">Activity</button>
+        </div></div>
+        <p>One sample item</p>
+        <p hidden>No recent activity</p>
+      </div>
+    </section>
+    <section id="settings-table" class="wide">
+      <div>
+        <h2><a href="#settings-table">Settings table and row actions</a></h2>
+        <p>Use a name and description, centered status, and right-aligned Edit and Remove buttons. The connector layout stacks status under the name on narrow screens.</p>
+        <code>ui.css · #settingsModal .settings-table · .context-list-header · .context-list-row · .context-col-actions.repository-controls · .icon-btn</code>
+      </div>
+      <div class="sample modal-body">
+        <div class="settings-tab-content active">
+          <div class="settings-table">
+            <div id="connectorRows">
+              <div class="context-list-header"><span class="context-col-name">Connector</span><span class="context-col-meta">Status</span><span class="context-col-actions repository-controls"></span></div>
+              <div class="context-list-row">
+                <div class="context-col-name"><div class="context-item-name">Calendar</div><div class="context-item-desc">Personal events</div></div>
+                <span class="context-col-meta"><span class="provider-profile-status connected">Connected</span></span>
+                <span class="context-col-actions repository-controls">
+                  <button class="icon-btn" data-dialog="edit-dialog" title="Edit" aria-label="Edit Calendar"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
+                  <button class="icon-btn" data-dialog="delete-dialog" title="Remove" aria-label="Remove Calendar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
+                </span>
+              </div>
+              <div class="context-list-row">
+                <div class="context-col-name"><div class="context-item-name">Storage</div><div class="context-item-desc">Project files</div></div>
+                <span class="context-col-meta">Offline</span>
+                <span class="context-col-actions repository-controls"></span>
+              </div>
+            </div>
+            <div class="settings-add-row"><button class="auth-add-btn" data-dialog="edit-dialog">+ Add Connector</button></div>
+          </div>
+        </div>
+        <output></output>
+      </div>
+    </section>
+    <section id="enable-table" class="wide">
+      <div>
+        <h2><a href="#enable-table">Enablement table</a></h2>
+        <p>Use a checkbox column for independent settings. Click the name or the checkbox.</p>
+        <code>ui.css · #settingsModal .settings-table · .context-col-name · .context-col-enable</code>
+      </div>
+      <div class="sample settings-table">
+        <div class="context-list-header"><span class="context-col-name">Service</span><span class="context-col-enable">Enabled</span></div>
+        <div class="context-list-row"><label class="context-col-name" for="notes-enabled"><span class="context-item-name">Notes</span></label><span class="context-col-enable"><input id="notes-enabled" type="checkbox" checked></span></div>
+        <div class="context-list-row"><label class="context-col-name" for="docs-enabled"><span class="context-item-name">Documents</span></label><span class="context-col-enable"><input id="docs-enabled" type="checkbox"></span></div>
+      </div>
+    </section>
+    <section id="quota-usage">
+      <div>
+        <h2><a href="#quota-usage">Quota usage bar</a></h2>
+        <p>Show the percentage remaining for each quota window and when it resets. The fill changes color as the remaining quota drops.</p>
+        <code>openai-usage.js · createOpenAIUsage() · inline: true<br>ui.css · #settingsModal .provider-profile-quota · .quota-progress-bar · .quota-progress-fill</code>
+      </div>
+      <div class="sample"><div class="provider-profile-quota"></div></div>
+    </section>
+    <section id="settings-select">
+      <div>
+        <h2><a href="#settings-select">Settings select</a></h2>
+        <p>Choose one value from a fixed list.</p>
+        <code>ui.css · #settingsModal .settings-label · select.settings-select</code>
+      </div>
+      <div class="sample">
+        <label class="settings-label" for="order">Sort by</label>
+        <select class="settings-select" id="order"><option>Name</option><option>Last updated</option></select>
+      </div>
+    </section>
+    <section id="settings-number">
+      <div>
+        <h2><a href="#settings-number">Numeric setting</a></h2>
+        <p>For a short numeric value, put the unit beside the field.</p>
+        <code>ui.css · input.settings-input · .settings-unit</code>
+      </div>
+      <div class="sample">
+        <label class="settings-label" for="interval">Refresh interval</label>
+        <input class="settings-input" id="interval" type="number" min="1" value="30" aria-describedby="unit"><span class="settings-unit" id="unit">seconds</span>
+      </div>
+    </section>
+    <section id="card-text">
+      <div>
+        <h2><a href="#card-text">Card text field</a></h2>
+        <p>Edit a short value in a settings card with a label alongside it.</p>
+        <code>ui.css · .auth-card · .auth-card-row · .auth-card-label · .auth-card-input</code>
+      </div>
+      <div class="sample auth-card">
+        <div class="auth-card-row">
+          <label class="auth-card-label" for="item-name">Name</label>
+          <input class="auth-card-input" id="item-name" size="8" value="Sample item">
+        </div>
+      </div>
+    </section>
+    <section id="card-checkbox">
+      <div>
+        <h2><a href="#card-checkbox">Settings checkboxes</a></h2>
+        <p>Use a labeled checkbox for a single option. The Settings container supplies the custom box, checkmark, and keyboard focus ring.</p>
+        <code>ui.css · #settingsModal input[type=checkbox] · :checked::after · .settings-checkbox-row · .settings-label</code>
+      </div>
+      <div class="sample settings-section">
+        <div class="settings-section-title">Files</div>
+        <label class="settings-row settings-checkbox-row"><input type="checkbox" checked><span class="settings-label">Show hidden files</span></label>
+        <label class="settings-row settings-checkbox-row"><input type="checkbox"><span class="settings-label">Show previews</span></label>
+        <label class="settings-row settings-checkbox-row"><input type="checkbox" disabled checked><span class="settings-label">Read-only access</span></label>
+      </div>
+    </section>
+    <section id="checklist">
+      <div>
+        <h2><a href="#checklist">Template checklist</a></h2>
+        <p>Use compact selectable rows for a list of independent choices.</p>
+        <code>ui.css · #settingsModal .template-checklist · label.template-check-item</code>
+      </div>
+      <div class="sample template-checklist">
+        <label class="template-check-item"><input type="checkbox" checked>Project instructions</label>
+        <label class="template-check-item"><input type="checkbox">Development guide</label>
+        <label class="template-check-item"><input type="checkbox">Release process</label>
+      </div>
+    </section>
+    <section id="inline-edit">
+      <div>
+        <h2><a href="#inline-edit">Inline editor</a></h2>
+        <p>Use a name and path in an editable steering row. Hover or focus to reveal the field boundaries.</p>
+        <code>ui.css · #settingsModal .steering-row · .steering-inline-input · .path</code>
+      </div>
+      <div class="sample context-list-row steering-row">
+        <div class="context-col-name">
+          <input class="steering-inline-input" aria-label="Document name" value="Development guide">
+          <input class="steering-inline-input path" aria-label="Document path" value="docs/development.md">
+        </div>
+      </div>
+    </section>
+    <section id="disclosure">
+      <div>
+        <h2><a href="#disclosure">Disclosure</a></h2>
+        <p>Keep secondary technical details collapsed until requested.</p>
+        <code>ui.css · details.repository-key-details · summary · .repository-key</code>
+      </div>
+      <details class="sample repository-key-details"><summary>Repository details</summary><div class="repository-key">Branch: main</div></details>
+    </section>
+    </div>
+    <section id="index-table" class="wide">
+      <div>
+        <h2><a href="#index-table">Conversation index</a></h2>
+        <p>Filter a list by name and status. The table wraps metadata below the name when the container narrows.</p>
+        <code>ui.css · .group-dashboard · [data-filters] input.modal-input · .settings-table[data-index-table] · .context-col-meta</code>
+      </div>
+      <div class="sample group-dashboard">
+        <div data-filters><input class="modal-input" type="search" placeholder="Search conversations" aria-label="Filter index"><select class="modal-input" aria-label="Conversation status"><option>All chats</option><option>Active</option><option>Archived</option></select></div>
+        <div data-count role="status"></div>
+        <div class="settings-table" data-index-table>
+          <div class="context-list-header"><span class="context-col-name">Conversation</span><span class="context-col-meta">Status</span><span class="context-col-meta">Last activity</span></div>
+          <div data-conversations>
+            <div class="context-list-row"><div class="context-col-name"><div class="context-item-name">Design review</div><div class="context-item-desc">Controls and interactions</div></div><span class="context-col-meta">Active</span><span class="context-col-meta">15:20</span></div>
+            <div class="context-list-row"><div class="context-col-name"><div class="context-item-name">Mobile layout</div><div class="context-item-desc">Touch and keyboard</div></div><span class="context-col-meta">Archived</span><span class="context-col-meta">09:45</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <h2 class="catalog-group">Health and logs</h2>
+    <div id="healthModal">
+    <section id="health-card">
+      <div>
+        <h2><a href="#health-card">Health card with meter</a></h2>
+        <p>Pair a resource reading with its capacity and a meter showing the percentage in use. Apply warning or critical to both the value and the bar.</p>
+        <code>ui.css · .health-card · .health-card-value · .health-card-detail · .health-bar-container · .health-bar</code>
+      </div>
+      <div class="sample health-card">
+        <div class="health-card-title">Memory</div>
+        <div class="health-card-value">62.5%</div>
+        <div class="health-card-detail">10 / 16 GB</div>
+        <div class="health-bar-container" role="meter" aria-label="Memory used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62.5"><div class="health-bar" style="--usage:62.5%"></div></div>
+      </div>
+    </section>
+    <section id="details-table">
+      <div>
+        <h2><a href="#details-table">Health details table</a></h2>
+        <p>Use row headers for read-only values and highlight matches and mismatches.</p>
+        <code>ui.css · table.health-defender-details · .health-defender-match · .health-defender-mismatch</code>
+      </div>
+      <div class="sample">
+        <table class="health-defender-details">
+          <tbody><tr><th scope="row">Version</th><td>1.0</td></tr><tr><th scope="row">Policy</th><td class="health-defender-match">Current</td></tr><tr><th scope="row">Definitions</th><td class="health-defender-mismatch">Outdated</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="log-display" class="wide">
+      <div>
+        <h2><a href="#log-display">Log display</a></h2>
+        <p>Switch between sample log sources. Each line separates the timestamp, logger, severity, and message.</p>
+        <code>ui.css · #healthModal .health-logs · .health-log-timestamp · .health-log-logger · .health-log-level<br>core.js · renderHealthLogs()</code>
+      </div>
+      <div class="sample health-section">
+        <div class="health-section-title">Recent Logs</div>
+        <div class="sa-panel-tabs-wrapper">
+          <div id="healthLogTabs" class="sa-panel-tabs" role="tablist" aria-label="Log source">
+            <button class="sa-tab active" role="tab" aria-selected="true" aria-controls="healthLogs" data-source="flask">Flask</button>
+            <button class="sa-tab has-recent-errors" role="tab" aria-selected="false" aria-controls="healthLogs" data-source="errors">Errors</button>
+            <button class="sa-tab" role="tab" aria-selected="false" aria-controls="healthLogs" data-source="journal">Service</button>
+          </div>
+        </div>
+        <pre class="health-logs" tabindex="0"><code id="healthLogs" role="tabpanel"></code></pre>
+      </div>
+    </section>
+    </div>
+    <h2 class="catalog-group">Sidebar and sessions</h2>
+    <section id="color-palette">
+      <div>
+        <h2><a href="#color-palette">Small color selector</a></h2>
+        <p>Choose a preset to update the sample sidebar group and <a href="#chat-controls">focused chat</a>. The palette icon takes you to the custom selector.</p>
+        <code>color-picker.js · createColorPalette() · showColorPicker()<br>ui.css · .group-color-picker · .color-swatch · .custom-color-swatch</code>
+      </div>
+      <div class="sample"></div>
+    </section>
+    <section id="custom-color">
+      <div>
+        <h2><a href="#custom-color">Large color selector</a></h2>
+        <p>Choose a hue on the ring and adjust saturation and brightness in the square, or enter a hex color. Select applies it to the sample sidebar group and <a href="#chat-controls">focused chat</a>.</p>
+        <code>color-picker.js · createCustomColorPanel()<br>ui.css · .group-custom-panel · .group-color-ring · .group-color-field · .group-color-controls</code>
+      </div>
+      <div class="sample"></div>
+    </section>
+    <section id="sidebar-items">
+      <div>
+        <h2><a href="#sidebar-items">Sidebar items</a></h2>
+        <p>Select a session or the group name. Use the chevron to collapse the group, the dot to change its color, and the row buttons to expand children or archive a conversation.</p>
+        <code>ui.css · .group-wrapper · .group-header · .group-body.expanded · .session-item · .active · .secondary · .chat-session-item · .session-tree · .parent-chevron · .close-btn<br>sessions.js + session-adapters.js</code>
+      </div>
+      <div class="sample rail">
+        <div class="session-list">
+          <div class="group-wrapper" style="--group-color:#8b4dab">
+            <div class="group-header">
+              <span class="group-chevron expanded" role="button" tabindex="0" aria-expanded="true" aria-label="Toggle group"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="3 2 7 5 3 8"/></svg></span>
+              <span class="group-color-dot" role="button" tabindex="0" aria-label="Group color"></span>
+              <span class="group-name" role="button" tabindex="0">Development</span>
+            </div>
+            <div class="group-body expanded">
+              <div class="session-item chat-session-item active tree-joined">
+                <span class="session-name" role="button" tabindex="0"><svg class="chat-icon" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12v8H6l-4 3V3z"/></svg>Design review</span>
+                <span class="parent-chevron expanded" role="button" tabindex="0" aria-expanded="true" aria-label="Toggle children"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="3 2 7 5 3 8"/></svg></span>
+                <button class="close-btn" aria-label="Archive" data-dialog="archive-dialog"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
+              </div>
+              <div class="session-item chat-session-item" style="--tree-depth:1">
+                <span class="session-tree"><span class="session-tree-line branch last" style="--tree-level:0"></span></span>
+                <span class="session-name child-session" role="button" tabindex="0"><svg class="chat-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12v8H6l-4 3V3z"/></svg>Mobile layout</span>
+                <button class="close-btn" aria-label="Archive child" data-dialog="archive-dialog"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
+              </div>
+              <div class="session-item secondary">
+                <span class="session-name" role="button" tabindex="0"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4l4 4-4 4M8 12h6"/></svg> Shell</span>
+                <button class="close-btn" aria-label="Close shell" data-dialog="confirm-dialog"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <output></output>
+      </div>
+    </section>
+    <section id="archive-switch">
+      <div>
+        <h2><a href="#archive-switch">Active / Archived switch</a></h2>
+        <p>Switch between the two sidebar lists. Archived shows a filter and a Restore action.</p>
+        <code>ui.css · .archive-switch · .archive-switch-label.active · #archiveSubagentFilter · .restore-btn<br>chat.js · switchToActive() · switchToArchived()</code>
+      </div>
+      <div class="sample rail">
+        <div id="archiveSubagentFilter" hidden><label class="auth-card-checkbox-row session-item"><input type="checkbox" checked><span class="session-name">Include subagents</span></label></div>
+        <div id="active-list"><div class="session-item active"><span class="session-name">Design review</span></div></div>
+        <div id="archived-list" hidden>
+          <div class="session-item archived-item"><span class="session-name">Previous draft</span><button class="close-btn restore-btn" title="Restore" aria-label="Restore"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 7 5 3 9 7"/><path d="M5 3v6a4 4 0 0 0 4 4h2"/></svg></button></div>
+          <div id="archived-child"><div class="session-item archived-item"><span class="session-name child-session">Research notes</span></div></div>
+        </div>
+        <div class="archive-switch" id="archivedToggleBtn">
+          <span class="archive-switch-label active" id="switchLabelActive" role="button" tabindex="0" aria-pressed="true">Active</span>
+          <span class="archive-switch-label" id="switchLabelArchived" role="button" tabindex="0" aria-pressed="false">Archived</span>
+        </div>
+      </div>
+    </section>
+    <section id="sidebar-search">
+      <div>
+        <h2><a href="#sidebar-search">Conversation search</a></h2>
+        <p>Type to reveal Clear and search help. Escape clears the field.</p>
+        <code>ui.css · .conversation-search.searching · .conversation-search-field · .archive-search · #conversationSearchHelp</code>
+      </div>
+      <div class="sample rail">
+        <div class="conversation-search">
+          <div class="conversation-search-field"><input class="archive-search" placeholder="Search active conversations…" aria-label="Search conversations"><button hidden aria-label="Clear search"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 2 8 8M10 2l-8 8"/></svg></button></div>
+          <button id="conversationSearchHelp" aria-label="Search operators" data-dialog="search-help"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v2"/></svg></button>
+          <div id="conversationSearchStatus" role="status" hidden></div>
+        </div>
+      </div>
+    </section>
+    <section id="session-cards">
+      <div>
+        <h2><a href="#session-cards">Sidebar buttons and session cards</a></h2>
+        <p>Use full-width buttons in the sidebar footer. Open New Session to compare full-width and paired launch cards.</p>
+        <code>ui.css · .new-session button · #newSessionModal .session-cards · .session-card · .session-card-half</code>
+      </div>
+      <div class="sample rail">
+        <div class="new-session"><button data-dialog="newSessionModal">New Session</button><button data-dialog="automationPanel">Automation</button></div>
+        <output></output>
+      </div>
+    </section>
+    <section id="automation">
+      <div>
+        <h2><a href="#automation">Automation panel and badges</a></h2>
+        <p>Use status badges on automation cards. Switch tabs to compare a task card, a multiline editor, and an empty view.</p>
+        <code>ui.css · #automationPanel · .auto-tab · .subagent-card · .sa-badge · .sa-input · .sa-empty</code>
+      </div>
+      <div class="sample modal-body"><button data-dialog="automationPanel">Open automation</button></div>
+    </section>
+    <h2 class="catalog-group">Files and chat</h2>
+    <section id="tool-progress" class="wide">
+      <div>
+        <h2><a href="#tool-progress">Run tool loading bar</a></h2>
+        <p>For run_command and run_daemon, the bar shows elapsed time against the timeout. Expand the header to inspect the sample input and output.</p>
+        <code>chat.html · startToolProgress() · ui.css · .tc-bar.tc-bar-running · --tc-timeout</code>
+      </div>
+      <iframe title="Run tool loading bar" src="ui-progress.html?tool" height="178"></iframe>
+    </section>
+    <section id="step-progress" class="wide">
+      <div>
+        <h2><a href="#step-progress">Run steps loading bars</a></h2>
+        <p>Each step has its own timeout. Expand a row for Input and Output, cancel the running sequence, or replay all four steps. No commands run.</p>
+        <code>chat.html · handleStepProgress() · ui.css · .pipeline-widget · .pw-step · .pw-bar-running · --pw-timeout</code>
+      </div>
+      <iframe title="Run steps loading bars" src="ui-progress.html?steps" height="348"></iframe>
+    </section>
+    <section id="file-table" class="wide">
+      <div>
+        <h2><a href="#file-table">File browser toolbar and sortable table</a></h2>
+        <p>Use the outline toolbar to refresh or change views. Sort with a column heading, select an entry, or switch to tiles.</p>
+        <code>ui-files.html · ui.css · .navigation · #breadcrumbs · #fileTable · tr.selected · .file-tile</code>
+      </div>
+      <iframe title="File browser controls" src="ui-files.html" height="246"></iframe>
+    </section>
+    <section id="chat-controls" class="wide">
+      <div>
+        <h2><a href="#chat-controls">Chat messages and composer</a></h2>
+        <p>Choose a <a href="#color-palette">preset</a> or <a href="#custom-color">custom color</a> to theme the focused pane, header, composer, and Send button. Type again while Stop is visible to reveal Queue. Messages stay in the example.</p>
+        <code>chat-header.js · themeChatPane() · ui.css · .terminal-container.active.split-mode<br>ui-chat.html · ui.css · .msg.assistant table · .tool-call · .tc-tab · .plus-menu · #sendBtn · #queueSendBtn</code>
+      </div>
+      <iframe class="terminal-container active split-mode" title="Chat controls" src="ui-chat.html" height="400"></iframe>
+    </section>
+    </div>
+  </article>
+</main>
+<div class="modal" id="preview" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+  <div class="modal-content">
+    <div class="modal-header" id="preview-title">Item details</div>
+    <div class="modal-body">Sample item</div>
+    <button class="modal-close" type="button">Close</button>
+  </div>
+</div>
+<div class="alert-modal" id="notice" role="alertdialog" aria-modal="true" aria-labelledby="notice-message">
+  <div class="alert-modal-content"><div class="alert-modal-message" id="notice-message">Sample saved.</div><div class="alert-modal-buttons"><button>OK</button></div></div>
+</div>
+<div class="alert-modal" id="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message">
+  <div class="alert-modal-content"><div class="alert-modal-message" id="confirm-message">Close the sample session?</div><div class="alert-modal-buttons"><button class="cancel">Cancel</button><button>Close session</button></div></div>
+</div>
+<div class="alert-modal" id="delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-message">
+  <div class="alert-modal-content"><div class="alert-modal-message" id="delete-message">Delete this sample item?</div><div class="alert-modal-buttons"><button class="cancel">Cancel</button><button class="danger">Delete</button></div></div>
+</div>
+<div class="modal" id="choices-dialog" role="dialog" aria-modal="true" aria-labelledby="choices-title">
+  <div class="modal-content">
+    <div class="modal-header" id="choices-title">Template actions</div>
+    <div class="modal-body">
+      <div class="repository-actions">
+        <button data-choice>Use template</button>
+        <button data-choice>Edit</button>
+        <button data-choice>Duplicate</button>
+      </div>
+    </div>
+    <button class="modal-close">Cancel</button>
+  </div>
+</div>
+<div class="alert-modal" id="archive-dialog" role="alertdialog" aria-modal="true" aria-labelledby="archive-message">
+  <div class="alert-modal-content">
+    <div class="alert-modal-message" id="archive-message">Archive only this chat and keep its descendants, or archive this chat and all its forks and subagents?</div>
+    <div class="alert-modal-buttons"><button class="cancel archive-cancel">Cancel</button><button>Archive</button><button class="danger">Archive all</button></div>
+  </div>
+</div>
+<div class="alert-modal" id="item-dialog" role="alertdialog" aria-modal="true" aria-labelledby="item-message">
+  <div class="alert-modal-content">
+    <div class="alert-modal-message" id="item-message">What would you like to do with “Review the layout”?</div>
+    <div class="alert-modal-buttons" id="alertButtons"><button class="item-action">Complete</button><button class="item-action">Launch Agent</button><button class="item-action">Ask Manager</button><button class="cancel">Cancel</button></div>
+  </div>
+</div>
+<div class="modal repository-dialog" id="edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+  <div class="modal-content">
+    <div class="modal-header" id="edit-title">Edit name</div>
+    <form class="modal-body repository-form">
+      <label class="repository-field"><span class="settings-label">Name</span><input class="settings-input" required maxlength="48" aria-describedby="name-error"></label>
+      <div class="repository-error" id="name-error" hidden>Enter a name.</div>
+      <div class="template-form-actions"><button type="button" class="template-btn" data-dismiss>Cancel</button><button class="auth-add-btn" type="submit">Save</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal" id="search-help" role="dialog" aria-modal="true" aria-labelledby="search-title">
+  <div class="modal-content"><div class="modal-header" id="search-title">Search help</div><div class="modal-body">Try searching for “design” or “notes” in this example.</div><button class="modal-close">Close</button></div>
+</div>
+<div class="modal" id="newSessionModal" role="dialog" aria-modal="true" aria-labelledby="new-title">
+  <div class="modal-content">
+    <div class="modal-header" id="new-title">New Session</div>
+    <div class="modal-body">
+      <div class="session-cards">
+        <div class="session-card session-card-half" role="button" tabindex="0"><div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4l4 4-4 4M8 12h6"/></svg>Shell</div><div class="session-card-desc">Standard bash shell</div></div>
+        <div class="session-card session-card-half" role="button" tabindex="0"><div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h7l2 3h9v12H3z"/></svg>Files</div><div class="session-card-desc">Browse files and edit text</div></div>
+        <div class="session-card" role="button" tabindex="0"><div class="session-card-title">Chat</div><div class="session-card-desc">Start a conversation</div></div>
+      </div>
+    </div>
+    <button class="modal-close">Close</button>
+  </div>
+</div>
+<div class="modal" id="automationPanel" role="dialog" aria-modal="true" aria-labelledby="auto-title">
+  <div class="modal-content">
+    <div class="modal-header" id="auto-title">Automation</div>
+    <div class="sa-panel-tabs"><button class="auto-tab active" aria-pressed="true">Tasks</button><button class="auto-tab" aria-pressed="false">Create</button><button class="auto-tab" aria-pressed="false">History</button></div>
+    <div class="modal-body">
+      <div class="auto-tab-content active">
+        <div class="subagent-card">
+          <div class="sa-header"><span class="sa-id">Sample tasks</span><div class="sa-badges"><span class="sa-badge running">Running</span><span class="sa-badge scheduled">Scheduled</span><span class="sa-badge completed">Completed</span><span class="sa-badge failed">Failed</span></div></div>
+          <div class="sa-task">Review project notes</div>
+          <div class="sa-actions"><button class="sa-btn" data-dismiss>View</button><button class="sa-btn sa-btn-danger" disabled>Stop</button></div>
+        </div>
+      </div>
+      <div class="auto-tab-content"><div id="autoTabCreate"><label class="sa-form-label" for="task">Task</label><textarea class="sa-input" id="task" rows="4">Review project notes</textarea><div class="auto-check-group"><label class="auto-check"><input type="checkbox" checked>Run once</label></div></div></div>
+      <div class="auto-tab-content"><div class="sa-empty">No recent runs</div></div>
+    </div>
+    <div class="modal-footer"><button class="modal-close">Close</button></div>
+  </div>
+</div>
+</body>
+</html>

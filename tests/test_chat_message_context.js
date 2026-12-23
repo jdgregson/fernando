@@ -54,6 +54,10 @@ const sandbox = vm.createContext({
   messagePins: { pins: new Set(), register() {}, toggle() {} },
 });
 vm.runInContext(
+  fs.readFileSync("src/static/js/context-menu.js", "utf8"),
+  sandbox,
+);
+vm.runInContext(
   [
     "addUserMessage",
     "showMsgContextMenu",

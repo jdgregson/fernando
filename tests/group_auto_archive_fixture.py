@@ -8,18 +8,14 @@ menu = source[
         "\nfunction setupDropZone("
     )
 ]
-tracking = source[
-    source.index("let contextMenuCleanup = null;") : source.index(
-        "\nfunction appendPageTitleAction("
-    )
-]
+tracking = (root / "src/static/js/context-menu.js").read_text()
 source = (root / "src/static/js/context.js").read_text()
 action = source[
     source.index("function contextAction(") : source.index(
         "\nasync function contextRequest("
     )
 ]
-css = (root / "src/static/css/context-menu.css").read_text()
+css = (root / "src/static/css/ui.css").read_text()
 script = """
 const _cachedGroups = [{id: 'fixture', name: 'Fixture'}];
 const csrfToken = 'fixture-token';
@@ -30,8 +26,6 @@ const socket = {timeout() { return this; }, emit(event, data, callback) {
     calls.push({event, data});
     setTimeout(() => callback(null, fail ? {error: 'Rejected'} : {group: {id: 'fixture', auto_archive_sleeping_chats: data.enabled}}), 0);
 }};
-let activeSubmenu = null;
-function closeActiveSubmenu() {}
 function appendPageTitleAction() {}
 function showAlert(message) { alerts.push(message); }
 function assert(value, message) { if (!value) throw new Error(message); }
