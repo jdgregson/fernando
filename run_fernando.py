@@ -76,6 +76,10 @@ if __name__ == "__main__":
             time.sleep(5)
 
     threading.Thread(target=_reap_logger, daemon=True).start()
+    if os.environ.get("FERNANDO_ROLE", "runtime") == "runtime":
+        from src.services import metrics
+
+        threading.Thread(target=metrics.run, name="metrics", daemon=True).start()
 
     from src.services.local_tools import local_tools
 

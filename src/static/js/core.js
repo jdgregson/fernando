@@ -421,6 +421,10 @@ socket.io.on("reconnect", () => {
 
 function openSettings() {
   document.getElementById("settingsModal").classList.add("open");
+  if (
+    document.getElementById("settingsTabMetrics").classList.contains("active")
+  )
+    metricsDashboard.open();
   loadSettings();
   loadContextSettings();
   loadAuthConfig();
@@ -467,6 +471,8 @@ function switchSettingsTab(tab, btn) {
   document
     .getElementById("settingsTab" + tab.charAt(0).toUpperCase() + tab.slice(1))
     .classList.add("active");
+  if (tab === "metrics") metricsDashboard.open();
+  initSettingsTabsOverflow();
   if (tab === "providers")
     providerProfiles.render().catch((error) => {
       document.getElementById("authenticatedProfiles").textContent =

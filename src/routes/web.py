@@ -80,6 +80,19 @@ def index():
     )
 
 
+@bp.get("/api/metrics")
+def api_metrics():
+    if not _check_api_key():
+        return {"error": "Unauthorized"}, 401
+    start = request.args.get("start", type=int)
+    end = request.args.get("end", type=int)
+    if start is None or end is None or not 0 <= start < end < 2**53:
+        return {"error": "Invalid metrics time range"}, 400
+    from src.services import metrics
+
+    return metrics.query(start, end), 200, {"Cache-Control": "no-store"}
+
+
 @bp.get("/api/chats/<session_id>/cache")
 def api_chat_cache(session_id):
     from src.services.chat_cache import metrics
@@ -2430,14 +2443,14 @@ def api_openai_quota():
         if rate_limit
         else False,
         "windows": windows,
-        "fetched_at": now,
+        "fetched_at": time.time(),
     }
 
     from src.services import quota_history
 
     quota_history.record(profile["id"], result)
     cache["data"] = result
-    cache["ts"] = now
+    cache["ts"] = result["fetched_at"]
 
     return json.dumps(result), 200, {"Content-Type": "application/json"}
 

@@ -1,0 +1,219 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
+const read = (path) => fs.readFileSync(path, "utf8");
+const core = read("src/static/js/core.js");
+const html = read("src/templates/index.html")
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+  .replace(/\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}/g, "");
+async function test() {
+  const browser = await chromium.launch();
+  const errors = [];
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({
+      viewport: { width, height: 860 },
+      hasTouch: width === 390,
+    });
+    page.setDefaultTimeout(4000);
+    page.on("pageerror", (e) => {
+      errors.push(e.message);
+      console.error(e.message);
+    });
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      if (url.pathname === "/api/metrics") {
+        const start = Number(url.searchParams.get("start"));
+        assert.equal(route.request().headers()["x-api-key"], "fixture");
+        return route.fulfill({
+          json: {
+            updated: start,
+            dimensions: [
+              {
+                model: "provider/model",
+                chat: "abcd1234",
+                account: "a",
+                label: "Example",
+                tool: "read",
+              },
+            ],
+            samples: [
+              [
+                start + 1,
+                0,
+                {
+                  input: 100,
+                  cached: 90,
+                  fresh: 10,
+                  output: 3,
+                  reasoning: 4,
+                  observed: 90,
+                  predicted: 85,
+                  requests: 1,
+                  context: 12,
+                  received: 1,
+                  sent: 1,
+                  calls: 2,
+                  week: 32,
+                  total: 107,
+                },
+              ],
+              [
+                start + 2,
+                0,
+                { input: 900, cached: 10, fresh: 890, requests: 1 },
+              ],
+              [start + 3, 0, { weeklyPoints: 1, totalPerPoint: [30, 1] }],
+              [
+                start + 4,
+                0,
+                {
+                  weeklyPoints: 3,
+                  totalPerPoint: [
+                    start === new Date("2026-12-14T09:00").getTime()
+                      ? 130
+                      : 210,
+                    3,
+                  ],
+                },
+              ],
+            ],
+          },
+        });
+      }
+      if (
+        url.pathname.startsWith("/static/css/") &&
+        fs.existsSync("src" + url.pathname)
+      )
+        return route.fulfill({ path: "src" + url.pathname });
+      return route.abort();
+    });
+    await page.goto("http://metrics.test/");
+    await page.addScriptTag({
+      content: `window.FERNANDO_API_KEY="fixture";document.querySelector("#settingsModal").classList.add("open");${core.slice(core.indexOf("function updateTabsOverflow"), core.indexOf("function switchSettingsTab")).split("window.addEventListener")[0]}${core.slice(core.indexOf("function switchSettingsTab")).split("\n}")[0]}\n}`,
+    });
+    await page.addScriptTag({ path: "src/static/js/metrics.js" });
+    await page.getByRole("button", { name: "Metrics", exact: true }).click();
+    await page.waitForSelector(".mx-plot svg");
+    assert.equal(await page.locator(".mx-card").count(), 11);
+    const weekly = page
+      .locator(".mx-card")
+      .filter({ hasText: "Tokens per 1% of weekly quota" });
+    assert.equal(await weekly.locator(".mx-legend b").textContent(), "60");
+    assert.match(await weekly.innerText(), /across 4 pp/);
+    assert.deepEqual(
+      await page
+        .locator(".mx-card")
+        .first()
+        .locator(".mx-legend > span")
+        .allTextContents(),
+      [
+        "Cached input100",
+        "Fresh input including cache writes900",
+        "Output3",
+        "Reasoning4",
+      ],
+    );
+    assert.match(await page.locator(".mx-card").nth(1).innerText(), /10%/);
+    assert.match(await page.locator(".mx-card").nth(2).innerText(), /85/);
+    assert.equal(
+      await page
+        .locator("#settingsModal .modal-body")
+        .evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+      true,
+    );
+    const plot = page.locator(".mx-plot").first();
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    await page.mouse.move(box.x + 70, box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.75, box.y + 35);
+    assert.equal(await page.locator(".mx-cursor:not([hidden])").count(), 11);
+    await page.mouse.up();
+    await page.locator(".mx-controls").getByText("Back").click();
+    await page.locator(".mx-controls").getByText("Custom").click();
+    await page
+      .locator(".mx-controls [aria-label=Start]")
+      .fill("2026-12-21T09:00");
+    await page
+      .locator(".mx-controls [aria-label=End]")
+      .fill("2026-12-21T12:00");
+    await page.locator(".mx-controls").getByText("Apply").click();
+    await page
+      .locator(".mx-meta")
+      .getByText(/09:00 to .*12:00/)
+      .waitFor();
+    await page
+      .locator(".mx-filters [aria-label=Resolution]")
+      .selectOption("300000");
+    await page
+      .locator(".mx-filters [aria-label=Model]")
+      .selectOption("provider/model");
+    assert.match(await page.locator(".mx-meta").innerText(), /5m intervals/);
+    await page.locator("#mxCompare").selectOption("week");
+    await page
+      .locator(".mx-meta")
+      .getByText(/Earlier: 14 Dec 2026/)
+      .waitFor();
+    assert.equal(await weekly.locator(".mx-legend b").count(), 2);
+    assert.match(await weekly.innerText(), /\+20/);
+    await page.locator("#mxCompare").selectOption("custom");
+    await page
+      .locator(".mx-meta")
+      .getByText(/Earlier: 07 Dec 2026/)
+      .waitFor();
+    if (width === 390) await page.locator("#mxDays").tap();
+    await page.locator("#mxDays").fill("2");
+    await page.locator("#mxDays").press("Tab");
+    await page
+      .locator(".mx-meta")
+      .getByText(/Earlier: 19 Dec 2026/)
+      .waitFor();
+    await page.locator("#mxCompare").selectOption("off");
+    await page.locator("#mxDays").waitFor({ state: "detached" });
+    await page.getByText("+ Add graph", { exact: true }).click();
+    await page.getByPlaceholder("Graph title").fill("Custom");
+    await page.getByPlaceholder("Search metrics").fill("Predicted");
+    await page.locator(".mx-catalog input").check();
+    await page.getByText("Save graph", { exact: true }).click();
+    assert.equal(await page.locator(".mx-card").count(), 12);
+    assert.equal(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("fernando.metrics.graphs.v1"))[0]
+            .keys[0],
+      ),
+      "predicted",
+    );
+    await page.locator(".mx-card").first().getByLabel("Expand graph").click();
+    assert.equal(await page.locator(".mx-card").count(), 1);
+    await page.locator(".mx-card").first().getByLabel("Edit graph").click();
+    await page
+      .locator(".mx-editor")
+      .getByText("Remove", { exact: true })
+      .click();
+    assert.equal(await page.locator(".mx-card").count(), 11);
+    await page.getByText("+ Add graph", { exact: true }).click();
+    await page.locator("#mxOp").selectOption("divide");
+    await page.locator("#mxleft").selectOption("fresh");
+    await page.locator("#mxright").selectOption("requests");
+    await page.getByText("Save graph", { exact: true }).click();
+    assert.equal(
+      await page
+        .locator(".mx-card")
+        .first()
+        .locator(".mx-legend b")
+        .textContent(),
+      "450",
+    );
+    await page.close();
+    console.log(`${width}px passed`);
+  }
+  await browser.close();
+  assert.deepEqual(errors, []);
+}
+test().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

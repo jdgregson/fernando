@@ -30,27 +30,67 @@ def record_turn(profile_id, chat_id, session_id, started_at):
         )
 
 
-def record(profile_id, result):
-    with closing(_connect()) as db, db:
+def initialize(db):
+    db.execute("BEGIN IMMEDIATE")
+    with db:
         db.execute("""CREATE TABLE IF NOT EXISTS quota_history (
             profile_id TEXT NOT NULL, fetched_at REAL NOT NULL,
             window_index INTEGER NOT NULL, email TEXT, plan_type TEXT,
             label TEXT NOT NULL, used_percent REAL NOT NULL, reset_at INTEGER,
+            last_confirmed_at REAL, previous_confirmed_at REAL,
             PRIMARY KEY (profile_id, fetched_at, window_index)
         ) WITHOUT ROWID""")
-        db.executemany(
-            "INSERT INTO quota_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [
+        columns = {row[1] for row in db.execute("PRAGMA table_info(quota_history)")}
+        if "last_confirmed_at" not in columns:
+            db.execute("ALTER TABLE quota_history ADD COLUMN last_confirmed_at REAL")
+            db.execute(
+                "ALTER TABLE quota_history ADD COLUMN previous_confirmed_at REAL"
+            )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS quota_series ON quota_history(profile_id, label, fetched_at)"
+        )
+
+
+def record(profile_id, result):
+    ts = result["fetched_at"]
+    with closing(_connect()) as db, db:
+        initialize(db)
+        db.execute("BEGIN IMMEDIATE")
+        for index, window in enumerate(result["windows"]):
+            label = window["label"]
+            used = window["used_percent"]
+            prior = db.execute(
+                """SELECT fetched_at, window_index, used_percent, last_confirmed_at
+                FROM quota_history WHERE profile_id=? AND label=?
+                ORDER BY fetched_at DESC LIMIT 1""",
+                (profile_id, label),
+            ).fetchone()
+            if prior:
+                first, idx, value, confirmed = prior
+                if ts <= (confirmed if confirmed is not None else first):
+                    continue
+                if used == value:
+                    db.execute(
+                        """UPDATE quota_history SET last_confirmed_at=?
+                        WHERE profile_id=? AND fetched_at=? AND window_index=?""",
+                        (ts, profile_id, first, idx),
+                    )
+                    continue
+            db.execute(
+                """INSERT INTO quota_history
+                (profile_id,fetched_at,window_index,email,plan_type,label,used_percent,
+                 reset_at,last_confirmed_at,previous_confirmed_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (
                     profile_id,
-                    result["fetched_at"],
+                    ts,
                     index,
                     result["email"],
                     result["plan_type"],
-                    window["label"],
-                    window["used_percent"],
+                    label,
+                    used,
                     window["reset_at"],
-                )
-                for index, window in enumerate(result["windows"])
-            ],
-        )
+                    ts,
+                    prior[3] if prior else None,
+                ),
+            )

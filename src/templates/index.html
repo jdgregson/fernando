@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/static/css/modal.css">
     <link rel="stylesheet" href="/static/css/panel-tabs.css">
     <script src="/static/js/chat-header.js"></script>
+    <link rel="stylesheet" href="/static/css/metrics.css">
     <link rel="stylesheet" href="/static/css/index.css">
     <link rel="stylesheet" href="/static/css/chat-references.css">
     <link rel="stylesheet" href="/static/css/pane-layout.css">
@@ -272,6 +273,7 @@
                 <button class="sa-tab" onclick="switchSettingsTab('templates',this)">Templates</button>
                 <button class="sa-tab" id="repositoriesTabButton" onclick="switchSettingsTab('repositories',this)">Repositories</button>
                 <button class="sa-tab" onclick="switchSettingsTab('health',this)">Health</button>
+                <button class="sa-tab" onclick="switchSettingsTab('metrics',this)">Metrics</button>
                 <button class="sa-tab" onclick="switchSettingsTab('auth',this)">Auth</button>
             </div>
             </div>
@@ -511,6 +513,7 @@
                 <div class="settings-tab-content" id="settingsTabSteering">
                     <div id="steeringList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
                 </div>
+                <div class="settings-tab-content" id="settingsTabMetrics"></div>
                 <div class="settings-tab-content" id="settingsTabAuth">
                     <div id="authConfigArea" style="color:#8899aa;font-size:13px;">Loading...</div>
                 </div>
@@ -711,6 +714,7 @@
 
     <script>window.FERNANDO_API_KEY = '{{ api_key }}';</script>
     <script>window.agentProviders = {{ provider_settings.providers | tojson }}; window.defaultAgentProvider = {{ provider_settings.default_backend | tojson }}; window.launchProfiles = {{ launch_profiles | tojson }}; window.accountLauncherDefault = window.launchProfiles.accounts.find(item => item.id === window.launchProfiles.defaults.chat);</script>
+    <script src="/static/js/metrics.js"></script>
     <script src="/static/js/core.js"></script>
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context-menu.js"></script>

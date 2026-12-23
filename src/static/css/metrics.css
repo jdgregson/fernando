@@ -1,0 +1,49 @@
+#settingsTabMetrics { font-size: 13px; color: #dae7f5; color-scheme: dark; }
+#settingsTabMetrics [hidden] { display: none; }
+#settingsTabMetrics :is(button, select:where(:not(.settings-select)), input:not([type=checkbox]):where(:not(.settings-input))) { box-sizing: border-box; background: #0a1e35; border: 1px solid #314f6e; border-radius: 5px; color: #d2e0ef; font: inherit; min-height: 32px; padding: 5px 9px; min-width: 0; max-width: 100%; }
+#settingsTabMetrics :is(button, select:where(:not(.settings-select))) { cursor: pointer; }
+#settingsTabMetrics button:disabled { opacity: .45; cursor: default; }
+#settingsTabMetrics :is(button, select:where(:not(.settings-select))):enabled:hover { background: #193d60; border-color: #5887af; }
+#settingsTabMetrics :is(button, input:where(:not(.settings-input)), select:where(:not(.settings-select))):focus-visible { outline: 2px solid #62bbff; outline-offset: 1px; }
+#settingsTabMetrics :is(button[aria-pressed=true],button.mx-primary) { background: #16568b; color: white; border-color: #3a88bf; }
+#settingsTabMetrics button:has(svg) { padding: 5px; display: grid; place-items: center; width: 32px; }
+#settingsTabMetrics button svg { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; width: 17px; height: 17px; }
+.mx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mx-calculations { margin-top: 10px; align-items: baseline; }
+.mx-calculations .settings-select { flex: 0 1 250px; max-width: 100%; }
+.mx-controls .mx-primary { margin-left: auto; }
+.mx-filters { margin: 10px 0; }
+.mx-filters select { flex: 1 1 120px; text-overflow: ellipsis; }
+.mx-meta { justify-content: space-between; margin: 14px 0; color: #a2bad0; font-size: 12px; }
+.mx-editor, .mx-card { padding: 14px; background: #091d33; border: 1px solid #284664; border-radius: 8px; min-width: 0; }
+.mx-editor { margin-bottom: 14px; }
+.mx-editor input[type=search] { margin-top: 14px; width: 100%; }
+.mx-editor .mx-row > input { flex: 1 1 160px; }
+.mx-catalog { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); gap: 4px 18px; margin: 10px 0 14px; max-height: 32dvh; overflow-y: auto; }
+.mx-catalog label { flex: 1; display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.mx-catalog label:has(:checked) { color: #6dccff; }
+.mx-editor .mx-row > span { margin-right: auto; color: #aec4d8; }
+.mx-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.mx-wide { grid-column: 1/-1; }
+.mx-card > .mx-row { flex-wrap: nowrap; }
+.mx-card strong { margin-right: auto; font-size: 14px; overflow-wrap: anywhere; }
+#settingsTabMetrics .mx-card button { background: transparent; border-color: transparent; color: #adc2d5; flex-shrink: 0; }
+.mx-plot { height: 190px; position: relative; margin: 4px 0 12px; user-select: none; cursor: crosshair; touch-action: pan-y; }
+.mx-wide .mx-plot { height: 44dvh; }
+.mx-plot svg { display: block; fill: #a0b8d1; font: 11px system-ui, sans-serif; }
+.mx-plot > span { display: grid; place-items: center; height: 100%; color: #91acc4; }
+.mx-brush, .mx-cursor { position: absolute; top: 12px; bottom: 28px; pointer-events: none; }
+.mx-brush { background: #48adff35; }
+.mx-cursor { border-left: 1px dashed #afbfd6; }
+.mx-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 84px; overflow: auto; font-size: 12px; color: #c7d6e7; }
+.mx-wide .mx-legend { max-height: none; }
+.mx-legend > span { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.mx-legend i { width: 9px; height: 9px; flex-shrink: 0; border-radius: 2px; }
+.mx-legend b { color: #f1f6fb; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mx-card > small { display: block; margin-top: 8px; color: #93aec8; font-size: 12px; }
+.mx-tip { position: fixed; pointer-events: none; z-index: 3; background: #061527fa; color: #e3f0ff; padding: 10px 14px; border: 1px solid #395b79; border-radius: 6px; line-height: 1.6; font-size: 12px; max-width: min(360px,80vw); max-height: 48dvh; overflow: hidden; overflow-wrap: anywhere; }
+@media(max-width: 950px) {
+    .mx-grid { grid-template-columns: minmax(0,1fr); }
+    .mx-card { padding: 9px; }
+    .mx-controls .mx-primary { margin-left: 0; }
+}
