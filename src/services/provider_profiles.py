@@ -109,7 +109,7 @@ def registry():
 
             settings = get_all()
             backend = default_backend(settings)
-            chosen = value["defaults"][backend]
+            chosen = value["defaults"].get(backend)
             value["launch_defaults"] = {purpose: chosen for purpose in PURPOSES}
             value["launch_defaults"]["background"] = None
             value["migration_accounts"] = value.pop("defaults")
@@ -167,6 +167,10 @@ def create(name, backend="opencode", provider_id="openai", *, setup=None):
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValueError("Account name must contain 1 to 80 characters")
     custom = inference.settings(setup or {}) if provider_id == inference.ID else None
+    if backend == "bedrock":
+        from src.services import bedrock_accounts
+
+        aws = bedrock_accounts.settings(setup or {})
     with _lock:
         value = registry()
         profile_id = secrets.token_hex(8)
@@ -192,9 +196,24 @@ def create(name, backend="opencode", provider_id="openai", *, setup=None):
         }
         if custom:
             _write(inference.path(profile), custom)
+        if backend == "bedrock":
+            profile.update(aws)
         value["profiles"].append(profile)
         _write(ROOT / "profiles.json", value)
         return profile
+
+
+def update_bedrock(profile_id, data):
+    from src.services import bedrock_accounts
+
+    aws = bedrock_accounts.settings(data)
+    with _lock:
+        require(profile_id, "bedrock")
+        value = registry()
+        profile = next(p for p in value["profiles"] if p["id"] == profile_id)
+        profile.update(aws)
+        profile["default_model"] = None
+        _write(ROOT / "profiles.json", value)
 
 
 def update_inference(profile_id, data):
@@ -316,6 +335,8 @@ def migrate_selection(value):
 
 def environment(profile_id):
     profile = require(profile_id)
+    if profile["backend"] == "bedrock":
+        return {}
     if profile["backend"] == "claude-code":
         return {"CLAUDE_CONFIG_DIR": profile["data_home"]}
     if profile["backend"] == "kiro":
@@ -363,6 +384,12 @@ def account_status(profile):
     from src.services.providers import get_provider
 
     backend = profile["backend"]
+    if backend == "bedrock":
+        return {
+            "connected": True,
+            "type": "AWS profile",
+            **{key: profile[key] for key in ("aws_profile", "region", "model_ids")},
+        }
     if profile["provider"] == inference.ID:
         config = inference.load(profile)
         return {
@@ -373,6 +400,10 @@ def account_status(profile):
             "context": config["context"],
         }
     if backend == "opencode":
+        from agent_backends import installed, enabled
+
+        if not installed(backend) or not enabled(backend):
+            return {"connected": False}
         auth = credentials(profile["id"]).get(profile["provider"], {})
         return {
             "connected": bool(auth),
@@ -598,14 +629,21 @@ def integrations(current):
         time.sleep(0.25)
 
 
+def supported_methods(integration):
+    return [
+        method
+        for method in integration["methods"]
+        if method["type"] in ("key", "oauth")
+    ]
+
+
 def login_methods(integration):
     methods = []
-    for method in integration["methods"]:
-        if method["type"] not in ("key", "oauth"):
-            continue
+    for method in supported_methods(integration):
         prompts = [
             {"key": field["key"], "message": field["title"], "type": "text"}
             for field in method.get("form", [])
+            if not field.get("hidden")
         ]
         methods.append(
             {
@@ -620,6 +658,18 @@ def login_methods(integration):
 
 def catalog(profile_id):
     profile = require(profile_id)
+    if profile["backend"] == "bedrock":
+        return {
+            "providers": [
+                {
+                    "id": "bedrock",
+                    "name": "Amazon Bedrock",
+                    "connected": True,
+                    "models": [],
+                    "methods": [],
+                }
+            ]
+        }
     if profile["backend"] != "opencode":
         from src.services.providers import get_provider
 
@@ -694,7 +744,9 @@ def providers():
     from src.services.providers import get_provider
 
     result = []
-    for backend in ("kiro", "opencode", "claude-code"):
+    from src.services.providers import provider_ids
+
+    for backend in provider_ids():
         provider = get_provider(backend)
         if not enabled(backend) or not installed(backend):
             continue
@@ -716,7 +768,7 @@ def providers():
             result.extend(
                 {"backend": backend, "id": p["id"], "name": "OpenCode · " + p["name"]}
                 for p in available
-                if login_methods(p) or p["connections"]
+                if supported_methods(p) or p["connections"]
             )
         else:
             result.append({"backend": backend, "id": backend, "name": provider.name})
@@ -763,6 +815,8 @@ def models(profile_id):
 
 def authenticate(profile_id, provider_id, method, inputs, key=None):
     profile = require(profile_id)
+    if profile["backend"] == "bedrock":
+        raise ValueError("Configure the AWS profile on the Fernando host")
     if provider_id != profile["provider"]:
         raise ValueError("A saved login contains exactly one provider account")
     if profile["backend"] != "opencode":

@@ -49,9 +49,11 @@ async function main() {
     });
   }
   const sandbox = vm.createContext({
+    sessionId: "fixture-chat",
     window: {
       FERNANDO_API_KEY: "api-key",
       _sessionBackend: "fixture",
+      _sessionProfile: "selected-account",
       _sessionModel: "fixture/model",
       _sessionProvider: { capabilities: { model_switch: true } },
     },
@@ -89,8 +91,8 @@ async function main() {
       picked.push(args);
     },
     providerProfiles: {
-      pick(options) {
-        picked.push(options);
+      switchChat(id, backend, profileId, modelId) {
+        picked.push({ id, backend, profileId, modelId });
       },
     },
     fetch(url, options) {
@@ -135,7 +137,8 @@ async function main() {
   });
   assert.equal(picked[0].backend, "fixture");
   assert.equal(picked[0].modelId, "fixture/model");
-  assert.equal(picked[0].switching, true);
+  assert.equal(picked[0].id, "fixture-chat");
+  assert.equal(picked[0].profileId, "selected-account");
   sandbox.window._sessionProvider.capabilities.model_switch = false;
   sandbox.loadProviderModelPicker();
   assert.equal(requests.length, 1);

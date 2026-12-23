@@ -113,7 +113,7 @@ def claude_forecast(history, model, now):
     return {"predicted": 0}
 
 
-def claude_metrics(events):
+def request_metrics(events):
     turns = {}
     requests = {}
     pending = None
@@ -124,20 +124,34 @@ def claude_metrics(events):
             turns[str(round(event["ts"] * 1000))] = pending
         elif kind in ("continuation", "agent_message"):
             pending = None
-        elif kind == "claude_usage":
-            key = event["request"]
+        elif kind == "claude_usage" or event.get("method") == "session/update":
+            if kind == "claude_usage":
+                key = event["request"]
+                cached, fresh, output = event["cached"], event["fresh"], event["output"]
+            else:
+                update = event["params"]["update"]
+                if (
+                    event.get("backend") != "bedrock"
+                    or update.get("sessionUpdate") != "usage_update"
+                ):
+                    continue
+                usage = update["usage"]
+                key = event["event_id"]
+                cached = usage["cacheReadInputTokens"]
+                fresh = usage["inputTokens"] + usage["cacheCreationInputTokens"]
+                output = usage["outputTokens"]
             if key not in requests and pending is not None:
                 pending.update(
-                    actual=event["cached"],
-                    fresh=event["fresh"],
+                    actual=cached,
+                    fresh=fresh,
                     completed=round(event["ts"] * 1000),
                 )
                 pending = None
             requests[key] = (
                 round(event["ts"] * 1000),
-                event["cached"],
-                event["fresh"],
-                event["output"],
+                cached,
+                fresh,
+                output,
             )
     return usage_totals(comparison_totals(turns), list(reversed(requests.values())))
 
@@ -145,8 +159,8 @@ def claude_metrics(events):
 def metrics(session_id):
     with open(SESSIONS_FILE) as sessions:
         chat = json.load(sessions).get(session_id)
-    if chat and chat.get("backend") == "claude-code":
-        return claude_metrics(chat_history.load(session_id))
+    if chat and chat.get("backend") in ("claude-code", "bedrock"):
+        return request_metrics(chat_history.load(session_id))
     if not chat or chat.get("backend") != "opencode" or not chat.get("acp_id"):
         return {}
     uri = Path(environment(stored_account(chat))["OPENCODE_DB"]).as_uri() + "?mode=ro"

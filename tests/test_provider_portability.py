@@ -51,7 +51,11 @@ class PortabilityTests(unittest.TestCase):
     def test_each_provider_can_be_the_only_installed_provider(self):
         for backend, definition in backends.PROVIDERS.items():
             with self.subTest(backend=backend):
-                path = self.binary(definition["command"])
+                path = (
+                    ROOT / "venv/bin/python"
+                    if definition.get("builtin")
+                    else self.binary(definition["command"])
+                )
                 cli = (
                     self.binary("claude", "2.1.328 (Claude Code)")
                     if backend == "claude-code"
@@ -62,7 +66,8 @@ class PortabilityTests(unittest.TestCase):
                 session = acp.ACPSession("portable")
                 self.assertEqual(session.backend, backend)
                 self.assertEqual(session.provider.executable, str(path))
-                path.unlink()
+                if not definition.get("builtin"):
+                    path.unlink()
                 if cli:
                     cli.unlink()
         self.assertFalse((self.home / ".kiro").exists())
@@ -81,6 +86,7 @@ class PortabilityTests(unittest.TestCase):
             acp.get_provider("opencode").validate_start()
 
     def test_no_provider_does_not_default_to_kiro(self):
+        self.config["providers_bedrock"] = False
         with self.assertRaisesRegex(ValueError, "No agent provider"):
             backends.default_backend()
         with (
@@ -93,7 +99,7 @@ class PortabilityTests(unittest.TestCase):
             result = settings.get_provider_settings()
         self.assertEqual(result["default_backend"], "opencode")
         self.assertTrue(
-            all(not provider["installed"] for provider in result["providers"])
+            [p["id"] for p in result["providers"] if p["installed"]] == ["bedrock"]
         )
 
     def test_kiro_checkbox_is_editable_and_disable_persists(self):
@@ -127,7 +133,7 @@ class PortabilityTests(unittest.TestCase):
             with app.app_context():
                 page = app.jinja_env.get_template("index.html").render(
                     provider_settings=settings.get_provider_settings(),
-                    launch_account=None,
+                    launch_profiles={"accounts": [], "defaults": {"chat": None}},
                 )
             Inputs().feed(page)
             self.assertEqual(len(attributes), 1)

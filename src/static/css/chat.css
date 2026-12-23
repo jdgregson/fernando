@@ -41,6 +41,7 @@ body { display: flex; flex-direction: column; }
         will-change: translate;
     }
 }
+.messages-viewport:has(> .auth-modal-backdrop) { z-index: 100; }
 .messages {
     flex: 1;
     overflow-x: hidden;

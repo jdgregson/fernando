@@ -4,7 +4,16 @@ The desktop MCP server provides a persistent browser-level CDP connection throug
 the existing desktop container. It does not expose a new network listener or change
 Chrome's profile, authentication, or remote-debugging configuration.
 
-## Workflow
+## Opening a page
+
+Use `desktop.browser_open` with `{"url":"https://example.org/"}` to open a new
+tab in Kasm. It starts Chrome through `/usr/bin/google-chrome` if needed and
+returns the CDP target ID, current tab index, document URL, title, and readiness
+state. Use `tab_index` with `browser_get_dom` or `browser_exec_js`. Tab order can
+change; `browser_tabs` lists current indices and target IDs. These tools work
+without starting network capture.
+
+## Network capture workflow
 
 1. Call `browser_capture` with `action: start` before navigating or triggering the
    action of interest. Its status includes stable `target_id` values and a cursor.

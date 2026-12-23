@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/static/css/openai-usage.css">
     <script src="/static/js/openai-usage.js"></script>
     <link rel="stylesheet" href="/static/css/repositories.css">
+    <script src="/static/js/model-options.js"></script>
     <script src="/static/js/provider-profiles.js"></script>
     <link rel="stylesheet" href="/static/css/chat-references.css">
     <link rel="stylesheet" href="/static/css/copy-controls.css">
@@ -1659,7 +1660,10 @@
     function _renderCurrentChunk() {
         _chunkRenderPending = false;
         if (!currentContentDiv) return;
-        let preprocessed = currentText.replace(/\n{3,}/g, m => '\n\n' + '<br>'.repeat(m.length - 2) + '\n');
+        const preprocessed = currentText.replace(/\n{3,}/g, (lines, offset) => {
+            if (window._sessionBackend === 'bedrock' && (offset === 0 || offset + lines.length === currentText.length)) return '';
+            return '\n\n' + '<br>'.repeat(lines.length - 2) + '\n';
+        });
         let html = marked.parse(preprocessed);
         const homePat = new RegExp('src="' + homeDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(.*?)"', 'g');
         html = html.replace(homePat, 'src="/api/files/$1?api_key=' + apiKey + '&session=' + sessionId + '"');
@@ -3337,6 +3341,7 @@
         requestAnimationFrame(() => {
         _replayingHistory = true;
 
+        if (data.backend) window._sessionBackend = data.backend;
         _suppressScroll = true;
 
         for (let i = 0; i < events.length; i++) {
@@ -3355,7 +3360,6 @@
 
         if (data.sync_seq !== undefined) expectedSeq = data.sync_seq;
         if (data.model) window._sessionModel = data.model;
-        if (data.backend) window._sessionBackend = data.backend;
         if (data.provider) window._sessionProvider = data.provider;
         if (data.profile_id) window._sessionProfile = data.profile_id;
         if (data.profile_name) window._sessionProfileName = data.profile_name;

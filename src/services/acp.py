@@ -1327,7 +1327,7 @@ class ACPSession:
                 "ts": time.time(),
             }
             self.publish_update(error_evt)
-            if cyber_rejection or quota_exhausted:
+            if cyber_rejection or quota_exhausted or self.backend == "bedrock":
                 self._retry_pending = False
                 return
             if is_policy_rejection(err_json):

@@ -72,7 +72,11 @@ def get_provider_settings():
     settings = get_all()
     from src.services.provider_profiles import get as get_account
 
-    result = {"providers": [], "default_backend": get_account()["backend"]}
+    account = get_account()
+    result = {
+        "providers": [],
+        "default_backend": account["backend"] if account else None,
+    }
     for provider in providers():
         model = settings.get(provider.model_setting) or provider.default_model
         is_enabled = enabled(provider.id, settings)

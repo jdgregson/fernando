@@ -10,6 +10,7 @@ import base64
 import struct
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 from mcp.server import Server
 from mcp.types import Tool, TextContent, ImageContent
 from mcp_servers.browser_cdp import browser
@@ -18,6 +19,41 @@ from src.services.desktop_update import require_ready
 
 
 CDP_PORT = 9222
+CHROME = "/usr/bin/google-chrome"
+CHROME_NAMES = {
+    "chrome",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "x-www-browser",
+    "gnome-www-browser",
+    CHROME,
+    "/usr/bin/google-chrome-stable",
+    "/opt/google/chrome/google-chrome",
+    "/opt/google/chrome/chrome",
+}
+
+
+async def launch_application(*argv):
+    script = """
+import subprocess, sys, tempfile, time
+with tempfile.TemporaryFile() as errors:
+    process = subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors)
+    deadline = time.monotonic() + 1
+    while process.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if process.returncode is None:
+        print(f"Process {process.pid} running after 1s; window not verified.")
+    elif process.returncode == 0:
+        print("Launcher exited 0; window not verified.")
+    else:
+        errors.seek(0)
+        sys.exit(f"Launcher exited {process.returncode}: {errors.read(4096).decode(errors='replace')}")
+"""
+    return await exec_in_kasm(
+        ["/usr/bin/python3", "-c", script, *argv], env={"DISPLAY": ":1"}
+    )
 
 
 async def cdp_send(ws_url, method, params=None):
@@ -41,15 +77,78 @@ ws.close()
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr)
+    response = json.loads(result.stdout)
+    if "error" in response:
+        raise RuntimeError(f"{method}: {response['error']['message']}")
+    return response
+
+
+async def chrome_json(path, *, method="GET", allow_offline=False):
+    result = await run_desktop(
+        [
+            "curl",
+            "-fsS",
+            "--max-time",
+            "4",
+            "-X",
+            method,
+            f"http://localhost:{CDP_PORT}/json{path}",
+        ],
+        timeout=5,
+    )
+    if result.returncode == 7 and allow_offline:
+        return None
+    if result.returncode:
+        raise RuntimeError(
+            f"Chrome CDP unavailable: {result.stderr.strip()} "
+            "Use desktop.browser_open(url) to open a page in Kasm."
+        )
     return json.loads(result.stdout)
 
 
 async def get_chrome_tabs():
-    result = await run_desktop(
-        ["curl", "-s", f"http://localhost:{CDP_PORT}/json"],
-        timeout=5,
-    )
-    return json.loads(result.stdout) if result.stdout.strip() else []
+    return await chrome_json("")
+
+
+async def open_chrome(url):
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Expected an absolute HTTP or HTTPS URL")
+    if await chrome_json("/version", allow_offline=True) is None:
+        launch = await launch_application(CHROME)
+        deadline = asyncio.get_running_loop().time() + 15
+        while await chrome_json("/version", allow_offline=True) is None:
+            if asyncio.get_running_loop().time() >= deadline:
+                raise RuntimeError(
+                    f"Chrome CDP unavailable on port {CDP_PORT}. {launch}"
+                )
+            await asyncio.sleep(0.15)
+    page = await chrome_json("/new?about:blank", method="PUT")
+    ws = page["webSocketDebuggerUrl"]
+    navigation = await cdp_send(ws, "Page.navigate", {"url": url})
+    result = navigation["result"]
+    if result.get("errorText") or result.get("isDownload"):
+        raise RuntimeError(f"Chrome navigation failed: {result}")
+    deadline = asyncio.get_running_loop().time() + 20
+    while True:
+        response = await cdp_send(
+            ws,
+            "Runtime.evaluate",
+            {
+                "expression": "({url: location.href, title: document.title, state: document.readyState})",
+                "returnByValue": True,
+            },
+        )
+        document = response["result"]["result"]["value"]
+        if document["url"] != "about:blank" and document["state"] != "loading":
+            pages = [t for t in await get_chrome_tabs() if t["type"] == "page"]
+            for index, tab in enumerate(pages):
+                if tab["id"] == page["id"]:
+                    return {"target_id": tab["id"], "tab_index": index, **document}
+            raise RuntimeError("Chrome tab closed during navigation")
+        if asyncio.get_running_loop().time() >= deadline:
+            raise RuntimeError(f"Chrome document not ready: {document}")
+        await asyncio.sleep(0.2)
 
 
 app = Server("kasm-desktop")
@@ -439,13 +538,14 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="open_application",
-            description="Open an application on the desktop",
+            description="Launch a Kasm desktop application by executable name and report the process result. To open a URL use desktop.browser_open(url).",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "app": {
                         "type": "string",
-                        "description": "Application name (e.g., 'firefox', 'terminal', 'gedit')",
+                        "minLength": 1,
+                        "description": "Executable name only, e.g. google-chrome. No arguments.",
                     }
                 },
                 "required": ["app"],
@@ -634,13 +734,22 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="browser_open",
+            description="Open a URL in a new Kasm desktop Chrome tab, starting Chrome with CDP if needed. Returns verified target_id, tab_index, URL, title, and document state. No capture required.",
+            inputSchema={
+                "type": "object",
+                "properties": {"url": {"type": "string", "minLength": 1}},
+                "required": ["url"],
+            },
+        ),
+        Tool(
             name="browser_tabs",
             description="List open Chrome browser tabs (title, URL, tab ID)",
             inputSchema={"type": "object", "properties": {}},
         ),
         Tool(
             name="browser_get_dom",
-            description="Read Chrome tab outerHTML or text; requires --remote-debugging-port.",
+            description="Read Chrome tab outerHTML or text. Open a URL first with desktop.browser_open. No capture required.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -949,21 +1058,19 @@ async def dispatch_tool(name: str, arguments: dict) -> list[TextContent | ImageC
     elif name in ("click_mouse", "double_click", "right_click"):
         return await _click(name, arguments)
 
+    elif name == "browser_open":
+        return [
+            TextContent(
+                type="text", text=json.dumps(await open_chrome(arguments["url"]))
+            )
+        ]
+
     elif name == "open_application":
         app_name = arguments["app"]
-        if app_name in ("chrome", "google-chrome", "chromium"):
-            app_name = "google-chrome"
-        result = await exec_in_kasm(
-            [
-                "bash",
-                "-c",
-                'setsid "$1" </dev/null &>/dev/null & sleep 1',
-                "_",
-                app_name,
-            ],
-            env=_e,
-        )
-        return [TextContent(type="text", text=f"Opened: {app_name}\n{result}")]
+        if app_name in CHROME_NAMES:
+            app_name = CHROME
+        result = await launch_application(app_name)
+        return [TextContent(type="text", text=f"{app_name}: {result}")]
 
     elif name == "desktop_shell":
         cmd = arguments["command"]
@@ -1094,10 +1201,13 @@ async def dispatch_tool(name: str, arguments: dict) -> list[TextContent | ImageC
                 return [
                     TextContent(
                         type="text",
-                        text="No browser tabs open (is Chrome running with --remote-debugging-port?)",
+                        text="Chrome CDP is reachable, but no page tabs are open. Use desktop.browser_open(url).",
                     )
                 ]
-            lines = [f"[{i}] {t['title']}\n    {t['url']}" for i, t in enumerate(pages)]
+            lines = [
+                f"[{i}] {t['title']} ({t['id']})\n    {t['url']}"
+                for i, t in enumerate(pages)
+            ]
             return [TextContent(type="text", text="\n".join(lines))]
         except Exception as e:
             return [TextContent(type="text", text=f"Error listing tabs: {e}")]
@@ -1122,7 +1232,7 @@ async def dispatch_tool(name: str, arguments: dict) -> list[TextContent | ImageC
                 js = "document.documentElement.outerHTML"
             else:
                 sel_escaped = json.dumps(selector)
-                js = f"document.querySelector({sel_escaped})?.{prop} || 'Element not found: ' + {sel_escaped}"
+                js = f"document.querySelector({sel_escaped})?.{prop} ?? 'Element not found: ' + {sel_escaped}"
             resp = await cdp_send(
                 ws_url, "Runtime.evaluate", {"expression": js, "returnByValue": True}
             )

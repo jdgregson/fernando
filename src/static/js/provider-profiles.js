@@ -43,6 +43,11 @@ window.providerProfiles = (() => {
       headers: { "X-API-Key": key(), "Content-Type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    if (
+      !response.ok &&
+      !response.headers.get("content-type")?.includes("application/json")
+    )
+      throw new Error(`Account request failed (HTTP ${response.status})`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Account request failed");
     if (body !== undefined || result.status === "complete") {
@@ -191,7 +196,11 @@ window.providerProfiles = (() => {
         profile.provider === "openai" ? "OpenAI" : profile.provider;
       const status = element(
         "span",
-        profile.backend === "opencode" ? "Credentials saved" : "Connected",
+        profile.backend === "bedrock"
+          ? "Profile configured"
+          : profile.backend === "opencode"
+            ? "Credentials saved"
+            : "Connected",
         "provider-profile-status",
       );
       status.classList.toggle("connected", status.textContent === "Connected");
@@ -296,9 +305,12 @@ window.providerProfiles = (() => {
     view.actions.prepend(remove);
   }
   function runtimeName(backend) {
-    return { kiro: "Kiro", opencode: "OpenCode", "claude-code": "Claude Code" }[
-      backend
-    ];
+    return {
+      kiro: "Kiro",
+      opencode: "OpenCode",
+      "claude-code": "Claude Code",
+      bedrock: "Amazon Bedrock",
+    }[backend];
   }
   async function showDetails(account) {
     const view = dialog("Account details");
@@ -322,6 +334,8 @@ window.providerProfiles = (() => {
           : runtimeName(account.backend),
       ],
       ["Authentication", account.type],
+      ["AWS profile", account.aws_profile],
+      ["Region", account.region],
       ["Plan", account.usage?.plan_type],
     ];
     for (const [label, value] of values) {
@@ -338,13 +352,19 @@ window.providerProfiles = (() => {
     }
     view.field(details);
     const custom = account.provider === "custom-inference";
+    const bedrock = account.backend === "bedrock";
     const reconnect = element(
       "button",
-      custom ? "Edit endpoint settings" : "Sign in again",
+      bedrock
+        ? "Edit AWS profile"
+        : custom
+          ? "Edit endpoint settings"
+          : "Sign in again",
     );
     reconnect.onclick = () => {
       view.overlay.remove();
-      if (custom) inferenceSetup(account, true);
+      if (bedrock) bedrockSetup(account);
+      else if (custom) inferenceSetup(account, true);
       else connectProfile(account);
     };
     view.actions.prepend(reconnect);
@@ -364,7 +384,7 @@ window.providerProfiles = (() => {
     if (!result || !view.overlay.isConnected) return;
     model.replaceChildren(
       new Option("Choose a model", ""),
-      ...result.models.map((item) => new Option(item.name, item.id)),
+      ...modelOptions(result.models),
     );
     model.options[0].disabled = true;
     model.value = account.default_model || "";
@@ -397,6 +417,58 @@ window.providerProfiles = (() => {
           model.disabled = false;
         });
     };
+  }
+  function bedrockSetup(account) {
+    const view = dialog("Amazon Bedrock");
+    const profile = element("input");
+    profile.value = account.aws_profile || "";
+    profile.placeholder = "Profile on the Fernando host";
+    const region = element("input");
+    region.value = account.region || "";
+    region.placeholder = "Use profile region";
+    const models = element("input");
+    models.value = (account.model_ids || []).join(", ");
+    models.placeholder = "Discover models in this region";
+    view.field(field("AWS profile", profile));
+    view.field(field("Region override (optional)", region));
+    view.field(field("Model or inference profile IDs (optional)", models));
+    view.field(
+      element(
+        "p",
+        "Use a profile configured for the Fernando service user. Enter comma-separated IDs to skip model discovery.",
+        "repository-description",
+      ),
+    );
+    const save = element("button", "Save profile");
+    save.onclick = async () => {
+      save.disabled = true;
+      const saved = await request(
+        account.id ? base + "/" + account.id + "/bedrock" : base,
+        {
+          name: account.name,
+          backend: "bedrock",
+          provider: "bedrock",
+          aws_profile: profile.value.trim(),
+          region: region.value.trim(),
+          model_ids: models.value
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean),
+        },
+      ).catch((error) => {
+        report(view, error);
+        save.disabled = false;
+      });
+      if (!saved) return;
+      view.overlay.remove();
+      await render();
+      const data = await request(base);
+      await showDetails(
+        data.accounts.find((item) => item.id === (account.id || saved.id)),
+      );
+    };
+    view.actions.prepend(save);
+    profile.focus();
   }
   function inferenceSetup(account, editing) {
     const view = dialog("Custom OpenAI-compatible");
@@ -490,37 +562,82 @@ window.providerProfiles = (() => {
   }
   async function add() {
     const view = dialog("Add account");
-    view.status.textContent = "Loading supported providers...";
-    const catalog = await request(base + "/providers").catch((error) =>
-      report(view, error),
+    const runtimes = window.agentProviders.filter(
+      (p) => p.enabled && p.installed,
     );
-    if (!catalog) return;
+    if (!runtimes.length) {
+      view.status.textContent = "Enable a provider in Settings first.";
+      return;
+    }
     const provider = element("select");
-    provider.append(
-      ...catalog.providers.map((p, index) => new Option(p.name, String(index))),
-    );
+    provider.append(...runtimes.map((p) => new Option(p.name, p.id)));
     view.field(field("Provider", provider));
+    const upstream = element("select");
+    const upstreamField = field("OpenCode provider", upstream);
+    view.field(upstreamField);
+    let integrations;
+    let loading;
     const name = element("input");
     name.maxLength = 80;
     name.placeholder = "Optional label";
     view.field(field("Account label", name));
     view.status.textContent = "";
     const save = element("button", "Sign in");
-    provider.onchange = () => {
+    function selection() {
+      if (provider.value === "opencode")
+        return integrations?.find((p) => p.id === upstream.value);
+      const runtime = runtimes.find((p) => p.id === provider.value);
+      return { backend: runtime.id, id: runtime.id, name: runtime.name };
+    }
+    function updateAction() {
+      const selected = selection();
+      save.disabled = !selected;
       save.textContent =
-        catalog.providers[Number(provider.value)].id === "custom-inference"
+        selected?.backend === "bedrock" || selected?.id === "custom-inference"
           ? "Configure"
           : "Sign in";
+    }
+    upstream.onchange = updateAction;
+    provider.onchange = async () => {
+      upstreamField.hidden = provider.value !== "opencode";
+      view.status.textContent = "";
+      view.status.classList.remove("repository-error");
+      updateAction();
+      if (upstreamField.hidden || integrations || loading) return;
+      upstream.disabled = true;
+      upstream.replaceChildren(new Option("Loading providers...", ""));
+      loading = request(base + "/providers");
+      await loading
+        .then((catalog) => {
+          integrations = catalog.providers.filter(
+            (p) => p.backend === "opencode",
+          );
+          upstream.replaceChildren(
+            new Option("Choose an OpenCode provider", ""),
+            ...integrations.map(
+              (p) => new Option(p.name.replace(/^OpenCode · /, ""), p.id),
+            ),
+          );
+          upstream.disabled = false;
+        })
+        .catch((error) => {
+          upstream.replaceChildren(new Option("Providers unavailable", ""));
+          if (!upstreamField.hidden) report(view, error);
+        });
+      loading = null;
     };
-    provider.onchange();
     save.onclick = async () => {
       save.disabled = true;
-      const selected = catalog.providers[Number(provider.value)];
+      const selected = selection();
       const account = {
         name: name.value.trim() || selected.name,
         backend: selected.backend,
         provider: selected.id,
       };
+      if (selected.backend === "bedrock") {
+        view.overlay.remove();
+        return bedrockSetup(account);
+      }
       if (selected.id === "custom-inference") {
         view.overlay.remove();
         return inferenceSetup(account, false);
@@ -542,6 +659,7 @@ window.providerProfiles = (() => {
     };
     view.actions.prepend(save);
     provider.focus();
+    await provider.onchange();
   }
   async function connectProfile(profile) {
     const view = dialog("Sign in · " + profile.name);
@@ -818,9 +936,7 @@ window.providerProfiles = (() => {
         report(view, error);
       });
       if (!result || current !== generation) return;
-      model.replaceChildren(
-        ...result.models.map((m) => new Option(m.name, m.id)),
-      );
+      model.replaceChildren(...modelOptions(result.models));
       const preferred =
         profile.value === profileId && switching
           ? modelId
@@ -867,7 +983,7 @@ window.providerProfiles = (() => {
       const choices = result?.models || [];
       model.replaceChildren(
         new Option("Choose a model", ""),
-        ...choices.map((item) => new Option(item.name, item.id)),
+        ...modelOptions(choices),
       );
       if (selected && !result) model.append(new Option(selected, selected));
       model.value = selected || "";

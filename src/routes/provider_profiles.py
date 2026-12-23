@@ -1,4 +1,5 @@
 import requests
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, request
 
 from src.services import provider_profiles as profiles
@@ -26,6 +27,25 @@ def unavailable(error):
     return {
         "error": "Account operation failed. Check authentication and runtime availability."
     }, 502
+
+
+@bp.errorhandler(BotoCoreError)
+@bp.errorhandler(ClientError)
+def bedrock_error(error):
+    code = (
+        error.response["Error"]["Code"]
+        if isinstance(error, ClientError)
+        else type(error).__name__
+    )
+    return {
+        "error": f"AWS: {code}. Check the host profile, region, and Bedrock permissions."
+    }, 502
+
+
+@bp.post("/<profile_id>/bedrock")
+def bedrock(profile_id):
+    profiles.update_bedrock(profile_id, request.get_json())
+    return {"ok": True}
 
 
 @bp.get("")

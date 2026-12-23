@@ -1133,7 +1133,8 @@ def api_settings_set():
             from src.services.provider_profiles import get as get_account, PURPOSES
 
             if any(
-                get_account(purpose=purpose)["backend"] == backend
+                (account := get_account(purpose=purpose))
+                and account["backend"] == backend
                 for purpose in PURPOSES
             ):
                 return {

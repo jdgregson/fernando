@@ -22,6 +22,20 @@ def _generate(account, prompt):
     backend = account["backend"]
     provider = get_provider(backend)
     model = account["default_model"]
+    if backend == "bedrock":
+        from src.services import bedrock_accounts
+
+        with bedrock_accounts.client(account, "bedrock-runtime") as runtime:
+            response = runtime.converse(
+                modelId=model,
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+            )
+        return parse_summary(
+            "".join(
+                block.get("text", "")
+                for block in response["output"]["message"]["content"]
+            )
+        )
     env = profiles.cli_environment(account["id"])
     with tempfile.TemporaryDirectory() as directory:
         if backend == "opencode":
@@ -117,6 +131,10 @@ def _generate(account, prompt):
             raise ValueError("Invalid OpenCode index session")
         profiles.server(account["id"]).request("DELETE", "/api/session/" + session_id)
         output = "".join(e["part"]["text"] for e in events if e["type"] == "text")
+    return parse_summary(output)
+
+
+def parse_summary(output):
     output = re.sub(r"\x1b\[[0-9;]*m", "", output)
     result = json.loads(output[output.index("{") : output.rindex("}") + 1])
     summary, topics = result["summary"], result["topics"]

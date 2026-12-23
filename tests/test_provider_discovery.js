@@ -63,7 +63,9 @@ async function main() {
     },
   });
   vm.runInContext(
-    extract("loadProviderModels") +
+    fs.readFileSync("src/static/js/model-options.js", "utf8") +
+      "\n" +
+      extract("loadProviderModels") +
       "\n" +
       extract("saveProviderValue") +
       "\n" +

@@ -7,7 +7,7 @@ const source = fs.readFileSync("src/templates/chat.html", "utf8");
 
 function fixture(t) {
   const dom = new JSDOM(
-    '<div id="messages"></div><div id="queuedMessages"></div><section id="mcpAlert" hidden></section>',
+    '<span id="headerStats"></span><div id="messages"></div><div id="queuedMessages"></div><section id="mcpAlert" hidden></section>',
     { runScripts: "outside-only" },
   );
   t.after(() => dom.window.close());
@@ -28,7 +28,6 @@ function fixture(t) {
     resetStallTimer() {},
     resetTaskBar() {},
     scrollToBottom() {},
-    updateHeaderStats() {},
     _activateCanvases() {},
     collapseCodeBlocks() {},
     highlightDiffs() {},
@@ -64,6 +63,11 @@ function fixture(t) {
     `,
     context,
   );
+  const headerStart = source.indexOf("    function updateHeaderStats(");
+  vm.runInContext(
+    source.slice(headerStart, source.indexOf("\n    }", headerStart) + 6),
+    context,
+  );
   const renderStart = source.indexOf("    function renderEvent(");
   const renderEnd = source.indexOf("\n    }", renderStart) + 6;
   vm.runInContext(source.slice(renderStart, renderEnd), context);
@@ -79,6 +83,48 @@ function fixture(t) {
     evaluate: (expression) => vm.runInContext(expression, context),
   };
 }
+
+test("Bedrock replaces event count with the first reported context count and preserves it on replay", (t) => {
+  const f = fixture(t);
+  const header = f.context.document.getElementById("headerStats");
+  const event = {
+    method: "session/update",
+    params: {
+      update: {
+        sessionUpdate: "usage_update",
+        used: 8245,
+        usage: {
+          inputTokens: 8240,
+          outputTokens: 5,
+          cacheReadInputTokens: 0,
+          cacheCreationInputTokens: 0,
+        },
+      },
+    },
+  };
+  const history = {
+    session_id: "aaaaaaaa",
+    backend: "bedrock",
+    provider: { name: "AWS · Amazon Bedrock" },
+    history_length: 10,
+    events: [],
+    sync_seq: 10,
+  };
+  f.callbacks.acp_history_batch(history);
+  f.frames.shift()();
+  assert.match(header.textContent, /10e$/);
+  f.callbacks.acp_event({ session_id: history.session_id, seq: 10, event });
+  const tokens = (8245).toLocaleString() + "t";
+  assert.ok(header.textContent.endsWith(tokens));
+  f.callbacks.acp_history_batch({
+    ...history,
+    events: [event],
+    history_length: 11,
+    sync_seq: 11,
+  });
+  f.frames.shift()();
+  assert.ok(header.textContent.endsWith(tokens));
+});
 
 test("cancelled usage preserves measured context through replay and live compaction", (t) => {
   const f = fixture(t);

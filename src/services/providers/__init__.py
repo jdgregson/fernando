@@ -1,11 +1,17 @@
 from src.services.providers.kiro import KiroProvider
 from src.services.providers.opencode import OpenCodeProvider
 from src.services.providers.claude_code import ClaudeCodeProvider
+from src.services.providers.bedrock import BedrockProvider
 
 
 _PROVIDERS = {
     provider.id: provider
-    for provider in (KiroProvider(), OpenCodeProvider(), ClaudeCodeProvider())
+    for provider in (
+        KiroProvider(),
+        OpenCodeProvider(),
+        ClaudeCodeProvider(),
+        BedrockProvider(),
+    )
 }
 
 

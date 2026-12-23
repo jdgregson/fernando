@@ -71,7 +71,7 @@
   function start() {
     canvas = document.createElement("canvas");
     canvas.style.cssText =
-      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999";
+      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99";
     canvas.setAttribute("aria-hidden", "true");
     const surface = canvas.transferControlToOffscreen();
     worker = new Worker("/static/js/chat-particles.js");

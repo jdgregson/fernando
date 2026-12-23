@@ -65,7 +65,7 @@ def configure(selected, default, detect=False):
         raise ValueError("The default provider must be selected")
     for backend, definition in PROVIDERS.items():
         settings[definition["setting"]] = backend in selected
-        if backend not in selected:
+        if backend not in selected or definition.get("builtin"):
             continue
         path = executable(backend, settings)
         record = records.get(backend)
@@ -92,6 +92,8 @@ def configure(selected, default, detect=False):
                 )
         subprocess.run(["bash", str(ROOT / "scripts/update-backends.sh")], check=True)
     for backend in selected:
+        if PROVIDERS[backend].get("builtin"):
+            continue
         if not installed(backend, settings):
             raise RuntimeError(f"{backend} installation is incomplete")
         validate_binary(executable(backend, settings), backend)
@@ -135,7 +137,7 @@ def main():
     if selection is None:
         if not sys.stdin.isatty():
             raise ValueError(
-                "Set FERNANDO_PROVIDERS or pass --providers (kiro, opencode, claude-code, or detect)"
+                "Set FERNANDO_PROVIDERS or pass --providers (kiro, opencode, claude-code, bedrock, or detect)"
             )
         selection = input("Providers to use (comma-separated IDs, or detect): ").strip()
     selected = (

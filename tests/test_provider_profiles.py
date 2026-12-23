@@ -179,8 +179,67 @@ class ProfileTests(unittest.TestCase):
         ):
             result = profiles.providers()
         server.assert_called_once_with("existing")
-        self.assertEqual(len(result["providers"]), 4)
+        self.assertEqual(len(result["providers"]), 5)
+        self.assertIn("bedrock", [p["id"] for p in result["providers"]])
         self.assertIn("custom-inference", [p["id"] for p in result["providers"]])
+
+    def test_provider_list_does_not_render_login_forms(self):
+        current = Mock()
+        current.request.return_value = {
+            "data": [
+                {
+                    "id": "opencode",
+                    "name": "OpenCode",
+                    "connections": [],
+                    "methods": [
+                        {
+                            "type": "oauth",
+                            "form": [
+                                {
+                                    "key": "server",
+                                    "hidden": True,
+                                    "default": "https://example.test",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        with (
+            patch("agent_backends.enabled", return_value=True),
+            patch("agent_backends.installed", return_value=True),
+            patch.object(profiles, "server", return_value=current),
+            patch.object(profiles, "login_methods") as render,
+        ):
+            ids = [item["id"] for item in profiles.providers()["providers"]]
+        render.assert_not_called()
+        self.assertIn("bedrock", ids)
+        self.assertIn("opencode", ids)
+
+    def test_hidden_login_fields_remain_with_opencode(self):
+        methods = profiles.login_methods(
+            {
+                "methods": [
+                    {
+                        "type": "oauth",
+                        "form": [
+                            {
+                                "key": "server",
+                                "type": "string",
+                                "hidden": True,
+                                "default": "https://example.test",
+                            },
+                            {"key": "tenant", "type": "string", "title": "Tenant"},
+                        ],
+                    }
+                ]
+            }
+        )
+        self.assertEqual(
+            methods[0]["prompts"],
+            [{"key": "tenant", "message": "Tenant", "type": "text"}],
+        )
 
     @patch("requests.Session.get")
     def test_custom_inference_account(self, get):

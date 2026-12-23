@@ -70,7 +70,7 @@ An active unlock authorizes task-scoped pushes for that checkout across chats. D
 
 ## Desktop and documents
 
-Inside Kasm launch Chrome only through `DISPLAY=:1 /usr/bin/google-chrome` with the desired URL. Other binaries bypass required CDP, sandbox and recovery flags. Never reset the profile: it contains irreplaceable logins and passwords. Chrome's password manager can store new account credentials.
+Open URLs with `desktop.browser_open(url)` in Kasm. It starts Chrome if needed and returns the tab index for `desktop.browser_get_dom` and `desktop.browser_exec_js`. No capture is required. `desktop.open_application(app="google-chrome")` runs the wrapper and reports the process result. The only Chrome launcher is `DISPLAY=:1 /usr/bin/google-chrome` inside Kasm. Other binaries bypass required CDP, sandbox and recovery flags. Never reset the profile: it contains irreplaceable logins and passwords. Chrome's password manager can store new account credentials.
 
 Host `~/projects/` is shared at `/home/kasm-user/projects/`. Open files directly or serve the project from the host and visit its localhost URL in desktop Chrome. No copy needed. Docker with `sysbox-runc` supports full OS environments.
 

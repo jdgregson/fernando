@@ -22,6 +22,7 @@ PROVIDERS = {
         "setting": "providers_claude_code",
         "paths": (".local/share/fernando/claude-code/current/claude-agent-acp",),
     },
+    "bedrock": {"setting": "providers_bedrock", "builtin": True},
 }
 
 
@@ -34,6 +35,8 @@ def executable(backend, settings=None, home=None):
     settings = read_settings() if settings is None else settings
     home = Path.home() if home is None else home
     definition = PROVIDERS[backend]
+    if definition.get("builtin"):
+        return str(ROOT / "venv/bin/python")
     configured = (
         settings.get("provider_installations", {}).get(backend, {}).get("executable")
     )
@@ -83,6 +86,8 @@ def claude_executable(settings=None, home=None):
 
 
 def installed(backend, settings=None, home=None):
+    if PROVIDERS[backend].get("builtin"):
+        return True
     paths = [executable(backend, settings, home)]
     if backend == "claude-code":
         paths.append(claude_executable(settings, home))
@@ -100,6 +105,8 @@ def enabled(backend, settings=None):
 
 
 def managed(backend, settings=None):
+    if PROVIDERS[backend].get("builtin"):
+        return False
     settings = read_settings() if settings is None else settings
     if not enabled(backend, settings):
         return False

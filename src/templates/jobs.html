@@ -38,6 +38,7 @@
         <div id="jobView"></div>
     </main>
     <script>window.jobConfig = {{ {'id': job_id, 'apiKey': api_key, 'accounts': accounts, 'default_account': default_account, 'job': job | default(None)} | tojson }};</script>
+    <script src="/static/js/model-options.js"></script>
     <script src="/static/js/job-panel.js"></script>
 </body>
 </html>

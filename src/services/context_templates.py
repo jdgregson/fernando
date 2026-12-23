@@ -302,7 +302,10 @@ def _push_to_harnesses(data):
     for provider in providers():
         if not enabled(provider.id) or not installed(provider.id):
             continue
-        path, config, key = provider.global_mcp(sys.modules[__name__])
+        target = provider.global_mcp(sys.modules[__name__])
+        if target is None:
+            continue
+        path, config, key = target
         config[key] = bridge_servers(provider.id)
         _write(path, config)
 

@@ -504,9 +504,7 @@ function loadProviderModels(data) {
       })
       .then((result) => {
         if (select.disabled) return;
-        select.replaceChildren(
-          ...result.models.map((model) => new Option(model.name, model.id)),
-        );
+        select.replaceChildren(...modelOptions(result.models));
         if (data[select.dataset.setting])
           select.value = data[select.dataset.setting];
       })

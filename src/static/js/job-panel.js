@@ -453,7 +453,7 @@ async function models(role) {
   if (provider !== document.getElementById(role + "Provider").value) return;
   select.replaceChildren(
     new Option("Choose a model", ""),
-    ...result.models.map((model) => new Option(model.name, model.id)),
+    ...modelOptions(result.models),
   );
   const saved = currentJob?.draft?.[role];
   const preferred =

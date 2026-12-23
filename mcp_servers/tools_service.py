@@ -26,6 +26,7 @@ from mcp.types import (
 )
 
 from src.services.context_templates import get_config, server_config
+from src.services.mcp_client import BUNDLED_SERVERS
 from src.services.providers import get_provider
 from src.services.service_boundary import runtime_url
 from src.services.unix_peer import peer_credentials
@@ -141,10 +142,18 @@ class Backend:
     async def refresh_tools(self):
         self.tools_changed.clear()
         tools = {}
+        bundled = BUNDLED_SERVERS.get(self.name)
+        strict = bundled and self.definition.get("command") == [
+            bundled["command"],
+            *bundled["args"],
+        ]
         cursor = None
         while True:
             catalog = await self.session.list_tools(cursor=cursor)
-            tools.update({tool.name: tool for tool in catalog.tools})
+            for tool in catalog.tools:
+                if strict:
+                    tool.inputSchema.setdefault("additionalProperties", False)
+                tools[tool.name] = tool
             cursor = catalog.nextCursor
             if not cursor:
                 self.tools = tools

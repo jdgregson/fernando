@@ -12,11 +12,19 @@ function page(methodLabel = "Builder ID") {
   const win = dom.window;
   const requests = [];
   win.FERNANDO_API_KEY = "fixture";
-  win.agentProviders = ["opencode", "kiro", "claude-code"].map((id) => ({
-    id,
-    enabled: true,
-    installed: true,
-  }));
+  win.agentProviders = ["kiro", "opencode", "claude-code", "bedrock"].map(
+    (id) => ({
+      id,
+      name: {
+        kiro: "Kiro",
+        opencode: "OpenCode",
+        "claude-code": "Claude Code",
+        bedrock: "AWS · Amazon Bedrock",
+      }[id],
+      enabled: true,
+      installed: true,
+    }),
+  );
   win.accountLauncherDefault = {
     id: "primary",
     name: "Primary",
@@ -179,7 +187,11 @@ function page(methodLabel = "Builder ID") {
       };
     throw new Error("Unexpected request " + url);
   };
-  for (const path of ["openai-usage.js", "provider-profiles.js"]) {
+  for (const path of [
+    "openai-usage.js",
+    "model-options.js",
+    "provider-profiles.js",
+  ]) {
     vm.runInContext(
       fs.readFileSync("src/static/js/" + path, "utf8"),
       dom.getInternalVMContext(),
@@ -187,6 +199,188 @@ function page(methodLabel = "Builder ID") {
   }
   return { win, requests };
 }
+
+test("Add account reports an HTML error by HTTP status", async (t) => {
+  const { win } = page();
+  t.after(() => win.close());
+  win.fetch = async () =>
+    new Response("<html>internal error</html>", {
+      status: 500,
+      headers: { "Content-Type": "text/html" },
+    });
+  await win.providerProfiles.add();
+  const provider = win.document.querySelector("select");
+  provider.value = "opencode";
+  await provider.onchange();
+  assert.match(
+    win.document.body.textContent,
+    /Account request failed \(HTTP 500\)/,
+  );
+});
+
+test("OpenCode gets one runtime entry and a separate provider selection", async (t) => {
+  const { win, requests } = page();
+  t.after(() => win.close());
+  const fetch = win.fetch;
+  let loads = 0;
+  win.fetch = async (url, options) => {
+    if (!url.endsWith("/providers")) return fetch(url, options);
+    loads++;
+    return Response.json({
+      providers: [
+        { backend: "kiro", id: "kiro", name: "Kiro" },
+        {
+          backend: "opencode",
+          id: "custom-inference",
+          name: "OpenCode · Custom OpenAI-compatible",
+        },
+        { backend: "opencode", id: "openai", name: "OpenCode · OpenAI" },
+      ],
+    });
+  };
+  await win.providerProfiles.add();
+  const [runtime, upstream] = win.document.querySelectorAll(".modal select");
+  const save = win.document.querySelector(".template-form-actions button");
+  assert.deepEqual(
+    Array.from(runtime.options, (o) => o.text),
+    ["Kiro", "OpenCode", "Claude Code", "AWS · Amazon Bedrock"],
+  );
+  assert.equal(loads, 0);
+  assert.equal(upstream.parentElement.hidden, true);
+  runtime.value = "opencode";
+  await runtime.onchange();
+  assert.equal(upstream.parentElement.hidden, false);
+  assert.equal(save.disabled, true);
+  assert.deepEqual(
+    Array.from(upstream.options, (o) => o.text),
+    ["Choose an OpenCode provider", "Custom OpenAI-compatible", "OpenAI"],
+  );
+  upstream.value = "custom-inference";
+  upstream.onchange();
+  assert.equal(save.textContent, "Configure");
+  runtime.value = "kiro";
+  await runtime.onchange();
+  assert.equal(upstream.parentElement.hidden, true);
+  assert.equal(save.textContent, "Sign in");
+  runtime.value = "opencode";
+  await runtime.onchange();
+  assert.equal(loads, 1);
+  upstream.value = "openai";
+  upstream.onchange();
+  assert.equal(save.textContent, "Sign in");
+  await save.onclick();
+  const creation = requests.find((item) => item.options.method === "POST");
+  assert.deepEqual(JSON.parse(creation.options.body), {
+    name: "OpenCode · OpenAI",
+    backend: "opencode",
+    provider: "openai",
+  });
+});
+
+test("Bedrock groups cacheable models first and preserves the saved selection", async (t) => {
+  const { win } = page();
+  t.after(() => win.close());
+  const account = {
+    id: "work",
+    backend: "bedrock",
+    provider: "bedrock",
+    name: "Work",
+    default_model: "other",
+    connected: true,
+  };
+  const data = { accounts: [account], defaults: { chat: "work" } };
+  win.launchProfiles = data;
+  win.accountLauncherDefault = account;
+  win.fetch = async (url) =>
+    Response.json(
+      url.endsWith("/models")
+        ? {
+            models: [
+              { id: "other", name: "Other", explicit_caching: false },
+              { id: "cached", name: "Cached", explicit_caching: true },
+            ],
+          }
+        : data,
+    );
+  const check = (select) => {
+    assert.deepEqual(
+      Array.from(select.querySelectorAll("optgroup"), (g) => g.label),
+      ["Explicit prompt caching", "No explicit prompt caching"],
+    );
+    assert.deepEqual(
+      Array.from(select.options, (o) => o.value),
+      ["", "cached", "other"],
+    );
+    assert.equal(select.value, "other");
+  };
+  const launcher = win.document.getElementById("launcher");
+  await win.providerProfiles.launcher(launcher, () => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  check(launcher.querySelectorAll("select")[1]);
+  await win.providerProfiles.pick({
+    backend: "bedrock",
+    profileId: "work",
+    switching: true,
+    modelId: "other",
+  });
+  check(win.document.querySelectorAll(".modal select")[1]);
+  win.document
+    .querySelector(".modal .template-form-actions button:last-child")
+    .click();
+  await win.providerProfiles.render();
+  win.document.querySelector('[aria-label="Edit account"]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  check(win.document.querySelector(".modal select"));
+});
+
+test("Bedrock saves a host profile without credentials", async (t) => {
+  const { win } = page();
+  t.after(() => win.close());
+  let account;
+  const provider = {
+    backend: "bedrock",
+    id: "bedrock",
+    name: "AWS · Amazon Bedrock",
+  };
+  win.fetch = async (url, options) => {
+    if (options.method === "POST") account = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        providers: [provider],
+        id: "work",
+        accounts: [{ ...account, id: "work", connected: true }],
+        defaults: {},
+        models: [],
+      }),
+    };
+  };
+  await win.providerProfiles.add();
+  const runtime = win.document.querySelector("select");
+  runtime.value = "bedrock";
+  await runtime.onchange();
+  const button = (label) =>
+    [...win.document.querySelectorAll("button")].find(
+      (b) => b.textContent === label,
+    );
+  button("Configure").click();
+  const inputs = win.document.querySelectorAll(".modal input");
+  assert.equal(inputs.length, 3);
+  assert.equal(win.document.querySelector('input[type="password"]'), null);
+  inputs[0].value = "work";
+  inputs[2].value = "test.one, us.test.two";
+  await button("Save profile").onclick();
+  assert.deepEqual(account, {
+    name: provider.name,
+    backend: "bedrock",
+    provider: "bedrock",
+    aws_profile: "work",
+    region: "",
+    model_ids: ["test.one", "us.test.two"],
+  });
+  button("Edit AWS profile").click();
+  assert.equal(win.document.querySelector(".modal input").value, "work");
+});
 
 test("provider rows display account quota inline without opening a modal", async (t) => {
   const p = page();
@@ -530,7 +724,7 @@ test("failed model autosave restores the saved selection and permits retry", asy
     dialog.querySelector('[role="status"]').textContent,
     "Saving...",
   );
-  finish({ ok: false, json: async () => ({ error: "Model unavailable" }) });
+  finish(Response.json({ error: "Model unavailable" }, { status: 400 }));
   await saving;
   assert.equal(model.value, "openai/test");
   assert.equal(model.disabled, false);

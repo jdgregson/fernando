@@ -1,12 +1,12 @@
 # Installing and configuring agent providers
 
-Fernando supports Kiro, OpenCode, and Claude Code through independent ACP adapters. Any one provider can be the only installed provider. Kiro is optional.
+Fernando supports Amazon Bedrock, Kiro, OpenCode, and Claude Code through independent ACP adapters. Any one provider can be the only enabled provider.
 
 ## Installation and detection
 
 Both `setup.sh` and `setup-mac.sh` run the provider configurator. It lists detected executables, asks which providers to use, and asks for a default when multiple providers are selected.
 
-For unattended setup, set `FERNANDO_PROVIDERS` to comma-separated provider IDs (`kiro`, `opencode`, `claude-code`) or `detect`. Set `FERNANDO_DEFAULT_PROVIDER` when selecting a particular default. Detection runs as the Fernando service account and searches its PATH and standard installation locations.
+For unattended setup, set `FERNANDO_PROVIDERS` to comma-separated provider IDs (`bedrock`, `kiro`, `opencode`, `claude-code`) or `detect`. Set `FERNANDO_DEFAULT_PROVIDER` when selecting a particular default. Detection includes the built-in Bedrock runtime and searches the Fernando service account's PATH and standard installation locations.
 
 The configurator can also run independently:
 
@@ -29,9 +29,19 @@ Existing chats retain their original provider and native conversation identity. 
 
 Select default accounts on another runtime before disabling a runtime used by any launch default. Disabled or missing runtimes are omitted from new-chat choices. Kiro-specific terminal sessions require an enabled Kiro installation.
 
+## Amazon Bedrock
+
+Configure an AWS profile for the Fernando service user. Complete any required IAM Identity Center login on that host. In **Settings > Providers > Add account**, select **AWS · Amazon Bedrock** and enter the profile name. The profile supplies the region unless you override it. Fernando saves the profile reference and model settings. AWS credentials remain under the control of the host's AWS SDK credential providers.
+
+Choose a model supporting ConverseStream, system prompts, and tool use. Discovery requires `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. To skip discovery, enter comma-separated model or inference profile IDs. Discovery does not establish invocation permission or tool support. Grant `bedrock:InvokeModelWithResponseStream` for chat and `bedrock:InvokeModel` for background indexing, including the destination models for cross-region inference. Select a default model in account details and assign launch defaults as needed.
+
+Bedrock model selectors group models with explicit prompt caching first. Fernando uses [Bedrock's Converse checkpoints](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html) for supported models. Claude caches tools, instructions, and conversation prefixes. Nova caches instructions and conversation prefixes up to its 20K-token caching limit. Ergo caches tools and instructions. The default lifetime is five minutes for Claude and Nova, and 30 minutes for Ergo. Hits refresh the lifetime. Cache writes can cost more than regular input.
+
+The second group includes models with only implicit caching and IDs whose support cannot be established. For opaque application inference profile IDs, use discovery to identify the underlying models. Manually supplied IDs skip discovery. Session Info shows the cache usage reported by Bedrock. Cache hits depend on the model's minimum prefix length, unchanged content, routing, and expiration.
+
 ## Saved accounts
 
-Settings > Providers lists individual saved logins for Kiro, OpenCode, and Claude
+Settings > Providers lists individual saved accounts for Amazon Bedrock, Kiro, OpenCode, and Claude
 Code. Each row represents one account. Multiple logins to the same provider are
 separate rows. Add account selects the provider and an optional label, then starts
 its supported sign-in flow. An OpenCode account belongs to one upstream provider;

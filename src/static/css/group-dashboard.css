@@ -36,7 +36,7 @@
 .group-dashboard [data-index-header].collapsed > * { display:none; }
 .group-dashboard [data-filters], .group-dashboard [data-index-table] { margin:8px 8px 0; }
 .group-dashboard [data-filters] { display:flex; gap:8px; }
-.group-dashboard [data-filters] input { flex:1; width:auto; }
+.group-dashboard [data-filters] input { flex:1; width:auto; min-width:0; }
 .group-dashboard [data-filters] select { width:auto; background:#102f51; color:inherit; }
 .group-dashboard [data-filters] select:not(:focus) { border-color:#37516e; }
 .group-dashboard [data-count]:not(:empty) { color:#a1b6cd; margin:6px 8px 0; }
@@ -47,8 +47,10 @@
 .group-dashboard [data-conversations] .conversation-id { font-family:ui-monospace,monospace; user-select:all; }
 .group-dashboard [data-index-table] .context-item-desc, .group-dashboard [data-conversations] .context-col-meta { color:#a1b6cd; }
 @container (max-width: 600px) {
-    :is(#settingsModal, .group-dashboard) [data-index-table] :is(.context-list-row,.context-list-header) { gap:8px; padding:10px 4px; }
-    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-meta { flex-basis:64px; width:64px; }
+    :is(#settingsModal, .group-dashboard) [data-index-table] .context-list-header { display:none; }
+    :is(#settingsModal, .group-dashboard) [data-index-table] .context-list-row { flex-wrap:wrap; gap:8px 12px; padding:10px 4px; }
+    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-name { flex-basis:100%; }
+    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-meta { flex-basis:auto; width:auto; text-align:left; }
 }
 .group-dashboard .sa-panel-tabs { flex:none; overflow-x:auto; white-space:nowrap; gap: 8px; border-bottom:0; }
 .group-dashboard .sa-tab { padding-inline: 6px; }

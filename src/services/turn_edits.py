@@ -165,6 +165,10 @@ def native_file(session):
         raise ValueError("Invalid native session ID")
     if session.backend == "kiro":
         return Path(SESSIONS_DIR) / (sid + ".jsonl")
+    if session.backend == "bedrock":
+        from src.services.providers.bedrock import history_path
+
+        return history_path(sid)
     if session.backend == "claude-code":
         home = Path(require(session.profile_id, session.backend)["data_home"])
         (path,) = (home / "projects").glob("*/" + sid + ".jsonl")
@@ -174,7 +178,12 @@ def native_file(session):
 
 def parts(records, backend, role):
     for record in records:
-        if backend == "opencode":
+        if backend == "bedrock":
+            if record["role"] == role:
+                for part in record["content"]:
+                    if "text" in part:
+                        yield part, "text"
+        elif backend == "opencode":
             if record["type"] == role == "user":
                 yield record, "text"
             elif record["type"] == role == "assistant":
@@ -200,7 +209,12 @@ def tool_parts(records, backend, role):
     call_id, field = role
     incoming = field == "rawInput"
     for record in records:
-        if backend == "opencode":
+        if backend == "bedrock":
+            for part in record["content"]:
+                block = part.get("toolUse" if incoming else "toolResult")
+                if block and block["toolUseId"] == call_id:
+                    yield None, block, "input" if incoming else "content"
+        elif backend == "opencode":
             if record["type"] != "assistant":
                 continue
             for part in record["content"]:

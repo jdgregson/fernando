@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import psutil
+import jsonschema
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +59,30 @@ class SharedToolsLifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.wait_for(lambda: "fixture.probe_34" in self.service.catalog())
         self.assertNotIn("fixture.connect", self.service.catalog())
         self.assertIs(backend.session, session)
+
+    async def test_builtin_arguments_are_strict_but_cdp_params_are_open(self):
+        await self.service.synchronize(
+            {"desktop": {"command": module_command("desktop_mcp")}}
+        )
+        backend = await self.ready("desktop")
+        self.assertIn("browser_open", backend.tools)
+        jsonschema.validate(
+            {"method": "Page.navigate", "params": {"url": "https://example.org"}},
+            backend.tools["browser_cdp"].inputSchema,
+        )
+        with self.assertRaisesRegex(
+            jsonschema.ValidationError, "arguments.*unexpected"
+        ):
+            await self.service.dispatch(
+                {
+                    "operation": "call_tool",
+                    "arguments": {
+                        "name": "desktop.open_application",
+                        "arguments": {"app": "google-chrome", "arguments": ["ignored"]},
+                    },
+                },
+                {},
+            )
 
     async def test_backend_exit_invalidates_catalog_and_reconnects(self):
         definitions = {"fixture": self.definition()}
