@@ -91,6 +91,7 @@
             <div class="tool-modal-body">
                 <div class="sa-panel-tabs-wrapper" id="turnTabs" hidden><div class="sa-panel-tabs"></div></div>
                 <div class="tool-exec-params" id="turnFields"></div>
+                <div id="turnError" role="alert" hidden></div>
                 <div class="tool-exec-footer">
                     <button type="button" class="tool-exec-back" id="turnCancel">Cancel</button>
                     <button type="button" class="tool-exec-run" id="turnSave" disabled>Save</button>
@@ -1268,6 +1269,7 @@
     const turnEditor = document.getElementById('turnEditor');
     const turnSave = document.getElementById('turnSave');
     const turnFields = document.getElementById('turnFields');
+    const turnError = document.getElementById('turnError');
     let savingTurn = false;
     function updateTurnActions() {
         const ready = document.getElementById('status').classList.contains('ready') && !savingTurn;
@@ -1289,11 +1291,15 @@
         const edits = [...turnFields.children].filter(input => input.initial !== input.value)
             .map(input => ({...input.range, text: input.value}));
         savingTurn = true;
+        turnError.hidden = true;
         updateTurnActions();
         socket.emit('acp_edit_turn', {session_id: sessionId, csrf_token: csrfToken, edits}, result => {
             savingTurn = false;
             updateTurnActions();
-            if (result.error) showAlert(result.error);
+            if (result.error) {
+                turnError.textContent = result.error;
+                turnError.hidden = false;
+            } else closeTurnEditor();
         });
     };
     function showMsgContextMenu(x, y, turnIndex, msgType, label, touch = false, target = label) {
@@ -1405,6 +1411,7 @@
         function addEditor(title, blocks) {
         const edit = addTargetAction(title, '<path d="M12 20h9M16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z"/>', () => {
             document.getElementById('turnTitle').textContent = title;
+            turnError.hidden = true;
             turnFields.replaceChildren(...blocks.map(block => {
                 const input = document.createElement('textarea');
                 input.rows = 10;
@@ -3672,7 +3679,9 @@
             if (kind === 'tool_call' || kind === 'tool_call_update') {
                 const fields = element.editFields ??= {};
                 for (const field of ['rawInput', 'rawOutput']) {
-                    const value = update[field];
+                    const value = field === 'rawOutput' && update.rawOutput?.metadata && Object.keys(update.rawOutput).length === 1 && update.status === 'completed'
+                        ? update.content?.filter(block => block.type === 'content' && block.content?.type === 'text').map(block => block.content)
+                        : update[field];
                     if (value == null) continue;
                     if (field === 'rawInput' && fields.rawInput && !Object.keys(value).length) continue;
                     const format = v => field === 'rawInput' ? JSON.stringify(v, null, 2) : toolResultText(v);

@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 
 from src.services.acp import SESSIONS_FILE
-from src.services.provider_profiles import registry
+from src.services.provider_profiles import environment, stored_account
 from src.services import chat_history
 
 
@@ -54,20 +54,20 @@ def comparisons(db, acp_id, events):
             turns[str(round(event["ts"] * 1000))] = dict(
                 event.get("cache_forecast", {})
             )
-    users = {}
-    for mid, ts, role, parent, completed, cached, fresh in db.execute(
+    users = []
+    for ts, role, completed, cached, fresh in db.execute(
         """
-        SELECT id,time_created,data->>'role',data->>'parentID',data->>'$.time.completed',
+        SELECT time_created,type,data->>'$.time.completed',
                data->>'$.tokens.cache.read', (data->>'$.tokens.input') + (data->>'$.tokens.cache.write')
-        FROM message WHERE session_id=? ORDER BY time_created,id""",
+        FROM session_message WHERE session_id=? ORDER BY time_created,id""",
         (acp_id,),
     ):
         if role == "user":
-            users[mid] = [ts, None]
-        elif role == "assistant" and parent in users and users[parent][1] is None:
-            users[parent][1] = (completed, cached, fresh)
+            users.append([ts, None])
+        elif role == "assistant" and users and users[-1][1] is None:
+            users[-1][1] = (completed, cached, fresh)
     index = 0
-    for ts, result in users.values():
+    for ts, result in users:
         while index + 1 < len(prompts) and prompts[index + 1]["ts"] * 1000 < ts + 1:
             index += 1
         if index >= len(prompts):
@@ -149,7 +149,7 @@ def metrics(session_id):
         return claude_metrics(chat_history.load(session_id))
     if not chat or chat.get("backend") != "opencode" or not chat.get("acp_id"):
         return {}
-    uri = Path(registry()["database"]).as_uri() + "?mode=ro"
+    uri = Path(environment(stored_account(chat))["OPENCODE_DB"]).as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         comparison = comparisons(db, chat["acp_id"], chat_history.load(session_id))
         rows = db.execute(
@@ -157,7 +157,7 @@ def metrics(session_id):
                       data->>'$.tokens.cache.read' AS cached,
                       (data->>'$.tokens.input') + (data->>'$.tokens.cache.write') AS fresh,
                       (data->>'$.tokens.output') + (data->>'$.tokens.reasoning') AS generated
-               FROM message WHERE session_id = ? AND data->>'role' = 'assistant'
+               FROM session_message WHERE session_id = ? AND type = 'assistant'
                AND completed IS NOT NULL AND cached + fresh + generated > 0
                ORDER BY completed DESC""",
             (chat["acp_id"],),

@@ -81,6 +81,7 @@ def test_archive_listing_cache_invalidates_and_does_not_share_mutable_rows(tmp_p
         "HISTORY_DIR": str(history),
         "_lineage_lock": threading.RLock(),
         "_load_lineage": lambda: {},
+        "_load_archived_map": recover,
     }
     exec(
         compile(ast.Module(body=[method], type_ignores=[]), "list_archived", "exec"),
@@ -98,4 +99,4 @@ def test_archive_listing_cache_invalidates_and_does_not_share_mutable_rows(tmp_p
         listing()
     manager.sessions["active"] = object()
     listing()
-    assert len(calls) == 5
+    assert len(calls) == 3

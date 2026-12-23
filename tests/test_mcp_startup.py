@@ -106,7 +106,7 @@ class MCPStartupTests(unittest.TestCase):
         session = ACPSession("aaaaaaaa", on_event=Mock(), backend="opencode")
         session.mcp_startup.begin(["desktop"])
         with patch.object(
-            session.provider, "request", side_effect=RuntimeError("HTTP unavailable")
+            session.provider, "mcp_status", side_effect=RuntimeError("HTTP unavailable")
         ):
             session._check_mcp_startup()
         self.assertIn(

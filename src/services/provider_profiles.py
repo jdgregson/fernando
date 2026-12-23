@@ -4,8 +4,11 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sqlite3
+from contextlib import closing
 import subprocess
 import threading
+import time
 from urllib.parse import parse_qs, quote, urlsplit
 
 import psutil
@@ -317,15 +320,26 @@ def environment(profile_id):
         return {"CLAUDE_CONFIG_DIR": profile["data_home"]}
     if profile["backend"] == "kiro":
         return {"XDG_DATA_HOME": profile["data_home"]}
+    return opencode_environment(ROOT / "opencode-v2", profile["id"])
+
+
+def opencode_environment(root, account):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", account):
+        raise ValueError("Invalid OpenCode account ID")
+    directory = root / account
     return {
-        "XDG_DATA_HOME": profile["data_home"],
-        "OPENCODE_DB": registry()["database"],
+        "XDG_DATA_HOME": str(directory / "data"),
+        "OPENCODE_DB": str(directory / "opencode.db"),
     }
 
 
 def credentials(profile_id):
-    path = Path(require(profile_id)["data_home"]) / "opencode/auth.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+    integration = require(profile_id)["provider"]
+    return {
+        integration: item["value"]
+        for item in server(profile_id).request("GET", "/api/credential")["data"]
+        if item["active"] and item["integrationID"] == integration
+    }
 
 
 def cli_environment(profile_id):
@@ -363,7 +377,7 @@ def account_status(profile):
         return {
             "connected": bool(auth),
             "type": auth.get("type"),
-            "account_id": auth.get("accountId"),
+            "account_id": auth.get("metadata", {}).get("accountID"),
         }
     provider = get_provider(backend)
     if not provider.executable or (
@@ -413,7 +427,7 @@ def public_profiles():
 
 
 class ProfileServer:
-    def __init__(self, profile_id):
+    def __init__(self, profile_id, *, migration_env=None):
         from src.services.providers import get_provider
 
         provider = get_provider("opencode")
@@ -429,28 +443,33 @@ class ProfileServer:
             "OPENCODE_AUTH_CONTENT",
         ):
             env.pop(key, None)
-        env.update(environment(profile_id))
-        env.update(
-            OPENCODE_SERVER_USERNAME="fernando", OPENCODE_SERVER_PASSWORD=self.password
-        )
+        env.update(environment(profile_id) if migration_env is None else migration_env)
+        self.database = Path(env["OPENCODE_DB"])
+        env["OPENCODE_PASSWORD"] = self.password
+        env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
+        env["XDG_CONFIG_HOME"] = str(Path(env["OPENCODE_DB"]).parent / "service-config")
         from src.services.context_templates import opencode_base
 
-        config = opencode_base()
-        config["mcp"] = {name: {"enabled": False} for name in config.get("mcp", {})}
+        config = (
+            opencode_base()
+            if migration_env is None
+            else {"enabled_providers": [], "permission": "deny"}
+        )
+        config["mcp"] = {}
         config["instructions"] = []
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)
         self.proc = subprocess.Popen(
             [
                 provider.executable,
                 "serve",
+                "--stdio",
                 "--hostname",
                 "127.0.0.1",
                 "--port",
                 "0",
-                "--mdns=false",
             ],
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
@@ -461,12 +480,10 @@ class ProfileServer:
         def read_output():
             with self.proc.stdout as stream:
                 for line in stream:
-                    match = re.fullmatch(
-                        r"opencode server listening on (http://127\.0\.0\.1:\d+)\s*",
-                        line,
-                    )
-                    if match:
-                        self.url = match[1]
+                    if not ready.is_set():
+                        url = json.loads(line)["url"]
+                        if re.fullmatch(r"http://127\.0\.0\.1:\d+", url):
+                            self.url = url
                         ready.set()
             ready.set()
 
@@ -483,18 +500,36 @@ class ProfileServer:
             response = client.request(
                 method,
                 self.url + path,
-                auth=("fernando", self.password),
+                auth=("opencode", self.password),
                 json=body,
                 timeout=(5, timeout),
                 allow_redirects=False,
             )
-        if not response.ok:
+        if not 200 <= response.status_code < 300:
             raise RuntimeError(
                 f"OpenCode profile request failed (HTTP {response.status_code})"
             )
-        return response.json()
+        return response.json() if response.content else None
+
+    def session_tree(self, sid):
+        with closing(
+            sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)
+        ) as db:
+            return dict(
+                db.execute(
+                    """
+                WITH RECURSIVE tree(id, parent_id, depth) AS (
+                    SELECT id, parent_id, 0 FROM session_v2 WHERE id=?
+                    UNION ALL
+                    SELECT s.id, s.parent_id, t.depth+1 FROM session_v2 s JOIN tree t ON s.parent_id=t.id
+                ) SELECT id, parent_id FROM tree ORDER BY depth,id
+            """,
+                    (sid,),
+                )
+            )
 
     def close(self):
+        self.proc.stdin.close()
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -512,6 +547,75 @@ def server(profile_id):
             current = ProfileServer(profile_id)
             _servers[profile_id] = current
         return current
+
+
+def copy_opencode_session(source, target, sid, *, existing=False):
+    if not re.fullmatch(r"ses_[a-zA-Z0-9_-]+", sid):
+        raise ValueError("Invalid OpenCode session ID")
+    path = "/api/experimental/session/" + sid + "/export"
+    original = source.request("GET", path)["data"]
+    if not existing:
+        created = target.request("POST", "/api/experimental/session/import", original)[
+            "data"
+        ]
+        if created["id"] != sid:
+            raise RuntimeError("OpenCode changed the native session ID")
+    if target.request("GET", path)["data"]["messages"] != original["messages"]:
+        raise RuntimeError(
+            "OpenCode failed to preserve session history during account transfer"
+        )
+
+
+def copy_session_tree(source, target, sid):
+    tree = source.session_tree(sid)
+    if not tree:
+        raise ValueError("Missing source session")
+    existing = target.session_tree(sid)
+    if not existing.items() <= tree.items():
+        raise ValueError("Conflicting native sessions on destination account")
+    parent = tree[sid]
+    ancestors = []
+    while parent and not target.session_tree(parent):
+        ancestors.append(parent)
+        parent = source.session_tree(parent)[parent]
+    for ancestor in reversed(ancestors):
+        copy_opencode_session(source, target, ancestor)
+    for native_id in tree:
+        copy_opencode_session(source, target, native_id, existing=native_id in existing)
+    if target.session_tree(sid) != tree:
+        raise RuntimeError("Incomplete OpenCode subagent transfer")
+    return tree
+
+
+def integrations(current):
+    deadline = time.monotonic() + 20
+    while True:
+        items = current.request("GET", "/api/integration")["data"]
+        if items:
+            return items
+        if time.monotonic() >= deadline:
+            raise RuntimeError("OpenCode integration catalog did not load")
+        time.sleep(0.25)
+
+
+def login_methods(integration):
+    methods = []
+    for method in integration["methods"]:
+        if method["type"] not in ("key", "oauth"):
+            continue
+        prompts = [
+            {"key": field["key"], "message": field["title"], "type": "text"}
+            for field in method.get("form", [])
+        ]
+        methods.append(
+            {
+                "type": "api" if method["type"] == "key" else "oauth",
+                "label": method.get("label", "API key"),
+                "id": method.get("id"),
+                "prompts": prompts,
+            }
+        )
+    return methods
 
 
 def catalog(profile_id):
@@ -564,21 +668,22 @@ def catalog(profile_id):
             ]
         }
     current = server(profile_id)
-    result = current.request("GET", "/provider")
-    methods = current.request("GET", "/provider/auth")
+    items = integrations(current)
+    available = current.request("GET", "/api/model")["data"]
     return {
         "providers": [
             {
                 "id": p["id"],
                 "name": p["name"],
-                "connected": p["id"] in result["connected"],
-                "methods": methods.get(p["id"], [{"type": "api", "label": "API key"}]),
+                "connected": bool(p["connections"]),
+                "methods": login_methods(p),
                 "models": [
-                    {"id": p["id"] + "/" + key, "name": model["name"]}
-                    for key, model in p.get("models", {}).items()
+                    {"id": p["id"] + "/" + model["id"], "name": model["name"]}
+                    for model in available
+                    if model["providerID"] == p["id"]
                 ],
             }
-            for p in result["all"]
+            for p in items
             if p["id"] == profile["provider"]
         ]
     }
@@ -600,8 +705,7 @@ def providers():
                 if profile["backend"] == backend
             )
             current = server(account["id"])
-            available = current.request("GET", "/provider")
-            methods = current.request("GET", "/provider/auth")
+            available = integrations(current)
             result.append(
                 {
                     "backend": backend,
@@ -611,8 +715,8 @@ def providers():
             )
             result.extend(
                 {"backend": backend, "id": p["id"], "name": "OpenCode · " + p["name"]}
-                for p in available["all"]
-                if methods.get(p["id"]) or p.get("env")
+                for p in available
+                if login_methods(p) or p["connections"]
             )
         else:
             result.append({"backend": backend, "id": backend, "name": provider.name})
@@ -627,11 +731,10 @@ def selected_model(profile_id, model):
         model and model.startswith(account["provider"] + "/")
     ):
         return model
-    result = server(profile_id).request("GET", "/provider")
-    default = result.get("default", {}).get(account["provider"])
+    default = account["default_model"]
     if not default:
         raise ValueError("Choose a model for the selected account")
-    return account["provider"] + "/" + default
+    return default
 
 
 def models(profile_id):
@@ -685,60 +788,43 @@ def authenticate(profile_id, provider_id, method, inputs, key=None):
         ):
             raise ValueError("Authentication inputs must be strings")
         selected = provider["methods"][method]
+        path = "/api/integration/" + quote(provider_id, safe="") + "/connect/"
+        body = {"answer": inputs} if inputs else {}
         if selected["type"] == "api":
             if not isinstance(key, str) or not key.strip():
                 raise ValueError("API key is required")
-            current.request(
-                "PUT",
-                "/auth/" + quote(provider_id, safe=""),
-                {"type": "api", "key": key, "metadata": inputs},
-            )
-            current.request("POST", "/instance/dispose")
+            current.request("POST", path + "key", body | {"key": key})
             return {"status": "complete"}
         result = current.request(
-            "POST",
-            "/provider/" + quote(provider_id, safe="") + "/oauth/authorize",
-            {"method": method, "inputs": inputs},
-        )
+            "POST", path + "oauth", body | {"methodID": selected["id"]}
+        )["data"]
         flow = {
             "id": secrets.token_hex(16),
             "provider": provider_id,
-            "method_index": method,
+            "attempt": path + "oauth/" + quote(result["attemptID"], safe=""),
             "status": "pending",
             "url": result["url"],
-            "method": result["method"],
+            "method": result["mode"],
             "instructions": result["instructions"],
         }
         current.flow = flow
-        if flow["method"] == "auto":
-            threading.Thread(
-                target=_complete, args=(current, flow, None), daemon=True
-            ).start()
-        return {k: v for k, v in flow.items() if k != "method_index"}
+        return {k: v for k, v in flow.items() if k != "attempt"}
 
 
 def _complete(current, flow, code):
-    body = {"method": flow["method_index"]}
-    if code is not None:
-        body["code"] = code
     try:
         current.request(
             "POST",
-            "/provider/" + quote(flow["provider"], safe="") + "/oauth/callback",
-            body,
+            flow["attempt"] + "/complete",
+            {"code": code},
             timeout=600,
         )
-        current.request("POST", "/instance/dispose")
     except (requests.RequestException, RuntimeError):
         if flow["status"] == "pending":
             flow.update(
                 status="failed",
                 error="Authentication failed or expired. Start sign-in again.",
             )
-        current.close()
-    else:
-        if flow["status"] == "pending":
-            flow["status"] = "complete"
 
 
 def complete(profile_id, flow_id, code):
@@ -773,7 +859,17 @@ def flow_status(profile_id, flow_id):
     flow = current.flow if current else None
     if not flow or flow["id"] != flow_id:
         raise ValueError("Authentication flow expired; start sign-in again")
-    return {k: flow[k] for k in ("id", "status", "error") if k in flow}
+    with current.lock:
+        if flow["status"] == "pending":
+            status = current.request("GET", flow["attempt"])["data"]["status"]
+            if status == "complete":
+                flow["status"] = "complete"
+            elif status != "pending":
+                flow.update(
+                    status="failed",
+                    error="Authentication failed or expired. Start sign-in again.",
+                )
+        return {k: flow[k] for k in ("id", "status", "error") if k in flow}
 
 
 def cancel(profile_id, flow_id):
@@ -788,8 +884,9 @@ def cancel(profile_id, flow_id):
         and current.flow["id"] == flow_id
         and current.flow["status"] == "pending"
     ):
-        current.flow["status"] = "cancelled"
-        current.close()
+        with current.lock:
+            current.request("DELETE", current.flow["attempt"])
+            current.flow["status"] = "cancelled"
 
 
 def relay_callback(profile_id, flow_id, callback_url):

@@ -84,16 +84,33 @@ def tool_plan(event, edit):
             raise ValueError("Tool input must be a JSON object")
         original = json.loads(edit["original"])
     else:
-        parent, key = output_slot(u, field)
+        output = u.get(field)
+        if (
+            isinstance(output, dict)
+            and output.keys() == {"metadata"}
+            and u.get("status") == "completed"
+        ):
+            blocks = [
+                block["content"]
+                for block in u.get("content", [])
+                if block.get("type") == "content"
+                and block.get("content", {}).get("type") == "text"
+            ]
+            if len(blocks) != 1:
+                raise ValueError("Expected a single text result")
+            parent, key = blocks[0], "text"
+        else:
+            parent, key = output_slot(u, field)
         original = edit["original"]
         value = text
+    if parent[key] != original:
+        raise ValueError("Tool call changed. Reload before editing.")
+    parent[key] = value
+    if field == "rawOutput":
         for block in u.get("content") or []:
             content = block.get("content", {})
             if content.get("type") == "text" and content.get("text") == original:
                 content["text"] = text
-    if parent[key] != original:
-        raise ValueError("Tool call changed. Reload before editing.")
-    parent[key] = value
     return (u["toolCallId"], field), original, value, {edit["start"]: updated}
 
 
@@ -158,9 +175,11 @@ def native_file(session):
 def parts(records, backend, role):
     for record in records:
         if backend == "opencode":
-            if record["info"]["role"] == role:
-                for part in record["parts"]:
-                    if part["type"] == "text" and not part.get("synthetic"):
+            if record["type"] == role == "user":
+                yield record, "text"
+            elif record["type"] == role == "assistant":
+                for part in record["content"]:
+                    if part["type"] == "text":
                         yield part, "text"
         elif backend == "kiro":
             if record["kind"] == ("Prompt" if role == "user" else "AssistantMessage"):
@@ -182,9 +201,11 @@ def tool_parts(records, backend, role):
     incoming = field == "rawInput"
     for record in records:
         if backend == "opencode":
-            for part in record["parts"]:
-                if part["type"] == "tool" and part["callID"] == call_id:
-                    yield part, part["state"], "input" if incoming else "output"
+            if record["type"] != "assistant":
+                continue
+            for part in record["content"]:
+                if part["type"] == "tool" and part["id"] == call_id:
+                    yield part, part["state"], "input" if incoming else "content"
         elif backend == "kiro":
             if record["kind"] != ("AssistantMessage" if incoming else "ToolResults"):
                 continue
@@ -212,16 +233,7 @@ def tool_parts(records, backend, role):
                         yield None, block, "content"
 
 
-def edit_native(session, role, old, text, rollback):
-    api = session.backend == "opencode"
-    if api:
-        request = session.provider.request
-        base = "/session/" + session.acp_session_id + "/message"
-        records = request(session, "GET", base)
-    else:
-        path = native_file(session)
-        raw = path.read_bytes()
-        records = [json.loads(line) for line in raw.splitlines() if line.strip()]
+def edit_record(session, records, role, old, text):
     if isinstance(role, tuple):
         matches = list(tool_parts(records, session.backend, role))
     else:
@@ -232,17 +244,33 @@ def edit_native(session, role, old, text, rollback):
         raise ValueError(
             "Could not uniquely match this message in the provider history."
         )
-    part, parent, key = matches[0]
+    _, parent, key = matches[0]
     if isinstance(role, tuple) and role[1] == "rawOutput":
         parent, key = output_slot(parent, key)
     if parent[key] != old:
         raise ValueError("Provider tool data differs from the transcript")
-    previous = deepcopy(part) if api else None
     parent[key] = text
-    if api:
-        url = base + "/" + part["messageID"] + "/part/" + part["id"]
-        request(session, "PATCH", url, part)
-        rollback.callback(request, session, "PATCH", url, previous)
+
+
+def edit_native(session, plans, rollback):
+    if session.backend == "opencode":
+        from src.services.provider_profiles import environment
+        from src.services.providers.opencode_history import patch_unloaded_history
+
+        database = environment(session.profile_id)["OPENCODE_DB"]
+        before = session.provider.messages(session)
+        records = deepcopy(before)
+    else:
+        path = native_file(session)
+        raw = path.read_bytes()
+        records = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    for plan in plans:
+        edit_record(session, records, *plan)
+    if session.backend == "opencode":
+        patch_unloaded_history(database, session.acp_session_id, before, records)
+        rollback.callback(
+            patch_unloaded_history, database, session.acp_session_id, records, before
+        )
     else:
         replace_file(path, encode(records))
         rollback.callback(replace_file, path, raw)
@@ -274,8 +302,7 @@ def save(session, edits):
             },
         ]
     with ExitStack() as rollback:
-        for role, old, text in plans:
-            edit_native(session, role, old, text, rollback)
+        edit_native(session, plans, rollback)
         with history.lock:
             current = history.load(session.id)
             local = history.read_local(session.id)

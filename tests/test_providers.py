@@ -387,18 +387,14 @@ class ProviderTests(unittest.TestCase):
             kiro_sessions.repair_interrupted_restart("completed")
         self.assertEqual(path.read_bytes(), original)
 
-    def test_opencode_launch_has_private_authenticated_loopback(self):
+    def test_opencode_launch_delegates_private_server_to_acp(self):
         provider = providers.get_provider("opencode")
         first = acp.ACPSession("fixture1", backend="opencode")
         second = acp.ACPSession("fixture2", backend="opencode")
         one = provider.launch(first, {"OPENCODE_CONFIG": "/private/one.json"}, [])
         two = provider.launch(second, {"OPENCODE_CONFIG": "/private/two.json"}, [])
-        self.assertIn("127.0.0.1", one.command)
-        self.assertIn("--mdns=false", one.command)
-        self.assertNotEqual(
-            one.environment["OPENCODE_SERVER_PASSWORD"],
-            two.environment["OPENCODE_SERVER_PASSWORD"],
-        )
+        self.assertEqual(one.command, [provider.executable, "acp"])
+        self.assertNotIn("OPENCODE_SERVER_PASSWORD", one.environment)
         self.assertEqual(one.environment["OPENCODE_CONFIG"], "/private/one.json")
         self.assertEqual(two.environment["OPENCODE_CONFIG"], "/private/two.json")
 
@@ -411,7 +407,8 @@ class ProviderTests(unittest.TestCase):
             autoescape=True,
         )
         html = environment.get_template("index.html").render(
-            provider_settings=settings.get_provider_settings(), launch_account=None
+            provider_settings=settings.get_provider_settings(),
+            launch_profiles={"accounts": [], "defaults": {"chat": None}},
         )
         self.assertIn('data-provider-enabled="fixture"', html)
         self.assertIn('data-provider-status="fixture"', html)
@@ -439,7 +436,7 @@ class ProviderTests(unittest.TestCase):
             parser.feed(
                 environment.get_template(template).render(
                     provider_settings=settings.get_provider_settings(),
-                    launch_account=None,
+                    launch_profiles={"accounts": [], "defaults": {"chat": None}},
                     acp_session_id="fixture1",
                     api_key="fixture-key",
                 )

@@ -66,20 +66,44 @@ def _load_sessions_map():
     return _read_session_map(SESSIONS_FILE)
 
 
-_archived_lock = threading.Lock()
+_archived_lock = threading.RLock()
+_archive_cache = None
+
+
+def _archive_signature():
+    if not os.path.exists(ARCHIVED_FILE):
+        return None
+    stat = os.stat(ARCHIVED_FILE)
+    return ARCHIVED_FILE, stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
+def _archive_records(records):
+    return {
+        sid: record.copy() if isinstance(record, dict) else record
+        for sid, record in records.items()
+    }
 
 
 def _save_archived_map(archived_map):
+    global _archive_cache
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = ARCHIVED_FILE + ".tmp"
     with open(tmp, "w") as f:
         os.fchmod(f.fileno(), 0o600)
         json.dump(archived_map, f, indent=2)
     os.replace(tmp, ARCHIVED_FILE)
+    _archive_cache = _archive_signature(), _archive_records(archived_map)
 
 
 def _load_archived_map():
-    return _read_session_map(ARCHIVED_FILE)
+    global _archive_cache
+    with _archived_lock:
+        signature = _archive_signature()
+        if signature is None:
+            return {}
+        if _archive_cache is None or _archive_cache[0] != signature:
+            _archive_cache = signature, _read_session_map(ARCHIVED_FILE)
+        return _archive_records(_archive_cache[1])
 
 
 _lineage_lock = threading.Lock()
@@ -1347,7 +1371,7 @@ class ACPManager:
 
     def __init__(self):
         self.sessions = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self.default_on_event = None
         self._reaper_thread = threading.Thread(
             target=self._idle_reaper_loop, daemon=True
@@ -2191,23 +2215,48 @@ class ACPManager:
             session._reloading = True
             session.ready = False
         session.stop()
-        session.profile_id = profile["id"]
-        session.model = model
-        self._save()
-        session.publish_update(
-            {
-                "type": "profile_changed",
-                "profile_id": profile["id"],
-                "profile_name": profile["name"],
-                "model": model,
-            }
-        )
-        session.publish_update({"type": "session_loading"})
-        threading.Thread(
-            target=self._load_existing,
-            args=(session_id, session, session.acp_session_id),
-            daemon=True,
-        ).start()
+        previous = session.profile_id, session.model
+        source = None
+        saved = False
+        try:
+            if session.backend == "opencode" and previous[0] != profile_id:
+                from src.services.provider_profiles import server, copy_session_tree
+
+                source = server(previous[0])
+                tree = copy_session_tree(
+                    source, server(profile_id), session.acp_session_id
+                )
+            with self._lock:
+                session.profile_id = profile["id"]
+                session.model = model
+                try:
+                    self._save()
+                    saved = True
+                finally:
+                    if not saved:
+                        session.profile_id, session.model = previous
+            if source is not None:
+                if source.session_tree(session.acp_session_id) != tree:
+                    raise RuntimeError(
+                        "OpenCode subagents changed during transfer; preserved source history"
+                    )
+                source.request("DELETE", "/api/session/" + session.acp_session_id)
+        finally:
+            if saved:
+                session.publish_update(
+                    {
+                        "type": "profile_changed",
+                        "profile_id": profile["id"],
+                        "profile_name": profile["name"],
+                        "model": model,
+                    }
+                )
+            session.publish_update({"type": "session_loading"})
+            threading.Thread(
+                target=self._load_existing,
+                args=(session_id, session, session.acp_session_id),
+                daemon=True,
+            ).start()
 
     def edit_turn(self, session_id, edits):
         from src.services import turn_edits
@@ -2236,8 +2285,7 @@ class ACPManager:
             session._broadcasting = False
         session.publish_update({"type": "session_loading"})
         try:
-            if session.backend != "opencode":
-                session._stop_process()
+            session._stop_process()
             turn_edits.save(session, edits)
             session.publish_update({"type": "history_edited"})
         finally:
@@ -2392,18 +2440,16 @@ class ACPManager:
             session.publish_update({"type": event})
 
     def list_archived(self):
-        with self._lock:
-            active_ids = tuple(sorted(self.sessions))
         signature = tuple(
             (path, os.stat(path).st_mtime_ns, os.stat(path).st_size)
             if os.path.exists(path)
             else (path, None, None)
-            for path in (ARCHIVED_FILE, LINEAGE_FILE, HISTORY_DIR)
-        ) + (active_ids,)
+            for path in (ARCHIVED_FILE, LINEAGE_FILE)
+        )
         cached = getattr(self, "_archived_listing", None)
         if cached and cached[0] == signature:
             return [dict(item) for item in cached[1]]
-        archived = self._recover_orphans()
+        archived = _load_archived_map()
         items = sorted(
             archived.items(),
             key=lambda x: x[1].get("archived_at", 0),
@@ -2436,7 +2482,6 @@ class ACPManager:
         return result
 
     def restore_session(self, session_id, on_event=None, sleeping=False):
-        self._recover_orphans()
         with _archived_lock:
             archived = _load_archived_map()
             info = archived.get(session_id)
@@ -2456,17 +2501,17 @@ class ACPManager:
         session.context_snapshot = info.get("context_snapshot")
         session.pinned_messages = list(info.get("pinned_messages", []))
         session.model = info.get("model", session.model)
+        session.acp_session_id = acp_id
+        session._reloading = not sleeping
         self._wire_session_callbacks(session)
         with self._lock:
             self.sessions[session_id] = session
         session.publish_update({"type": "session_restored"})
         if sleeping:
-            session.acp_session_id = acp_id
             session._start_on_open = not acp_id
             session._load_history()
             self._save()
         elif can_load:
-            session.acp_session_id = acp_id
             self._save()
             threading.Thread(
                 target=self._load_existing,

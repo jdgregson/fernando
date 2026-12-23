@@ -229,7 +229,7 @@ class NativeACPContextTests(unittest.TestCase):
                 (sessions[0], "alpha", "beta"),
                 (sessions[1], "beta", "alpha"),
             ]:
-                status = session.provider.request(session, "GET", "/mcp")
+                status = session.provider.mcp_status(session)
                 self.assertEqual(set(status), {"fernando-tools"}, status)
                 self.assertEqual(
                     status["fernando-tools"]["status"], "connected", status
@@ -260,9 +260,7 @@ class NativeACPContextTests(unittest.TestCase):
                 self.assertNotIn("beta_probe", tools)
             original_history = copy.deepcopy(sessions[0].history)
             native_id = sessions[0].acp_session_id
-            native_messages = sessions[0].provider.request(
-                sessions[0], "GET", f"/session/{native_id}/message"
-            )
+            native_messages = sessions[0].provider.messages(sessions[0])
             (root / "beta.md").write_text("UPDATED_STEERING_beta")
             manager = acp.ACPManager.__new__(acp.ACPManager)
             manager._lock = threading.Lock()
@@ -281,15 +279,13 @@ class NativeACPContextTests(unittest.TestCase):
             self.assertEqual(
                 sessions[0].history[: len(original_history)], original_history
             )
-            resumed_messages = sessions[0].provider.request(
-                sessions[0], "GET", f"/session/{native_id}/message"
+            resumed_messages = sessions[0].provider.messages(sessions[0])
+            self.assertEqual(
+                [m["id"] for m in resumed_messages],
+                [m["id"] for m in native_messages],
             )
             self.assertEqual(
-                [m["info"]["id"] for m in resumed_messages],
-                [m["info"]["id"] for m in native_messages],
-            )
-            self.assertEqual(
-                set(sessions[0].provider.request(sessions[0], "GET", "/mcp")),
+                set(sessions[0].provider.mcp_status(sessions[0])),
                 {"fernando-tools"},
             )
             sessions[0].ready = True

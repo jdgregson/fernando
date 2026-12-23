@@ -11,6 +11,11 @@ configure_logging()
 
 logger = logging.getLogger("fernando")
 
+if os.environ.get("FERNANDO_ROLE", "runtime") == "runtime":
+    from src.services.opencode_migration import initialize_runtime
+
+    initialize_runtime()
+
 app = create_app()
 
 pty_service.restore_all()

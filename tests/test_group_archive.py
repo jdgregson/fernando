@@ -102,6 +102,8 @@ class GroupArchiveTests(unittest.TestCase):
             for i in range(60)
         ]
         outsider = self.add_session("eeeeeeee", other["id"], native_id="ses_outside")
+        for session in sessions:
+            session.history.append({"type": "user_prompt", "text": "Archive me"})
         groups.move_session_to_group("Shell", group["id"])
         groups.move_session_to_group("notebook:work", group["id"])
         groups.move_session_to_group("chat:old", group["id"])

@@ -43,11 +43,20 @@ def _generate(account, prompt):
                 env.pop(key, None)
             env.update(
                 OPENCODE_CONFIG_CONTENT=json.dumps(config),
-                OPENCODE_DB=directory + "/index.db",
                 XDG_CONFIG_HOME=directory,
                 OPENCODE_DISABLE_PROJECT_CONFIG="1",
+                OPENCODE_DISABLE_CLAUDE_CODE="1",
             )
-            command = [provider.executable, "run", "--format", "json", "--model", model]
+            command = [
+                provider.executable,
+                "run",
+                "--standalone",
+                "--archived",
+                "--format",
+                "json",
+                "--model",
+                model,
+            ]
         elif backend == "kiro":
             env["KIRO_HOME"] = directory
             agents = Path(directory) / "agents"
@@ -102,7 +111,11 @@ def _generate(account, prompt):
             check=True,
         ).stdout
     if backend == "opencode":
-        events = (json.loads(line) for line in output.splitlines() if line.strip())
+        events = [json.loads(line) for line in output.splitlines() if line.strip()]
+        (session_id,) = {event["sessionID"] for event in events}
+        if not re.fullmatch(r"ses_[a-zA-Z0-9_-]+", session_id):
+            raise ValueError("Invalid OpenCode index session")
+        profiles.server(account["id"]).request("DELETE", "/api/session/" + session_id)
         output = "".join(e["part"]["text"] for e in events if e["type"] == "text")
     output = re.sub(r"\x1b\[[0-9;]*m", "", output)
     result = json.loads(output[output.index("{") : output.rindex("}") + 1])

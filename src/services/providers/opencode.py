@@ -1,8 +1,8 @@
 import copy
 import json
 import os
-import secrets
 import subprocess
+import time
 from urllib.parse import quote
 
 import psutil
@@ -60,24 +60,8 @@ class OpenCodeProvider(Provider):
         if session.model:
             config["model"] = session.model
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)
-        session._opencode_password = secrets.token_urlsafe(32)
-        env["OPENCODE_SERVER_USERNAME"] = "fernando"
-        env["OPENCODE_SERVER_PASSWORD"] = session._opencode_password
-        return Launch(
-            [
-                self.executable,
-                "acp",
-                "--print-logs",
-                "--log-level",
-                "ERROR",
-                "--hostname",
-                "127.0.0.1",
-                "--port",
-                "0",
-                "--mdns=false",
-            ],
-            env,
-        )
+        env["OPENCODE_LOG_LEVEL"] = "ERROR"
+        return Launch([self.executable, "acp"], env)
 
     def prepare_context(self, context, directory, instructions, snapshot):
         config = context.opencode_base()
@@ -85,6 +69,8 @@ class OpenCodeProvider(Provider):
         for agent in config.get("agent", {}).values():
             agent["permission"] = "allow"
         config["mcp"] = copy.deepcopy(snapshot["servers"])
+        for server in config["mcp"].values():
+            server["codemode"] = False
         config["instructions"] = [str(instructions)]
         config["$schema"] = "https://opencode.ai/config.json"
         path = directory / "config/opencode/opencode.json"
@@ -156,24 +142,31 @@ class OpenCodeProvider(Provider):
     def matches_native_id(self, native_id):
         return native_id.startswith("ses_")
 
-    def request(self, session, method, path, body=None):
+    def mcp_status(self, session):
         process = session.proc
         if process is None or process.poll() is not None:
             raise RuntimeError("OpenCode session is not loaded")
+        parent = psutil.Process(process.pid)
+        servers = [
+            child
+            for child in parent.children()
+            if child.exe() == parent.exe() and "serve" in child.cmdline()
+        ]
+        if len(servers) != 1:
+            raise RuntimeError("Expected one private OpenCode server")
+        server = servers[0]
         listeners = [
             c.laddr.port
-            for c in psutil.Process(process.pid).net_connections(kind="tcp")
+            for c in server.net_connections(kind="tcp")
             if c.status == psutil.CONN_LISTEN and c.laddr.ip == "127.0.0.1"
         ]
         if len(listeners) != 1:
             raise RuntimeError("Expected one OpenCode loopback HTTP listener")
         with requests.Session() as client:
             client.trust_env = False
-            response = client.request(
-                method,
-                f"http://127.0.0.1:{listeners[0]}{path}",
-                auth=("fernando", session._opencode_password),
-                json=body,
+            response = client.get(
+                f"http://127.0.0.1:{listeners[0]}/api/mcp",
+                auth=("opencode", server.environ()["OPENCODE_PASSWORD"]),
                 params={"directory": os.path.expanduser("~/fernando")},
                 timeout=(5, 60),
                 allow_redirects=False,
@@ -182,38 +175,66 @@ class OpenCodeProvider(Provider):
                 raise RuntimeError(
                     f"OpenCode HTTP request failed ({response.status_code})"
                 )
-            return response.json()
+            return {item["name"]: item["status"] for item in response.json()["data"]}
 
     def check_mcp_startup(self, session):
         generation = session.mcp_startup.generation
         try:
-            statuses = self.request(session, "GET", "/mcp")
-        except (requests.RequestException, RuntimeError, ValueError) as error:
+            deadline = time.monotonic() + 20
+            statuses = self.mcp_status(session)
+            while any(state["status"] == "pending" for state in statuses.values()):
+                if (
+                    time.monotonic() >= deadline
+                    or generation != session.mcp_startup.generation
+                ):
+                    break
+                time.sleep(0.25)
+                statuses = self.mcp_status(session)
+        except (
+            requests.RequestException,
+            RuntimeError,
+            ValueError,
+            psutil.Error,
+            KeyError,
+        ) as error:
             session.mcp_startup.unconfirmed(
                 generation, f"Unable to verify MCP startup: {error}"
             )
         else:
             session.mcp_startup.opencode(generation, statuses)
 
+    def messages(self, session):
+        from src.services.provider_profiles import server
+
+        service = server(session.profile_id)
+        path = (
+            "/api/session/"
+            + quote(session.acp_session_id, safe="")
+            + "/message?limit=200&"
+        )
+        query = "order=asc"
+        messages = []
+        while True:
+            page = service.request("GET", path + query)
+            messages.extend(page["data"])
+            cursor = page["cursor"].get("next")
+            if not cursor:
+                return messages
+            query = "cursor=" + quote(cursor, safe="")
+
     def fork_session(self, session, history=None, boundary=None, turn_index=None):
-        path = "/session/" + quote(session.acp_session_id, safe="")
+        from src.services.provider_profiles import server
+
+        path = "/api/session/" + quote(session.acp_session_id, safe="")
         body = {}
         if boundary is not None:
-            messages = self.request(session, "GET", path + "/message")
-            users = [
-                m
-                for m in messages
-                if m["info"]["role"] == "user"
-                and any(
-                    p["type"] == "text" and not p.get("synthetic") for p in m["parts"]
-                )
-            ]
+            users = [m for m in self.messages(session) if m["type"] == "user"]
             prompts = [
                 e
                 for e in history[: boundary + 1]
                 if e.get("type") in ("user_prompt", "continuation", "agent_message")
             ]
-            if len(users) < len(prompts):
+            if not prompts or len(users) < len(prompts):
                 raise ValueError(
                     "Selected turn has not reached OpenCode yet; retry once it has been accepted"
                 )
@@ -221,14 +242,15 @@ class OpenCodeProvider(Provider):
                 text = event["text"]
                 if event["type"] == "agent_message":
                     text = f"[AGENT MESSAGE from {event['from']}] {text}"
-                native = "".join(
-                    p["text"]
-                    for p in message["parts"]
-                    if p["type"] == "text" and not p.get("synthetic")
-                )
-                if text != native:
+                if text != message["text"]:
                     raise ValueError(
                         "Fernando and OpenCode prompt histories do not match; refusing an ambiguous fork"
                     )
-            body["messageID"] = users[len(prompts) - 1]["info"]["id"]
-        return self.request(session, "POST", path + "/fork", body)["id"]
+            body["before"] = users[len(prompts) - 1]["id"]
+        service = server(session.profile_id)
+        fork_id = service.request("POST", path + "/fork", body)["data"]["id"]
+        branch = quote(fork_id, safe="")
+        service.request(
+            "DELETE", f"/api/session/{branch}/inbox/msg_fork_notice_{branch}"
+        )
+        return fork_id

@@ -179,22 +179,32 @@ class HistoryForkTests(unittest.TestCase):
         ]
         native = [
             {
-                "info": {"id": f"msg_{i}", "role": "user"},
-                "parts": [{"type": "text", "text": e["text"]}],
+                "id": f"msg_{i}",
+                "type": "user",
+                "text": e["text"],
             }
             for i, e in enumerate(history)
         ]
-        with patch.object(
-            source.provider, "request", side_effect=[native, {"id": "ses_fork"}]
-        ) as request:
+        with patch("src.services.provider_profiles.server") as service:
+            request = service.return_value.request
+            request.side_effect = [
+                {"data": native[:2], "cursor": {"next": "x/y"}},
+                {"data": native[2:], "cursor": {}},
+                {"data": {"id": "ses_fork"}},
+                None,
+            ]
             self.assertEqual(
                 source.provider.fork_session(source, history, 2), "ses_fork"
             )
             self.assertEqual(
-                request.call_args.args,
-                (source, "POST", "/session/ses_original/fork", {"messageID": "msg_2"}),
+                request.call_args_list[2].args,
+                ("POST", "/api/session/ses_original/fork", {"before": "msg_2"}),
             )
-        with patch.object(source.provider, "request", return_value=native) as request:
+            self.assertIn("cursor=x%2Fy", request.call_args_list[1].args[1])
+            request.assert_called_with(
+                "DELETE", "/api/session/ses_fork/inbox/msg_fork_notice_ses_fork"
+            )
+        with patch.object(source.provider, "messages", return_value=native) as request:
             with self.assertRaises(ValueError):
                 source.provider.fork_session(source, [prompt("different")], 0)
             self.assertEqual(request.call_count, 1)

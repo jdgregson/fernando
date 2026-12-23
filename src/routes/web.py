@@ -2323,7 +2323,7 @@ def api_openai_quota():
 
     if not auth_data:
         return (
-            json.dumps({"error": "OpenCode auth.json not found"}),
+            json.dumps({"error": "No active OpenCode credential"}),
             404,
             {"Content-Type": "application/json"},
         )
@@ -2343,7 +2343,7 @@ def api_openai_quota():
         )
 
     access_token = openai_auth["access"]
-    account_id = openai_auth.get("accountId")
+    account_id = openai_auth.get("metadata", {}).get("accountID")
 
     headers = {
         "Authorization": f"Bearer {access_token}",

@@ -203,9 +203,13 @@ function switchToActive() {
   document
     .querySelectorAll("#sessionList > .new-group-btn")
     .forEach((el) => (el.style.display = ""));
-  document.querySelectorAll(".archived-item").forEach((el) => el.remove());
-  document.querySelectorAll(".archived-group").forEach((el) => el.remove());
-  renderArchivedChats.key = null;
+  const archive = document.createDocumentFragment();
+  document
+    .querySelectorAll(
+      "#sessionList > .archived-item, #sessionList > .archived-group",
+    )
+    .forEach((el) => archive.appendChild(el));
+  renderArchivedChats.saved = archive;
   if (_cachedData)
     updateSessionList(_cachedSessions, _cachedChatSessions, _cachedData);
   filterArchived();
@@ -218,7 +222,6 @@ function switchToArchived() {
   document.getElementById("switchLabelArchived").classList.add("active");
   const search = document.getElementById("archiveSearch");
   search.placeholder = "Search archived conversations…";
-  filterArchived();
   document
     .querySelectorAll("#sessionList > .session-item:not(.archived-item)")
     .forEach((el) => (el.style.display = "none"));
@@ -228,6 +231,11 @@ function switchToArchived() {
   document
     .querySelectorAll("#sessionList > .new-group-btn")
     .forEach((el) => (el.style.display = "none"));
+  if (renderArchivedChats.saved)
+    document
+      .getElementById("sessionList")
+      .appendChild(renderArchivedChats.saved);
+  filterArchived();
   emitWithCsrf("acp_list_archived");
 }
 function filterArchived() {

@@ -5,7 +5,7 @@ import shutil
 
 
 ROOT = Path(__file__).resolve().parent
-OPENCODE_VERSION = "1.19.3"
+OPENCODE_VERSION = "2.6.7"
 PROVIDERS = {
     "kiro": {
         "command": "kiro-cli",

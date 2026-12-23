@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -60,6 +61,22 @@ class ProfileTests(unittest.TestCase):
     def test_adoption_preserves_bytes_and_only_exposes_metadata(self):
         before = self.auth.read_bytes()
         original_status = profiles.account_status
+        current = Mock()
+        current.request.return_value = {
+            "data": [
+                {
+                    "integrationID": "openai",
+                    "active": True,
+                    "value": {
+                        "type": "oauth",
+                        "access": "fixture-access",
+                        "refresh": "fixture-refresh",
+                        "metadata": {"accountID": "fixture-account"},
+                    },
+                }
+            ]
+        }
+        self.enterContext(patch.object(profiles, "server", return_value=current))
         with patch.object(
             profiles,
             "account_status",
@@ -149,8 +166,11 @@ class ProfileTests(unittest.TestCase):
         profiles.set_default("existing-kiro")
         current = Mock()
         current.request.side_effect = [
-            {"all": [{"id": "openai", "name": "OpenAI"}]},
-            {"openai": [{"type": "oauth"}]},
+            {
+                "data": [
+                    {"id": "openai", "name": "OpenAI", "methods": [{"type": "key"}]}
+                ]
+            },
         ]
         with (
             patch("agent_backends.enabled", return_value=True),
@@ -297,13 +317,15 @@ class ProfileTests(unittest.TestCase):
             profiles.require("existing-kiro")["default_model"], "chosen-model"
         )
 
-    def test_accounts_have_distinct_credentials_and_shared_history(self):
+    def test_accounts_have_distinct_credential_databases(self):
         first = profiles.environment("existing")
         second = profiles.create("Second account")
         other = profiles.environment(second["id"])
         self.assertNotEqual(first["XDG_DATA_HOME"], other["XDG_DATA_HOME"])
-        self.assertEqual(first["OPENCODE_DB"], other["OPENCODE_DB"])
-        self.assertEqual(profiles.credentials(second["id"]), {})
+        self.assertNotEqual(first["OPENCODE_DB"], other["OPENCODE_DB"])
+        with patch.object(profiles, "server") as server:
+            server.return_value.request.return_value = {"data": []}
+            self.assertEqual(profiles.credentials(second["id"]), {})
         self.assertNotIn(
             "fixture-refresh", (profiles.ROOT / "profiles.json").read_text()
         )
@@ -399,7 +421,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(session.model, "openai/test")
                 self.assertEqual(
                     launch.environment["XDG_DATA_HOME"],
-                    profiles.require(expected)["data_home"],
+                    str(profiles.ROOT / "opencode-v2" / expected / "data"),
                 )
 
     def test_launch_rejects_missing_account_without_changing_native_history_or_model(
@@ -438,17 +460,28 @@ class ProfileTests(unittest.TestCase):
         current = Mock()
         current.request.side_effect = [
             {
-                "all": [
+                "data": [
                     {
                         "id": "openai",
                         "name": "OpenAI",
                         "options": {"apiKey": "secret"},
-                        "models": {"test": {"name": "Test", "api": {"key": "secret"}}},
+                        "connections": [{"type": "credential"}],
+                        "methods": [
+                            {"type": "oauth", "id": "device", "label": "Device login"}
+                        ],
                     }
                 ],
-                "connected": ["openai"],
             },
-            {"openai": [{"type": "oauth", "label": "Device login"}]},
+            {
+                "data": [
+                    {
+                        "providerID": "openai",
+                        "id": "test",
+                        "name": "Test",
+                        "settings": {"key": "secret"},
+                    }
+                ]
+            },
         ]
         with patch.object(profiles, "server", return_value=current):
             result = profiles.catalog("existing")
@@ -504,7 +537,15 @@ class ProfileTests(unittest.TestCase):
         session.acp_session_id = "ses_fixture"
         manager.sessions[session.id] = session
         profile = profiles.create("Destination")
+        session.profile_id = "existing"
+        source, target = Mock(), Mock()
+        source.session_tree.return_value = {"ses_fixture": None}
+        target.session_tree.side_effect = [{}, {"ses_fixture": None}]
+        exported = {"data": {"messages": [{"text": "hello"}]}}
+        source.request.side_effect = [exported, None]
+        target.request.side_effect = [{"data": {"id": "ses_fixture"}}, exported]
         with (
+            patch.object(profiles, "server", side_effect=[source, target]),
             patch.object(
                 profiles, "models", return_value={"models": [{"id": "openai/test"}]}
             ),
@@ -515,6 +556,7 @@ class ProfileTests(unittest.TestCase):
         ):
             manager.switch_profile(session.id, profile["id"], "openai/test")
         self.assertEqual(session.profile_id, profile["id"])
+        source.request.assert_called_with("DELETE", "/api/session/ses_fixture")
         self.assertEqual(session.acp_session_id, "ses_fixture")
         self.assertEqual(session.model, "openai/test")
         save.assert_called_once()
@@ -542,15 +584,17 @@ class ProfileTests(unittest.TestCase):
                     profiles.relay_callback("existing", "flow", callback)
             client.assert_not_called()
 
-    def test_cancellation_stops_only_matching_pending_profile_service(self):
+    def test_cancellation_deletes_only_matching_pending_attempt(self):
         profiles.registry()
         current = Mock()
-        current.flow = {"id": "flow", "status": "pending"}
+        current.lock = threading.RLock()
+        current.flow = {"id": "flow", "status": "pending", "attempt": "/attempt"}
         profiles._servers["existing"] = current
         profiles.cancel("existing", "other")
-        current.close.assert_not_called()
+        current.request.assert_not_called()
         profiles.cancel("existing", "flow")
-        current.close.assert_called_once()
+        current.request.assert_called_once_with("DELETE", "/attempt")
+        current.close.assert_not_called()
 
     def test_login_cannot_add_another_provider_to_an_account(self):
         with patch.object(profiles, "server") as server:
