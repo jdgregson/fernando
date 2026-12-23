@@ -330,7 +330,7 @@ paneController.register("group", {
               label.append(box, task.text);
               const row = document.createElement("div"),
                 remove = document.createElement("button");
-              remove.className = "icon-btn";
+              remove.className = "icon-btn danger";
               remove.title = "Delete completed action item";
               remove.setAttribute(
                 "aria-label",

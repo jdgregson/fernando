@@ -36,6 +36,19 @@ function loadAutomationRules() {
   emitWithCsrf("automation_list_rules");
 }
 
+function automationDetails(entries) {
+  const rows = entries.filter(
+    ([, value]) => value !== undefined && value !== null && value !== "",
+  );
+  if (!rows.length) return "";
+  return `<dl class="modal-fields aligned">${rows
+    .map(
+      ([label, value]) =>
+        `<div class="modal-field"><dt>${label}</dt><dd>${escapeHtml(String(value))}</dd></div>`,
+    )
+    .join("")}</dl>`;
+}
+
 socket.on("automation_rules", (data) => {
   const list = document.getElementById("automationRulesList");
   const rules = data.rules;
@@ -49,38 +62,42 @@ socket.on("automation_rules", (data) => {
       const trigger = r.trigger || {};
       const badges = [];
       badges.push(
-        `<span class="sa-badge ${r.enabled ? (trigger.type === "inbound" ? "running" : "scheduled") : ""}">${trigger.type || "?"}</span>`,
+        `<span class="sa-badge ${r.enabled ? (trigger.type === "inbound" ? "running" : "scheduled") : ""}">${escapeHtml(trigger.type || "?")}</span>`,
       );
       if (r.created_by === "agent")
         badges.push('<span class="sa-badge agent">agent</span>');
       if (r.fire_once)
         badges.push('<span class="sa-badge scheduled">once</span>');
-      const details = [];
-      if (trigger.from) details.push("from: " + escapeHtml(trigger.from));
-      if (trigger.type === "inbound" && r.action !== "drop")
-        details.push(
-          "account: " + escapeHtml(r.profile_id || "Subagents default"),
-        );
-      if (trigger.subject_contains)
-        details.push("subj: " + escapeHtml(trigger.subject_contains));
-      if (trigger.body_contains)
-        details.push("body: " + escapeHtml(trigger.body_contains));
-      if (trigger.cron) details.push("cron: " + escapeHtml(trigger.cron));
-      if (trigger.at) details.push("at: " + escapeHtml(trigger.at));
+      const details = automationDetails([
+        ["From", trigger.from],
+        [
+          "Account",
+          trigger.type === "inbound" && r.action !== "drop"
+            ? r.profile_id || "Subagents default"
+            : null,
+        ],
+        ["Subject contains", trigger.subject_contains],
+        ["Body contains", trigger.body_contains],
+        ["Cron", trigger.cron],
+        ["Start time", trigger.at],
+        ["Purpose", r.purpose],
+        ["Task", r.task?.substring(0, 200)],
+        [
+          "Expires",
+          r.expires_at ? new Date(r.expires_at).toLocaleString() : null,
+        ],
+      ]);
       return `
-        <div class="subagent-card">
-            <div class="sa-header">
-                <span class="sa-id">${escapeHtml(r.name || r.id)}</span>
-                <span class="sa-badges">${badges.join(" ")}</span>
-            </div>
-            <div class="sa-meta">${details.join(" · ") || "any"}</div>
-            ${r.purpose ? `<div class="sa-meta">purpose: ${escapeHtml(r.purpose)}</div>` : ""}
-            ${trigger.type === "inbound" && r.created_by === "owner" ? `<label class="auto-check"><input type="checkbox" ${r.allow_chat_targeting ? "checked" : ""} onchange="setRuleChatTargeting('${escapeHtml(r.id)}', this.checked)">Allow subject chat targeting</label><div class="sa-meta">Matching senders can route [chat:1234abcd] to any existing chat whose ID they know. Busy chats queue messages.</div>` : ""}
-            ${r.task ? `<div class="sa-task">${escapeHtml(r.task.substring(0, 200))}</div>` : ""}
-            ${r.expires_at ? `<div class="sa-meta">expires: ${new Date(r.expires_at).toLocaleString()}</div>` : ""}
-            <div class="sa-actions">
+        <div class="modal-section">
+            <div class="modal-heading"><div class="modal-check">
+                <h3>${escapeHtml(r.name || r.id)}</h3>
+                <div class="sa-badges">${badges.join(" ")}</div>
+            </div></div>
+            ${details || "<p>Any</p>"}
+            ${trigger.type === "inbound" && r.created_by === "owner" ? `<div class="modal-field"><label><input type="checkbox" ${r.allow_chat_targeting ? "checked" : ""} onchange="setRuleChatTargeting('${escapeHtml(r.id)}', this.checked)">Allow subject chat targeting</label><p>Matching senders can route [chat:1234abcd] to any existing chat whose ID they know. Busy chats queue messages.</p></div>` : ""}
+            <div class="modal-actions">
+                <button class="sa-btn sa-btn-danger danger" onclick="deleteAutomationRule('${escapeHtml(r.id)}')">Delete</button>
                 <button class="sa-btn" onclick="toggleAutomationRule('${escapeHtml(r.id)}', ${!r.enabled})">${r.enabled ? "Disable" : "Enable"}</button>
-                <button class="sa-btn sa-btn-danger" onclick="deleteAutomationRule('${escapeHtml(r.id)}')">Delete</button>
             </div>
         </div>`;
     })
@@ -115,48 +132,48 @@ socket.on("automation_error", (data) => {
 
 function updateTriggerFields() {
   const type = document.getElementById("autoTriggerType").value;
-  const c = document.getElementById("autoTriggerFields");
+  const trigger = document.getElementById("autoTriggerFields");
+  const action = document.getElementById("autoRuleAction");
+  trigger.replaceChildren();
   if (type === "inbound") {
-    c.innerHTML = `
-            <label class="sa-form-label" for="autoSource">Source</label>
-            <select id="autoSource" class="sa-input"><option value="microsoft365">Microsoft 365 Inbox</option></select>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">From (email or domain)</label>
+    trigger.innerHTML = `
+            <div class="modal-field">
+                <label for="autoSource">Source</label>
+                <select id="autoSource" class="sa-input"><option value="microsoft365">Microsoft 365 Inbox</option></select>
+            </div>
+            <div class="modal-field">
+                <label for="autoFrom">From (email or domain)</label>
                 <input type="text" id="autoFrom" class="sa-input">
             </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Subject contains (optional)</label>
+            <div class="modal-field">
+                <label for="autoSubject">Subject contains <span>(optional)</span></label>
                 <input type="text" id="autoSubject" class="sa-input">
             </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Body contains (optional)</label>
+            <div class="modal-field">
+                <label for="autoBody">Body contains <span>(optional)</span></label>
                 <input type="text" id="autoBody" class="sa-input">
-            </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Purpose</label>
+            </div>`;
+    action.innerHTML = `
+            <div class="modal-heading"><h3>Message handling</h3></div>
+            <div class="modal-field">
+                <label for="autoPurpose">Purpose</label>
                 <input type="text" id="autoPurpose" class="sa-input" placeholder="e.g. Summarize GitHub PR notifications">
             </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Action</label>
+            <div class="modal-field">
+                <label for="autoAction">Action</label>
                 <select id="autoAction" class="sa-input">
                     <option value="dispatch">Dispatch (notify agent to read email)</option>
                     <option value="summary">Summary (metadata only)</option>
                     <option value="drop">Drop</option>
                 </select>
             </div>
-            <div class="auto-check">
-                <input type="checkbox" id="autoFireOnce">
-                <label for="autoFireOnce">Fire once</label>
+            <label><input type="checkbox" id="autoFireOnce">Fire once</label>
+            <div class="modal-field">
+                <label><input type="checkbox" id="autoChatTargeting" aria-describedby="autoTargetHelp">Allow subject chat targeting</label>
+                <p id="autoTargetHelp">Matching senders can route subjects containing [chat:1234abcd] to any existing chat whose ID they know. Busy chats queue messages. The rule must match; the token does not bypass rules.</p>
             </div>
-            <div class="auto-check" style="margin-top:14px">
-                <input type="checkbox" id="autoChatTargeting">
-                <label for="autoChatTargeting">Allow subject chat targeting</label>
-            </div>
-            <div class="sa-meta">
-                Matching senders can route subjects containing [chat:1234abcd] to any existing chat whose ID they know. Busy chats queue messages. The rule must match; the token does not bypass rules.
-            </div>
-            <div style="margin-top:14px">
-                <label class="sa-form-label" for="autoBackend">Agent account</label>
+            <div class="modal-field">
+                <label for="autoBackend">Agent account</label>
                 <select id="autoBackend" class="sa-input"></select>
             </div>`;
     const accounts = document.getElementById("autoBackend");
@@ -178,31 +195,37 @@ function updateTriggerFields() {
           );
       })
       .catch((error) => showAlert(error.message));
-  } else if (type === "schedule") {
-    c.innerHTML = `
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Task</label>
-                <textarea id="autoTask" class="sa-input sa-textarea"></textarea>
-            </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Schedule type</label>
+  } else {
+    action.innerHTML = `
+            <div class="modal-heading"><h3>Instructions</h3></div>
+            <div class="modal-field">
+                <label for="autoTask">Task</label>
+                <textarea id="autoTask" class="sa-input" rows="4"></textarea>
+            </div>`;
+    if (type === "schedule") {
+      trigger.insertAdjacentHTML(
+        "beforeend",
+        `
+            <div class="modal-field">
+                <label for="autoSchedType">Schedule type</label>
                 <select id="autoSchedType" class="sa-input" onchange="updateSchedInput()">
                     <option value="at">At specific time</option>
                     <option value="every">Recurring</option>
                 </select>
             </div>
-            <div id="autoSchedFields"></div>`;
-    updateSchedInput();
-  } else {
-    c.innerHTML = `
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Task</label>
-                <textarea id="autoTask" class="sa-input sa-textarea"></textarea>
-            </div>
-            <div style="margin-bottom:14px">
-                <label class="sa-form-label">Context file (optional)</label>
+            <div id="autoSchedFields" class="modal-field"></div>`,
+      );
+      updateSchedInput();
+    } else {
+      action.insertAdjacentHTML(
+        "beforeend",
+        `
+            <div class="modal-field">
+                <label for="autoContext">Context file <span>(optional)</span></label>
                 <input type="text" id="autoContext" class="sa-input">
-            </div>`;
+            </div>`,
+      );
+    }
   }
 }
 
@@ -211,9 +234,9 @@ function updateSchedInput() {
   const c = document.getElementById("autoSchedFields");
   if (type === "at") {
     c.innerHTML =
-      '<input type="time" id="autoSchedTime" class="sa-input" style="margin-top:8px">';
+      '<label for="autoSchedTime">Start time</label><input type="time" id="autoSchedTime" class="sa-input">';
   } else {
-    c.innerHTML = `<select id="autoSchedInterval" class="sa-input" style="margin-top:8px">
+    c.innerHTML = `<label for="autoSchedInterval">Interval</label><select id="autoSchedInterval" class="sa-input">
             <option value="minute">Every minute</option>
             <option value="5 minutes">Every 5 minutes</option>
             <option value="15 minutes">Every 15 minutes</option>
@@ -315,18 +338,20 @@ socket.on("subagents_list", (data) => {
                 ? "scheduled"
                 : "";
       return `
-        <div class="subagent-card">
-            <div class="sa-header">
-                <span class="sa-id">${escapeHtml(s.task_id)}</span>
-                <span class="sa-badge ${statusClass}">${escapeHtml(s.status)}${s.progress > 0 ? " " + s.progress + "%" : ""}</span>
-            </div>
-            <div class="sa-task">${escapeHtml(s.task || "")}</div>
-            ${s.schedule ? `<div class="sa-schedule"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M10 5v5l3 2"/></svg>${escapeHtml(s.schedule)}</div>` : ""}
-            ${s.current_step ? `<div class="sa-meta">${escapeHtml(s.current_step)}</div>` : ""}
-            <div class="sa-actions">
+        <div class="modal-section">
+            <div class="modal-heading"><div class="modal-check">
+                <h3>${escapeHtml(s.task_id)}</h3>
+                <span class="sa-badge ${statusClass}">${escapeHtml(s.status)}${s.progress > 0 ? " " + Number(s.progress) + "%" : ""}</span>
+            </div></div>
+            ${automationDetails([
+              ["Task", s.task],
+              ["Schedule", s.schedule],
+              ["Current step", s.current_step],
+            ])}
+            <div class="modal-actions">
+                <button class="sa-btn sa-btn-danger danger" onclick="deleteSubagent('${escapeHtml(s.task_id)}')">Delete</button>
+                <button class="sa-btn cancel" onclick="terminateSubagent('${escapeHtml(s.task_id)}')">Terminate</button>
                 <button class="sa-btn" onclick="viewSubagent('${escapeHtml(s.task_id)}')">View</button>
-                <button class="sa-btn" onclick="terminateSubagent('${escapeHtml(s.task_id)}')">Terminate</button>
-                <button class="sa-btn sa-btn-danger" onclick="deleteSubagent('${escapeHtml(s.task_id)}')">Delete</button>
             </div>
         </div>`;
     })
@@ -347,23 +372,17 @@ socket.on("subagent_status", (data) => {
         : s.status === "failed"
           ? "failed"
           : "scheduled";
-  const sections = [
-    `<div class="sa-detail-section"><div class="sa-detail-label">Task ID</div><div class="sa-detail-value"><code>${escapeHtml(s.task_id || "")}</code></div></div>`,
-    `<div class="sa-detail-section"><div class="sa-detail-label">Status</div><div class="sa-detail-value"><span class="sa-badge ${statusClass}">${escapeHtml(s.status || "")}</span></div></div>`,
-    `<div class="sa-detail-section"><div class="sa-detail-label">Task</div><div class="sa-detail-value">${escapeHtml(s.task || "")}</div></div>`,
-    s.current_step
-      ? `<div class="sa-detail-section"><div class="sa-detail-label">Current Step</div><div class="sa-detail-value">${escapeHtml(s.current_step)}</div></div>`
-      : "",
-    s.schedule
-      ? `<div class="sa-detail-section"><div class="sa-detail-label">Schedule</div><div class="sa-detail-value">${escapeHtml(s.schedule)}</div></div>`
-      : "",
-    typeof s.progress !== "undefined"
-      ? `<div class="sa-detail-section"><div class="sa-detail-label">Progress</div><div class="sa-detail-value">${s.progress}%</div></div>`
-      : "",
-  ]
-    .filter(Boolean)
-    .join("");
-  document.getElementById("alertMessage").innerHTML = sections;
+  document.getElementById("alertMessage").innerHTML = `
+    <div class="modal-sections"><div class="modal-section">
+      <div class="modal-heading"><div class="modal-check"><h3>Subagent details</h3><span class="sa-badge ${statusClass}">${escapeHtml(s.status || "")}</span></div></div>
+      ${automationDetails([
+        ["Task ID", s.task_id],
+        ["Task", s.task],
+        ["Current step", s.current_step],
+        ["Schedule", s.schedule],
+        ["Progress", s.progress === undefined ? null : `${s.progress}%`],
+      ])}
+    </div></div>`;
   document.getElementById("alertButtons").innerHTML =
     '<button onclick="closeAlert()">Close</button>';
   document.getElementById("alertModal").classList.add("open");
@@ -400,22 +419,23 @@ socket.on("automation_history", (data) => {
     .slice()
     .reverse()
     .map((h) => {
-      const badge =
-        h.trigger_type === "inbound"
-          ? `<span class="sa-badge running">${h.action}</span>`
-          : `<span class="sa-badge scheduled">${h.trigger_type}</span>`;
+      const inbound = h.trigger_type === "inbound";
       return `
-        <div class="auto-history-entry">
-            <div class="auto-history-time">${new Date(h.timestamp).toLocaleString()}</div>
-            <div>
-                ${badge} ${escapeHtml(h.rule_name || h.rule_id)}
-                ${h.message_from ? " — " + escapeHtml(h.message_from) : ""}
-                ${h.message_subject ? " — " + escapeHtml(h.message_subject) : ""}
+        <div class="modal-section">
+            <div class="modal-heading">
+              <div class="modal-check"><h3>${escapeHtml(h.rule_name || h.rule_id)}</h3>
+                <span class="sa-badge ${inbound ? "running" : "scheduled"}">${escapeHtml(inbound ? h.action : h.trigger_type)}</span>
+              </div>
+              <p>${new Date(h.timestamp).toLocaleString()}</p>
             </div>
-            ${h.task_id ? `<div class="sa-meta">subagent: ${escapeHtml(h.task_id)}</div>` : ""}
-            ${h.session_id ? `<div class="sa-meta">chat: ${escapeHtml(h.session_id)}</div>` : ""}
-            ${h.routing ? `<div class="sa-meta">routing: ${escapeHtml(h.routing)}</div>` : ""}
-            ${h.error ? `<div class="sa-meta">error: ${escapeHtml(h.error)}</div>` : ""}
+            ${automationDetails([
+              ["From", h.message_from],
+              ["Subject", h.message_subject],
+              ["Subagent", h.task_id],
+              ["Chat", h.session_id],
+              ["Routing", h.routing],
+              ["Error", h.error],
+            ])}
         </div>`;
     })
     .join("");
@@ -429,35 +449,35 @@ socket.on("automation_meta_policy", (data) => {
   const p = data.policy;
   const actions = p.allowed_actions || [];
   document.getElementById("automationPolicyEditor").innerHTML = `
-        <div style="margin-bottom:14px">
-            <label class="sa-form-label">Allowed actions for agent rules</label>
-            <div class="auto-check-group">
-                <label class="auto-check">
-                    <input type="checkbox" id="mpActionDispatch" ${actions.includes("dispatch") ? "checked" : ""}> dispatch
-                </label>
-                <label class="auto-check">
-                    <input type="checkbox" id="mpActionSummary" ${actions.includes("summary") ? "checked" : ""}> summary
-                </label>
+        <div class="modal-section">
+          <div class="modal-heading"><h3>Agent rules</h3><p>Set permissions and limits for rules created by agents.</p></div>
+          <div class="modal-fields aligned">
+            <div class="modal-field">
+              <span class="modal-field-title" id="mpActions">Allowed actions</span>
+              <div class="auto-check-group" role="group" aria-labelledby="mpActions">
+                <label><input type="checkbox" id="mpActionDispatch" ${actions.includes("dispatch") ? "checked" : ""}>Dispatch</label>
+                <label><input type="checkbox" id="mpActionSummary" ${actions.includes("summary") ? "checked" : ""}>Summary</label>
+              </div>
             </div>
+            <div class="modal-field">
+              <span class="modal-field-title" id="mpDomains">Allowed domains</span>
+              <div id="mpDomainsContainer" role="group" aria-labelledby="mpDomains"></div>
+            </div>
+            <div class="modal-field">
+              <label for="mpTtl">Maximum TTL (hours)</label>
+              <input type="number" id="mpTtl" class="sa-input" value="${Number(p.max_ttl_hours || 72)}">
+            </div>
+            <div class="modal-field">
+              <label for="mpMaxRules">Maximum active rules</label>
+              <input type="number" id="mpMaxRules" class="sa-input" value="${Number(p.max_active_agent_rules || 10)}">
+            </div>
+            <label><input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""}>Require agent rules to fire only once</label>
+          </div>
         </div>
-        <div style="margin-bottom:14px">
-            <label class="sa-form-label">Allowed domains for agent rules</label>
-            <div id="mpDomainsContainer" style="margin-top:6px"></div>
-        </div>
-        <div style="margin-bottom:14px">
-            <label class="sa-form-label">Max TTL (hours) for agent rules</label>
-            <input type="number" id="mpTtl" class="sa-input" value="${p.max_ttl_hours || 72}">
-        </div>
-        <div style="margin-bottom:14px">
-            <label class="sa-form-label">Max active agent rules</label>
-            <input type="number" id="mpMaxRules" class="sa-input" value="${p.max_active_agent_rules || 10}">
-        </div>
-        <div class="auto-check auto-policy-once">
-            <input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""}>
-            <label for="mpFireOnce">Require fire_once for agent rules</label>
-        </div>
-        <button class="sa-btn sa-btn-primary" onclick="saveMetaPolicy()">Save Policy</button>
+        <div class="modal-actions"><button class="sa-btn" onclick="saveMetaPolicy()">Save policy</button></div>
     `;
+  bindNumberStepper(document.getElementById("mpTtl"));
+  bindNumberStepper(document.getElementById("mpMaxRules"));
   _renderDomainInputs(p.allowed_domains || []);
 });
 
@@ -472,11 +492,13 @@ function _renderDomainInputs(domains) {
     inp.type = "text";
     inp.className = "sa-input mp-domain-input";
     inp.value = val;
+    inp.setAttribute("aria-label", "Allowed domain");
     inp.placeholder = "e.g. github.com";
     row.appendChild(inp);
     if (val) {
       const btn = document.createElement("button");
-      btn.className = "icon-btn";
+      btn.className = "icon-btn danger";
+      btn.setAttribute("aria-label", "Remove domain");
       btn.innerHTML =
         '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
       btn.onclick = () => {

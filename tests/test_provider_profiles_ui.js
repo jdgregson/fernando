@@ -190,6 +190,7 @@ function page(methodLabel = "Builder ID") {
   for (const path of [
     "openai-usage.js",
     "model-options.js",
+    "number-stepper.js",
     "provider-profiles.js",
   ]) {
     vm.runInContext(
@@ -239,8 +240,11 @@ test("OpenCode gets one runtime entry and a separate provider selection", async 
     });
   };
   await win.providerProfiles.add();
-  const [runtime, upstream] = win.document.querySelectorAll(".modal select");
-  const save = win.document.querySelector(".template-form-actions button");
+  const form = win.document.querySelector("form.provider-account-editor");
+  assert.equal(form.nextElementSibling.id, "authenticatedProfiles");
+  assert.equal(win.document.querySelector('[role="dialog"]'), null);
+  const [runtime, upstream] = form.querySelectorAll("select");
+  const save = form.querySelector("button[type=submit]");
   assert.deepEqual(
     Array.from(runtime.options, (o) => o.text),
     ["Kiro", "OpenCode", "Claude Code", "AWS · Amazon Bedrock"],
@@ -268,13 +272,45 @@ test("OpenCode gets one runtime entry and a separate provider selection", async 
   upstream.value = "openai";
   upstream.onchange();
   assert.equal(save.textContent, "Sign in");
-  await save.onclick();
+  save.click();
+  await new Promise((resolve) => setImmediate(resolve));
   const creation = requests.find((item) => item.options.method === "POST");
   assert.deepEqual(JSON.parse(creation.options.body), {
     name: "OpenCode · OpenAI",
     backend: "opencode",
     provider: "openai",
   });
+});
+
+test("custom endpoint setup stays in the account form and cancels without a write", async (t) => {
+  const { win } = page();
+  t.after(() => win.close());
+  win.fetch = async (url, options) => {
+    assert.equal(options.method, "GET");
+    assert.equal(url, "/api/provider-profiles/providers");
+    return Response.json({
+      providers: [
+        { backend: "opencode", id: "custom-inference", name: "Custom" },
+      ],
+    });
+  };
+  await win.providerProfiles.add();
+  const [runtime, provider] = win.document.querySelectorAll(
+    ".provider-account-editor select",
+  );
+  runtime.value = "opencode";
+  await runtime.onchange();
+  provider.value = "custom-inference";
+  provider.onchange();
+  runtime.form.requestSubmit();
+  const form = win.document.querySelector("form.provider-account-editor");
+  assert.ok(form.querySelector("input[type=url]"));
+  assert.equal(win.document.querySelector('[role="dialog"]'), null);
+  form.querySelector(".repository-actions button").click();
+  assert.ok(form.querySelector("input[type=password]"));
+  form.querySelector(".modal-actions .cancel").click();
+  assert.equal(form.isConnected, false);
+  assert.equal(win.document.querySelector(".provider-account-editor"), null);
 });
 
 test("Bedrock groups cacheable models first and preserves the saved selection", async (t) => {
@@ -330,7 +366,7 @@ test("Bedrock groups cacheable models first and preserves the saved selection", 
   await win.providerProfiles.render();
   win.document.querySelector('[aria-label="Edit account"]').click();
   await new Promise((resolve) => setImmediate(resolve));
-  check(win.document.querySelector(".modal select"));
+  check(win.document.querySelector(".provider-account-editor select"));
 });
 
 test("Bedrock saves a host profile without credentials", async (t) => {
@@ -364,12 +400,15 @@ test("Bedrock saves a host profile without credentials", async (t) => {
       (b) => b.textContent === label,
     );
   button("Configure").click();
-  const inputs = win.document.querySelectorAll(".modal input");
+  const inputs = win.document.querySelectorAll(
+    "form.provider-account-editor input",
+  );
   assert.equal(inputs.length, 3);
   assert.equal(win.document.querySelector('input[type="password"]'), null);
   inputs[0].value = "work";
   inputs[2].value = "test.one, us.test.two";
-  await button("Save profile").onclick();
+  button("Save profile").click();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(account, {
     name: provider.name,
     backend: "bedrock",
@@ -379,7 +418,10 @@ test("Bedrock saves a host profile without credentials", async (t) => {
     model_ids: ["test.one", "us.test.two"],
   });
   button("Edit AWS profile").click();
-  assert.equal(win.document.querySelector(".modal input").value, "work");
+  assert.equal(
+    win.document.querySelector(".provider-account-editor input").value,
+    "work",
+  );
 });
 
 test("provider rows display account quota inline without opening a modal", async (t) => {
@@ -455,16 +497,17 @@ test("account rows omit unconnected placeholders, internal identifiers and reaut
   );
   const rows = list.querySelectorAll(".context-list-row");
   rows[0].querySelector("button").click();
+  assert.equal(p.win.document.querySelector('[role="dialog"]'), null);
   assert.doesNotMatch(
-    p.win.document.querySelector('[role="dialog"]').textContent,
+    p.win.document.querySelector(".provider-account-editor").textContent,
     /Account identifier|4133a4ad|Sign in again only if/,
   );
-  [...p.win.document.querySelectorAll('[role="dialog"] button')]
-    .find((button) => button.textContent === "Close")
+  [...p.win.document.querySelectorAll(".provider-account-editor button")]
+    .find((button) => button.textContent === "Done")
     .click();
   rows[2].querySelector("button").click();
   assert.doesNotMatch(
-    p.win.document.querySelector('[role="dialog"]').textContent,
+    p.win.document.querySelector(".provider-account-editor").textContent,
     /IAM Identity Center|arn:aws/,
   );
 });
@@ -566,7 +609,7 @@ test("account selection works for each runtime without a provider-within-profile
   }
 });
 
-test("headless login completes while the dialog is dismissed", async (t) => {
+test("headless login completes while the account form is closed", async (t) => {
   const p = page("ChatGPT Pro/Plus (headless)");
   const w = p.win;
   t.after(() => w.close());
@@ -614,7 +657,8 @@ test("adding an account binds its provider once and keeps the sign-in link visib
     provider: "kiro",
     name: "Kiro",
   });
-  const dialog = p.win.document.querySelector('[role="dialog"]');
+  const dialog = p.win.document.querySelector("form.provider-account-editor");
+  assert.equal(p.win.document.querySelector('[role="dialog"]'), null);
   assert.equal(dialog.querySelectorAll("select").length, 1);
   [...dialog.querySelectorAll("button")]
     .find((node) => node.textContent === "Sign in")
@@ -671,7 +715,7 @@ test("account details save on change and stay open without changing a purpose de
   await p.win.providerProfiles.render();
   p.win.document.querySelector(".context-list-row button").click();
   await new Promise((resolve) => setImmediate(resolve));
-  const dialog = p.win.document.querySelector('[role="dialog"]');
+  const dialog = p.win.document.querySelector(".provider-account-editor");
   const model = dialog.querySelector("select");
   assert.equal(model.value, "openai/test");
   assert.equal(
@@ -707,7 +751,7 @@ test("failed model autosave restores the saved selection and permits retry", asy
   await p.win.providerProfiles.render();
   p.win.document.querySelector(".context-list-row button").click();
   await new Promise((resolve) => setImmediate(resolve));
-  const dialog = p.win.document.querySelector('[role="dialog"]');
+  const dialog = p.win.document.querySelector(".provider-account-editor");
   const model = dialog.querySelector("select");
   const fetch = p.win.fetch;
   let finish;

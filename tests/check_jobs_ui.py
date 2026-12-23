@@ -62,6 +62,8 @@ def prepare(destination):
     )
     assets = [
         "js/pane-bridge.js",
+        "js/number-stepper.js",
+        "js/select-touch.js",
         "js/job-panel.js",
     ]
     assets.extend(

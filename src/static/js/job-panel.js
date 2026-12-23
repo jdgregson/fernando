@@ -548,6 +548,7 @@ async function loadDraft(job) {
   document.getElementById("jobName").value = values.name;
   document.getElementById("jobScope").value = values.scope;
   document.getElementById("jobMaxWorkers").value = values.max_workers ?? 5;
+  bindNumberStepper(document.getElementById("jobMaxWorkers"));
   document.getElementById("jobReuseWorkers").checked = !!values.reuse_workers;
   sourceId = values.source_id;
   document.getElementById("jobDocumentName").textContent =

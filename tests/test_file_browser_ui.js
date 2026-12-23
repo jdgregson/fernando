@@ -300,12 +300,12 @@ test("desktop flyout stays open until toggled and heading buttons have vertical 
   const menu = w.win.getComputedStyle($("browserMenu"));
   assert.equal(menu.borderLeftWidth, "1px");
   assert.equal(menu.borderLeftStyle, "solid");
-  assert.equal(menu.borderLeftColor, "var(--ui-border)");
+  assert.equal(menu.borderLeftColor, "var(--ui-divider)");
   assert.equal(
     w.win
       .getComputedStyle(w.doc.documentElement)
-      .getPropertyValue("--ui-border"),
-    "#143151",
+      .getPropertyValue("--ui-divider"),
+    "#283d5b",
   );
   const header = w.doc.querySelector("th");
   assert.equal(w.win.getComputedStyle(header).paddingTop, "4px");

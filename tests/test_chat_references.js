@@ -19,6 +19,7 @@ test("references preserve text, exclude blocks and links, safely resolve names a
   let receive;
   win.bridge = {
     on: (event, callback) => {
+      if (event === "state") callback({ referenceTypes: ["chat"] });
       if (event === "chat-references") receive = callback;
       return () => {};
     },

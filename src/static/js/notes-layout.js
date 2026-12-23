@@ -1,30 +1,31 @@
 (function () {
   var modalEl = null;
 
-  function getModal() {
-    if (modalEl) return modalEl;
+  function createModal() {
+    const host = document.createElement("div");
+    host.id = "f-new-page-modal";
+    const root = host.attachShadow({ mode: "open" });
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "/static/css/ui.css";
     modalEl = document.createElement("div");
-    modalEl.id = "f-new-page-modal";
+    modalEl.dataset.ui = "notes";
+    modalEl.style.display = "none";
     modalEl.innerHTML =
-      '<div class="f-np-backdrop"></div><div class="f-np-card"><div class="f-np-title">New Page</div><input class="f-np-input" type="text" placeholder="Page name" autocomplete="off"><div class="f-np-buttons"><button class="f-np-btn f-np-cancel">Cancel</button><button class="f-np-btn f-np-create">Create</button></div></div>';
+      '<div class="f-np-backdrop"></div><div class="f-np-card"><div class="f-np-title">New Page</div><input class="f-np-input" type="text" placeholder="Page name" autocomplete="off"><div class="alert-modal-buttons"><button class="cancel f-np-cancel">Cancel</button><button class="f-np-create">Create</button></div></div>';
     var style = document.createElement("style");
     style.textContent =
       ".f-np-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9998}" +
       '.f-np-card{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;background:#0d2848;border:1px solid #143151;border-radius:8px;max-width:400px;width:90%;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       ".f-np-title{color:#d4d4d4;font-size:16px;font-weight:600;margin-bottom:16px}" +
       '.f-np-input{width:100%;padding:8px;background:#0a1d35;color:#d4d4d4;border:1px solid #143151;border-radius:4px;font-size:14px;margin-bottom:16px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
-      ".f-np-input:focus{outline:none;border-color:#3465a3}" +
-      ".f-np-buttons{display:flex;gap:10px}" +
-      '.f-np-btn{flex:1;padding:10px;border:1px solid #143151;border-radius:6px;cursor:pointer;font-family:"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color:#fff;font-size:13px}' +
-      ".f-np-create{background:#3465a3}.f-np-create:hover{background:#143151}" +
-      ".f-np-cancel{background:#143151}.f-np-cancel:hover{background:#3465a3}";
-    modalEl.appendChild(style);
-    document.body.appendChild(modalEl);
-    return modalEl;
+      ".f-np-input:focus{outline:none;border-color:#3465a3}";
+    root.append(stylesheet, style, modalEl);
+    document.body.appendChild(host);
   }
 
   function showNewPageModal() {
-    var m = getModal();
+    var m = modalEl;
     m.style.display = "block";
     var input = m.querySelector(".f-np-input");
     input.value = "";
@@ -75,6 +76,7 @@
   function addNewBtn() {
     var actions = document.querySelector(".sb-actions");
     if (!actions || document.getElementById("f-new-btn")) return;
+    if (!modalEl) createModal();
     var btn = document.createElement("button");
     btn.id = "f-new-btn";
     btn.type = "button";

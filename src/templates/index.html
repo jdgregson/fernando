@@ -15,6 +15,8 @@
     <script src="/static/vendor/wterm/wterm.bundle.js?v=0.5.7-20261202"></script>
     <link rel="stylesheet" href="/static/vendor/wterm/wterm.css?v=0.5.7-20261202" />
     <link rel="stylesheet" href="/static/css/ui.css">
+    <script src="/static/js/number-stepper.js"></script>
+    <script defer src="/static/js/select-touch.js"></script>
     <script src="/static/js/chat-header.js"></script>
     <link rel="stylesheet" href="/static/css/metrics.css">
     <link rel="stylesheet" href="/static/css/chat-references.css">
@@ -230,7 +232,7 @@
                 </div>
                 <div class="notebook-actions">
                     <button class="modal-close" style="flex:1" onclick="openSelectedNotebook()">Open</button>
-                    <button class="modal-close" style="flex:1;background:#1e3a5f" onclick="promptCreateNotebook()">+ New</button>
+                    <button class="modal-close" style="flex:1" onclick="promptCreateNotebook()">+ New</button>
                 </div>
                 <button class="modal-close" onclick="closeNotebookPicker()">Cancel</button>
             </div>
@@ -245,7 +247,7 @@
                 <div class="modal-input-hint">Lowercase letters, numbers, hyphens, and underscores only.</div>
                 <div class="notebook-actions">
                     <button class="modal-close" style="flex:1" onclick="submitCreateNotebook()">Create</button>
-                    <button class="modal-close" style="flex:1;background:#1e3a5f" onclick="closeCreateNotebook()">Cancel</button>
+                    <button class="modal-close cancel" style="flex:1" onclick="closeCreateNotebook()">Cancel</button>
                 </div>
             </div>
         </div>
@@ -268,25 +270,42 @@
             </div>
             </div>
             <div class="modal-body">
-                <div class="settings-tab-content active" id="settingsTabGeneral">
-                    <section class="settings-section" aria-labelledby="settingsFilesHeading">
-                    <h3 class="settings-section-title" id="settingsFilesHeading">File browser</h3>
-                    <div class="settings-row">
-                        <label class="settings-label" for="settingsFileView">File browser default view</label>
+                <div class="settings-tab-content active modal-sections" id="settingsTabGeneral">
+                    <div class="modal-pair">
+                    <section class="modal-section" aria-labelledby="settingsFilesHeading">
+                    <div class="modal-heading"><h3 id="settingsFilesHeading">File browser</h3></div>
+                    <div class="modal-fields aligned">
+                    <div class="modal-field">
+                        <label for="settingsFileView">File browser default view</label>
                         <select id="settingsFileView" class="settings-select" onchange="saveFileBrowserSetting('file_browser_view', this.value)">
                             <option value="list">List</option>
                             <option value="tile">Tiles</option>
                         </select>
                     </div>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsFileHidden" onchange="saveFileBrowserSetting('file_browser_hidden', this.checked)">
-                        <label class="settings-label" for="settingsFileHidden">Show hidden files by default</label>
+                    <label for="settingsFileHidden"><input type="checkbox" id="settingsFileHidden" onchange="saveFileBrowserSetting('file_browser_hidden', this.checked)">Show hidden files by default</label>
                     </div>
                     </section>
-                    <section class="settings-section" aria-labelledby="settingsAgentsHeading">
-                    <h3 class="settings-section-title" id="settingsAgentsHeading">Agent sessions</h3>
-                    <div class="settings-row">
-                        <label class="settings-label" for="settingsEffort">Effort level</label>
+                    <section class="modal-section">
+                        <div class="modal-heading"><h3>Chat appearance</h3></div>
+                        <div class="modal-fields aligned">
+                            <div class="modal-field">
+                                <label for="chatMood">Mood</label>
+                                <select class="settings-select" id="chatMood">
+                                    <option value="">None</option>
+                                    <option value="happy">Happy</option>
+                                    <option value="rage">Rage</option>
+                                    <option value="love">Love</option>
+                                </select>
+                            </div>
+                        </div>
+                    </section>
+                    </div>
+                    <div class="modal-pair">
+                    <section class="modal-section" aria-labelledby="settingsAgentsHeading">
+                    <div class="modal-heading"><h3 id="settingsAgentsHeading">Agent sessions</h3></div>
+                    <div class="modal-fields aligned">
+                    <div class="modal-field">
+                        <label for="settingsEffort">Effort level</label>
                         <select id="settingsEffort" class="settings-select" onchange="saveDefaultEffort(this.value)">
                             <option value="max">max</option>
                             <option value="xhigh">xhigh</option>
@@ -295,8 +314,8 @@
                             <option value="low">low</option>
                         </select>
                     </div>
-                    <div class="settings-row">
-                        <label class="settings-label" for="settingsIdleTimeout">Sleep sessions after</label>
+                    <div class="modal-field">
+                        <label for="settingsIdleTimeout">Sleep sessions after</label>
                         <select id="settingsIdleTimeout" class="settings-select" onchange="saveIdleTimeout(this.value)">
                             <option value="300">5 minutes</option>
                             <option value="600">10 minutes</option>
@@ -310,42 +329,19 @@
                             <option value="0">Disabled</option>
                         </select>
                     </div>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsSubagentsCanSpawn" onchange="saveBoolSetting('subagents_can_spawn', this.checked)">
-                        <label class="settings-label" for="settingsSubagentsCanSpawn">Allow subagents to spawn subagents</label>
-                    </div>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsAutoArchiveChats" onchange="saveBoolSetting('auto_archive_sleeping_chats', this.checked)">
-                        <label class="settings-label" for="settingsAutoArchiveChats">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
+                    <label for="settingsSubagentsCanSpawn"><input type="checkbox" id="settingsSubagentsCanSpawn" onchange="saveBoolSetting('subagents_can_spawn', this.checked)">Allow subagents to spawn subagents</label>
+                    <label for="settingsAutoArchiveChats"><input type="checkbox" id="settingsAutoArchiveChats" onchange="saveBoolSetting('auto_archive_sleeping_chats', this.checked)">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
                     </div>
                     </section>
-                    <section class="settings-section" aria-labelledby="settingsDiskCleanupHeading">
-                    <h3 class="settings-section-title" id="settingsDiskCleanupHeading">Disk cleanup</h3>
-                    <p class="mcp-server-desc">Selected cleanups run within a minute of enabling, then once every 24 hours. Cached downloads and build layers may need to be recreated.</p>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsCleanupDockerBuild" data-cleanup-setting="cleanup_docker_build_cache" onchange="saveCleanupSetting(this)">
-                        <label class="settings-label" for="settingsCleanupDockerBuild">Clear unused Docker build cache</label>
-                    </div>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsCleanupDockerImages" data-cleanup-setting="cleanup_docker_dangling_images" onchange="saveCleanupSetting(this)">
-                        <label class="settings-label" for="settingsCleanupDockerImages">Remove dangling Docker images (untagged and unused)</label>
-                    </div>
-                    <div class="settings-row settings-checkbox-row">
-                        <input type="checkbox" id="settingsCleanupPip" data-cleanup-setting="cleanup_pip_cache" onchange="saveCleanupSetting(this)">
-                        <label class="settings-label" for="settingsCleanupPip">Clear pip download and wheel cache</label>
+                    <section class="modal-section" aria-labelledby="settingsDiskCleanupHeading">
+                    <div class="modal-heading"><h3 id="settingsDiskCleanupHeading">Disk cleanup</h3><p>Selected cleanups run within a minute of enabling, then once every 24 hours. Cached downloads and build layers may need to be recreated.</p></div>
+                    <div class="modal-fields aligned">
+                    <label for="settingsCleanupDockerBuild"><input type="checkbox" id="settingsCleanupDockerBuild" data-cleanup-setting="cleanup_docker_build_cache" onchange="saveCleanupSetting(this)">Clear unused Docker build cache</label>
+                    <label for="settingsCleanupDockerImages"><input type="checkbox" id="settingsCleanupDockerImages" data-cleanup-setting="cleanup_docker_dangling_images" onchange="saveCleanupSetting(this)">Remove dangling Docker images (untagged and unused)</label>
+                    <label for="settingsCleanupPip"><input type="checkbox" id="settingsCleanupPip" data-cleanup-setting="cleanup_pip_cache" onchange="saveCleanupSetting(this)">Clear pip download and wheel cache</label>
                     </div>
                     </section>
-                    <section class="settings-section">
-                        <div class="settings-row">
-                            <label class="settings-label" for="chatMood">Mood</label>
-                            <select class="settings-select" id="chatMood">
-                                <option value="">None</option>
-                                <option value="happy">Happy</option>
-                                <option value="rage">Rage</option>
-                                <option value="love">Love</option>
-                            </select>
-                        </div>
-                    </section>
+                    </div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabConnectors">
                     <div id="connectorList" class="settings-table">
@@ -362,66 +358,70 @@
                                 <span class="context-col-meta"><span class="provider-profile-status connected">Connected</span></span>
                                 <span class="context-col-actions repository-controls">
                                     <button class="icon-btn" onclick="showConnector('msEditor')" title="Edit" aria-label="Edit Microsoft 365"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
-                                    <button class="icon-btn" onclick="document.getElementById('msDisconnect').click()" title="Remove" aria-label="Remove Microsoft 365"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                                    <button class="icon-btn danger" onclick="document.getElementById('msDisconnect').click()" title="Remove" aria-label="Remove Microsoft 365"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
                                 </span>
                             </div></template>
                         </div>
                         <div class="settings-add-row"><button class="auth-add-btn" id="connectorAdd" onclick="showConnector('connectorPicker')">+ Add Connector</button></div>
                     </div>
-                    <div id="connectorPicker" class="template-form" hidden>
-                        <label class="settings-label" for="connectorType">Connector type</label>
+                    <div id="connectorPicker" class="modal-sections" hidden>
+                        <div class="modal-section"><div class="modal-heading"><h3>Add connector</h3></div>
+                        <div class="modal-field"><label for="connectorType">Connector type</label>
                         <select class="settings-select" id="connectorType" onchange="if(this.value) msAccess('', this.value === 'apiKey', null, false, this.value === 'sshKey')">
                             <option value="">Choose a connector</option>
                             <option value="msEditor">Microsoft 365</option>
                             <option value="apiKey">API Key</option>
                             <option value="sshKey">SSH Key</option>
-                        </select>
-                        <div class="template-form-actions"><button class="template-btn" onclick="showConnector('connectorList')">Cancel</button></div>
+                        </select></div></div>
+                        <div class="modal-actions"><button class="template-btn" onclick="showConnector('connectorList')">Cancel</button></div>
                     </div>
-                    <form class="template-form" id="msAccess" hidden novalidate>
-                        <h3 class="settings-section-title">Microsoft 365</h3>
-                        <dl id="msIdentity" class="settings-row" hidden>
-                            <dt class="settings-label">Connector name</dt>
-                            <dd id="msIdentityName"></dd>
-                            <dt class="settings-label" id="msAccountLabel">SSH account</dt>
-                            <dd id="msIdentityAccount"></dd>
+                    <form class="modal-sections" id="msAccess" hidden novalidate>
+                        <div class="modal-section"><div class="modal-heading"><h3>Microsoft 365</h3></div>
+                        <dl id="msIdentity" class="modal-fields aligned" hidden>
+                            <div class="modal-field">
+                            <dt>Connector name</dt>
+                            <dd id="msIdentityName"></dd></div>
+                            <div class="modal-field">
+                            <dt id="msAccountLabel">SSH account</dt>
+                            <dd id="msIdentityAccount"></dd></div>
                         </dl>
-                        <div class="settings-row" id="msIdRow">
-                            <label class="settings-label" for="msId">Connector name</label>
-                            <input class="settings-input" id="msId" required spellcheck="false">
+                        <div class="modal-field" id="msIdRow">
+                            <label for="msId">Connector name</label>
+                            <input class="auth-card-input" id="msId" required spellcheck="false">
                         </div>
                         <div id="msAccessError" role="alert"></div>
-                        <div class="settings-row" id="msSshRow" hidden>
-                            <label class="settings-label" for="msSsh">SSH account (user@host)</label>
-                            <input class="settings-input" id="msSsh" spellcheck="false" autocomplete="off">
+                        <div class="modal-field" id="msSshRow" hidden>
+                            <label for="msSsh">SSH account (user@host)</label>
+                            <input class="auth-card-input" id="msSsh" spellcheck="false" autocomplete="off">
                         </div>
-                        <div class="settings-row" id="msKeyRow" hidden>
-                            <label class="settings-label" for="msKey">API key</label>
-                            <input class="settings-input" id="msKey" type="password" autocomplete="off" required disabled>
+                        <div class="modal-field" id="msKeyRow" hidden>
+                            <label for="msKey">API key</label>
+                            <input class="auth-card-input" id="msKey" type="password" autocomplete="off" required disabled>
                         </div>
-                        <div class="settings-row settings-checkbox-row" id="msPolicy">
+                        <div class="modal-check" id="msPolicy">
                             <input type="checkbox" id="msEncrypted" checked>
-                            <label class="settings-label" for="msEncrypted">Encrypt credentials (one-hour unlock)</label>
+                            <label for="msEncrypted">Encrypt credentials (one-hour unlock)</label>
                         </div>
-                        <div class="settings-row" id="msSecret">
-                            <label class="settings-label" for="msPassword">Passphrase (12 characters minimum)</label>
-                            <input class="settings-input" id="msPassword" type="password" autocomplete="off" required minlength="12">
+                        <div class="modal-field" id="msSecret">
+                            <label for="msPassword">Passphrase (12 characters minimum)</label>
+                            <input class="auth-card-input" id="msPassword" type="password" autocomplete="off" required minlength="12">
                         </div>
-                        <div class="settings-row" id="msConfirmRow">
-                            <label class="settings-label" for="msConfirm">Confirm passphrase</label>
-                            <input class="settings-input" id="msConfirm" type="password" autocomplete="new-password" required minlength="12">
+                        <div class="modal-field" id="msConfirmRow">
+                            <label for="msConfirm">Confirm passphrase</label>
+                            <input class="auth-card-input" id="msConfirm" type="password" autocomplete="new-password" required minlength="12">
                         </div>
-                        <div class="settings-row" id="msSkipHostRow" hidden>
-                            <label class="settings-checkbox-row"><input type="checkbox" id="msSkipHost"><span class="settings-label">Skip host key verification for this connector</span></label>
+                        <div class="modal-field" id="msSkipHostRow" hidden>
+                            <label><input type="checkbox" id="msSkipHost"><span>Skip host key verification for this connector</span></label>
                         </div>
-                        <div class="template-form-actions">
+                        </div>
+                        <div class="modal-actions">
                             <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
                             <button class="auth-add-btn" id="msProceed">Continue</button>
                         </div>
                     </form>
-                    <section id="msEditor" class="template-form" hidden>
-                        <h3 class="settings-section-title">Microsoft 365</h3>
-                        <div class="settings-row">
+                    <section id="msEditor" class="modal-sections" hidden>
+                        <div class="modal-section"><div class="modal-heading"><h3>Microsoft 365</h3></div>
+                        <div class="modal-field">
                             <p class="context-item-name" id="msStatus" role="status"></p>
                             <div id="msDefaultRow" hidden>
                                 <button type="button" class="template-btn" id="msDefault"></button>
@@ -432,21 +432,21 @@
                                 <dl class="context-item-desc"></dl>
                             </details>
                         </div>
-                        <form id="msConnect">
-                            <div class="settings-row">
-                                <label for="msMethod" class="settings-label">Sign-in method</label>
-                                <select id="msMethod" class="settings-input" style="width:100%">
+                        <form id="msConnect" class="modal-fields">
+                            <div class="modal-field">
+                                <label for="msMethod">Sign-in method</label>
+                                <select id="msMethod" class="settings-select">
                                     <option value="device">Device code</option>
                                     <option value="browser">Browser (PKCE)</option>
                                 </select>
                             </div>
-                            <div class="settings-row">
-                                <label for="msTenant" class="settings-label">Tenant ID</label>
-                                <input class="settings-input" style="width:100%;text-align:left" id="msTenant" required maxlength="36">
+                            <div class="modal-field">
+                                <label for="msTenant">Tenant ID</label>
+                                <input class="auth-card-input" id="msTenant" required maxlength="36">
                             </div>
-                            <div class="settings-row">
-                                <label for="msClient" class="settings-label">Client ID</label>
-                                <input class="settings-input" style="width:100%;text-align:left" id="msClient" required maxlength="36">
+                            <div class="modal-field">
+                                <label for="msClient">Client ID</label>
+                                <input class="auth-card-input" id="msClient" required maxlength="36">
                             </div>
                             <p class="context-item-desc">Get both IDs from your Microsoft 365 administrator. <a style="color:inherit" href="/static/microsoft365.html" target="_blank" rel="noopener">Administrator setup</a></p>
                             <div id="msBrowser" hidden style="overflow-wrap:anywhere">
@@ -454,7 +454,7 @@
                                 <p id="msRedirect" class="context-item-desc"></p>
                                 <a id="msLogin" hidden target="_blank" rel="noopener noreferrer" style="color:inherit">Open Microsoft sign-in</a>
                             </div>
-                            <div class="template-form-actions" style="flex-wrap:wrap">
+                            <div class="modal-actions">
                                 <button hidden type="button" class="template-btn danger" style="margin-right:auto" id="msDisconnect" onclick="if(confirm('Disconnect Microsoft 365 for all agents and automation on this instance?')) microsoftAction('disconnect')">Disconnect</button>
                                 <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
                                 <button class="auth-add-btn" id="msStart">Continue</button>
@@ -462,106 +462,94 @@
                         </form>
                         <div id="msDevice" hidden>
                             <p class="context-item-name">Enter <strong id="msCode"></strong> at Microsoft. Only enter a code you requested here.</p>
-                            <div class="template-form-actions">
+                            <div class="modal-actions">
                                 <button class="template-btn" onclick="microsoftAction('cancel')">Cancel</button>
                                 <a class="auth-add-btn" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer">Open Microsoft sign-in</a>
                             </div>
                         </div>
+                    </div>
                     </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">
                     <div id="authenticatedProfiles"></div>
                     <button class="modal-close" onclick="providerProfiles.add()">+ Add account</button>
-                    <section class="settings-section account-defaults-section">
-                        <h3 class="settings-section-title">Default accounts</h3>
-                        <div id="accountLaunchDefaults" class="account-launch-defaults"></div>
-                    </section>
-                    <section class="settings-section">
-                    <h3 class="settings-section-title">Agent runtimes</h3>
-                    <div class="account-launch-defaults">
-                    {% for provider in provider_settings.providers %}
-                    <div class="repository-field">
-                        <span class="settings-label">{{ provider.name }}</span>
-                        <span class="settings-runtime-control">
-                            <label class="settings-runtime-activation" for="provider-{{ provider.id }}">
-                            <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}>
-                            <span>Activated</span>
-                            </label>
-                            <span class="mcp-server-desc settings-runtime-installation" data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</span>
-                        </span>
+                    <div class="modal-sections account-defaults-section">
+                      <div class="modal-pair">
+                        <section class="modal-section">
+                            <div class="modal-heading"><h3>Default accounts</h3><p>Choose which account Fernando uses for each kind of work.</p></div>
+                            <div id="accountLaunchDefaults" class="modal-fields aligned"></div>
+                        </section>
+                        <section class="modal-section">
+                            <div class="modal-heading"><h3>Agent runtimes</h3></div>
+                            <div class="modal-fields">
+                            {% for provider in provider_settings.providers %}
+                                <div class="modal-check">
+                                    <label for="provider-{{ provider.id }}">
+                                        <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}>{{ provider.name }}
+                                    </label>
+                                    <span data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</span>
+                                </div>
+                            {% endfor %}
+                            </div>
+                        </section>
+                      </div>
                     </div>
-                    {% endfor %}
-                    </div>
-                    </section>
                 </div>
                 <div class="settings-tab-content" id="settingsTabMcp">
-                    <div id="mcpServerList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
+                    <div id="mcpServerList" class="settings-table" style="color:var(--ui-secondary);font-size:13px;">Loading...</div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabTemplates">
-                    <div id="templatesList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
+                    <div id="templatesList" class="settings-table" style="color:var(--ui-secondary);font-size:13px;">Loading...</div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabSteering">
-                    <div id="steeringList" class="settings-table" style="color:#8899aa;font-size:13px;">Loading...</div>
+                    <div id="steeringList" class="settings-table" style="color:var(--ui-secondary);font-size:13px;">Loading...</div>
                 </div>
                 <div class="settings-tab-content" id="settingsTabMetrics"></div>
                 <div class="settings-tab-content" id="settingsTabRepositories">
                     <div id="repositoryMessage" role="status"></div>
                     <div id="repositoryList" class="settings-table">Loading...</div>
                 </div>
-                <div class="settings-tab-content" id="settingsTabHealth">
-                    <div style="color:#8899aa;font-size:12px;margin-bottom:12px;">Configure when health indicators show warning (yellow) and critical (red) states.</div>
-                    <div class="health-threshold-group">
-                        <div class="health-threshold-title">Memory</div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthMemWarning">Warning at</label>
-                            <input type="number" id="healthMemWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_memory_warning', this.value)"><span class="settings-unit">%</span>
+                <div class="settings-tab-content modal-sections" id="settingsTabHealth">
+                  <div class="modal-pair">
+                    <section class="modal-section">
+                        <div class="modal-heading"><h3>Health thresholds</h3><p>Configure when health indicators show warning (yellow) and critical (red) states.</p></div>
+                        <div class="modal-fields">
+                            <div class="modal-field">
+                                <h4 class="modal-field-title">Memory</h4>
+                                <div class="modal-measures">
+                                    <div class="modal-measure"><label for="healthMemWarning">Warning</label><input type="number" id="healthMemWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_memory_warning', this.value)">%</div>
+                                    <div class="modal-measure"><label for="healthMemCritical">Critical</label><input type="number" id="healthMemCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_memory_critical', this.value)">%</div>
+                                </div>
+                            </div>
+                            <div class="modal-field">
+                                <h4 class="modal-field-title">Disk</h4>
+                                <div class="modal-measures">
+                                    <div class="modal-measure"><label for="healthDiskWarning">Warning</label><input type="number" id="healthDiskWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_disk_warning', this.value)">%</div>
+                                    <div class="modal-measure"><label for="healthDiskCritical">Critical</label><input type="number" id="healthDiskCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_disk_critical', this.value)">%</div>
+                                </div>
+                            </div>
+                            <div class="modal-field">
+                                <h4 class="modal-field-title">CPU</h4>
+                                <div class="modal-measures">
+                                    <div class="modal-measure"><label for="healthCpuWarning">Warning</label><input type="number" id="healthCpuWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_cpu_warning', this.value)">%</div>
+                                    <div class="modal-measure"><label for="healthCpuCritical">Critical</label><input type="number" id="healthCpuCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_cpu_critical', this.value)">%</div>
+                                </div>
+                            </div>
+                            <div class="modal-field">
+                                <h4 class="modal-field-title">Load (per core)</h4>
+                                <div class="modal-measures">
+                                    <div class="modal-measure"><label for="healthLoadWarning">Warning</label><input type="number" id="healthLoadWarning" class="settings-input" min="0" max="10" step="0.1" onchange="saveHealthThreshold('health_load_warning', this.value)"></div>
+                                    <div class="modal-measure"><label for="healthLoadCritical">Critical</label><input type="number" id="healthLoadCritical" class="settings-input" min="0" max="10" step="0.1" onchange="saveHealthThreshold('health_load_critical', this.value)"></div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthMemCritical">Critical at</label>
-                            <input type="number" id="healthMemCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_memory_critical', this.value)"><span class="settings-unit">%</span>
-                        </div>
-                    </div>
-                    <div class="health-threshold-group">
-                        <div class="health-threshold-title">Disk</div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthDiskWarning">Warning at</label>
-                            <input type="number" id="healthDiskWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_disk_warning', this.value)"><span class="settings-unit">%</span>
-                        </div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthDiskCritical">Critical at</label>
-                            <input type="number" id="healthDiskCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_disk_critical', this.value)"><span class="settings-unit">%</span>
-                        </div>
-                    </div>
-                    <div class="health-threshold-group">
-                        <div class="health-threshold-title">CPU</div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthCpuWarning">Warning at</label>
-                            <input type="number" id="healthCpuWarning" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_cpu_warning', this.value)"><span class="settings-unit">%</span>
-                        </div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthCpuCritical">Critical at</label>
-                            <input type="number" id="healthCpuCritical" class="settings-input" min="0" max="100" onchange="saveHealthThreshold('health_cpu_critical', this.value)"><span class="settings-unit">%</span>
-                        </div>
-                    </div>
-                    <div class="health-threshold-group">
-                        <div class="health-threshold-title">Load (per core)</div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthLoadWarning">Warning at</label>
-                            <input type="number" id="healthLoadWarning" class="settings-input" min="0" max="10" step="0.1" onchange="saveHealthThreshold('health_load_warning', this.value)">
-                        </div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthLoadCritical">Critical at</label>
-                            <input type="number" id="healthLoadCritical" class="settings-input" min="0" max="10" step="0.1" onchange="saveHealthThreshold('health_load_critical', this.value)">
-                        </div>
-                    </div>
-                    <div class="health-threshold-group">
-                        <div class="health-threshold-title">Miscellaneous</div>
-                        <div class="settings-row">
-                            <label class="settings-label" for="healthDefenderEnabled">Enable Microsoft Defender integration</label>
-                            <input type="checkbox" id="healthDefenderEnabled" onchange="saveDefenderIntegration(this)">
-                        </div>
-                        <div id="healthDefenderTargets" hidden></div>
-                    </div>
+                    </section>
+                    <section class="modal-section">
+                        <div class="modal-heading"><h3>Microsoft Defender</h3></div>
+                        <label for="healthDefenderEnabled"><input type="checkbox" id="healthDefenderEnabled" onchange="saveDefenderIntegration(this)">Enable Microsoft Defender integration</label>
+                        <div id="healthDefenderTargets" class="modal-fields aligned" hidden></div>
+                    </section>
+                  </div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -640,33 +628,39 @@
         </div>
         <div class="modal-body">
             <div class="auto-tab-content active" id="autoTabRules">
-                <button class="sa-btn sa-btn-primary auto-add-rule" onclick="switchAutoTab('create',document.getElementById('autoCreateTab'))">Add rule</button>
-                <div id="automationRulesList"></div>
+                <button class="sa-btn auto-add-rule" onclick="switchAutoTab('create',document.getElementById('autoCreateTab'))">Add rule</button>
+                <div id="automationRulesList" class="modal-sections framed"></div>
             </div>
             <div class="auto-tab-content" id="autoTabSubagents">
-                <div id="automationSubagentsList"></div>
+                <div id="automationSubagentsList" class="modal-sections framed"></div>
             </div>
             <div class="auto-tab-content" id="autoTabHistory">
-                <div id="automationHistoryList"></div>
+                <div id="automationHistoryList" class="modal-sections framed"></div>
             </div>
-            <div class="auto-tab-content" id="autoTabCreate">
-                <div style="margin-bottom:14px">
-                    <label class="sa-form-label">Name (optional)</label>
+            <div class="auto-tab-content modal-sections" id="autoTabCreate">
+              <div class="modal-pair">
+                <div class="modal-section">
+                <div class="modal-heading"><h3>New rule</h3></div>
+                <div class="modal-field">
+                    <label for="autoRuleName">Name <span>(optional)</span></label>
                     <input type="text" id="autoRuleName" class="sa-input">
                 </div>
-                <div style="margin-bottom:14px">
-                    <label class="sa-form-label">Trigger type</label>
+                <div class="modal-field">
+                    <label for="autoTriggerType">Trigger type</label>
                     <select id="autoTriggerType" class="sa-input" onchange="updateTriggerFields()">
                         <option value="immediate">Immediate (run now)</option>
                         <option value="schedule">Schedule (cron/at)</option>
                         <option value="inbound">Inbound (email match)</option>
                     </select>
                 </div>
-                <div id="autoTriggerFields"></div>
-                <button class="sa-btn sa-btn-primary" onclick="createAutomationRule()">Create</button>
+                <div id="autoTriggerFields" class="modal-fields"></div>
+                </div>
+                <div id="autoRuleAction" class="modal-section"></div>
+              </div>
+                <div class="modal-actions"><button class="sa-btn" onclick="createAutomationRule()">Create</button></div>
             </div>
             <div class="auto-tab-content" id="autoTabPolicy">
-                <div id="automationPolicyEditor"></div>
+                <div id="automationPolicyEditor" class="modal-sections"></div>
             </div>
         </div>
         <div class="modal-footer">

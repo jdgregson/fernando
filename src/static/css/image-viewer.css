@@ -1,6 +1,5 @@
 #messages img { cursor: zoom-in; }
 #messages img[role="button"]:focus:not(:focus-visible) { outline: none; }
-#messages img[role="button"]:focus-visible { outline: 2px solid #9bbcff; outline-offset: 2px; }
 .image-viewer {
     position: fixed;
     inset: 0;
@@ -49,7 +48,6 @@
     text-shadow: inherit;
 }
 .image-viewer-toolbar svg { filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000); }
-.image-viewer-toolbar button:focus-visible { outline: 2px solid #9bbcff; outline-offset: 2px; }
 .image-viewer-zoom { flex: 1; text-align: center; font: 13px system-ui; }
 @media (max-width: 390px) {
     .image-viewer-toolbar { gap: 4px; justify-content: space-between; flex-wrap: wrap; }

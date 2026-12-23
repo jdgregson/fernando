@@ -72,7 +72,13 @@ function workspace(t) {
 
 test("resource chips preserve encoded paths, retain chat payloads, and dispose their event subscriptions", async (t) => {
   const dom = new JSDOM(
-    "<main>files:/home/me/My%20Files notebook:default#Some%20Page terminal:Shell-2 session:desktop chat:1234abcd https://example.com <pre>files:/excluded</pre></main>",
+    `<main>files:/home/me/My%20Files notebook:default#Some%20Page terminal:Shell-2 session:desktop chat:1234abcd https://example.com <pre>files:/excluded</pre>
+      <div class="tool-call">
+        <div class="tool-call-header"><span class="tool-name">grep: themeChatPane|terminal:Shell-2</span></div>
+        <div class="tool-call-body">chat:abcdef12 files:/output</div>
+      </div>
+      unknown:value job:unregistered
+    </main>`,
     { runScripts: "outside-only" },
   );
   t.after(() => dom.window.close());
@@ -97,8 +103,24 @@ test("resource chips preserve encoded paths, retain chat payloads, and dispose t
       "\nwindow.references = new SessionReferences(bridge);",
     dom.getInternalVMContext(),
   );
-  win.references.enhance(win.document.querySelector("main"));
+  const main = win.document.querySelector("main");
+  win.references.enhance(main);
+  assert.equal(main.querySelector(".session-reference"), null);
+  handlers.get("state")({
+    referenceTypes: ["files", "notebook", "terminal", "desktop", "chat"],
+  });
   await Promise.resolve();
+  assert.equal(main.querySelector(".tool-call .session-reference"), null);
+  assert.deepEqual(calls, [
+    ["chats", "1234abcd"],
+    [
+      "refs",
+      "files:/home/me/My%20Files",
+      "notebook:default#Some%20Page",
+      "terminal:Shell-2",
+      "session:desktop",
+    ],
+  ]);
   const chips = win.document.querySelectorAll(".session-reference");
   assert.equal(chips.length, 5);
   assert.equal(chips[0].textContent, "/home/me/My Files");

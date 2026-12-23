@@ -40,6 +40,7 @@ document.onkeydown = (event) => {
   }
 };
 const field = document.querySelector("textarea");
+observeResponseBorder();
 const send = document.querySelector("#sendBtn");
 const queue = document.querySelector("#queueSendBtn");
 let running = false;
@@ -52,6 +53,7 @@ field.oninput = update;
 send.onclick = () => {
   if (!running && !field.value.trim()) return;
   running = !running;
+  field.classList.toggle("chat-responding", running);
   if (running) {
     const message = document.createElement("div");
     message.className = "msg user";

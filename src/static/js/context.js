@@ -56,34 +56,35 @@ function renderMcpServerList() {
     const kiro = server.kiro || {};
 
     html = `
-            <div class="template-form">
-                <div class="settings-row">
-                    <label class="settings-label">Server Name</label>
-                    <input type="text" id="mcpNameInput" class="settings-input" style="width:100%;text-align:left;" value="${isNew ? "" : escapeHtml(editingMcpId)}" placeholder="e.g., my-server" ${isNew ? "" : "disabled"}>
+            <div class="modal-sections"><div class="modal-section">
+                <div class="modal-heading"><h3>${isNew ? "New" : "Edit"} MCP server</h3></div>
+                <div class="modal-field">
+                    <label for="mcpNameInput">Server name</label>
+                    <input type="text" id="mcpNameInput" class="auth-card-input" value="${isNew ? "" : escapeHtml(editingMcpId)}" placeholder="e.g., my-server" ${isNew ? "" : "disabled"}>
                 </div>
-                <div class="settings-row">
-                    <label class="settings-label">Description</label>
-                    <input type="text" id="mcpDescInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(server.description || "")}" placeholder="What does this server do?">
+                <div class="modal-field">
+                    <label for="mcpDescInput">Description</label>
+                    <input type="text" id="mcpDescInput" class="auth-card-input" value="${escapeHtml(server.description || "")}" placeholder="What does this server do?">
                 </div>
-                <div class="settings-row">
-                    <label class="settings-label">Command</label>
-                    <input type="text" id="mcpCommandInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(kiro.command || "")}" placeholder="e.g., node, python, npx">
+                <div class="modal-field">
+                    <label for="mcpCommandInput">Command</label>
+                    <input type="text" id="mcpCommandInput" class="auth-card-input" value="${escapeHtml(kiro.command || "")}" placeholder="e.g., node, python, npx">
                 </div>
-                <div class="settings-row">
-                    <label class="settings-label">Arguments (one per line)</label>
-                    <textarea id="mcpArgsInput" class="settings-input" style="width:100%;text-align:left;height:80px;resize:vertical;" placeholder="e.g., /path/to/server.js\n--port\n3000">${escapeHtml((kiro.args || []).join("\n"))}</textarea>
+                <div class="modal-field">
+                    <label for="mcpArgsInput">Arguments (one per line)</label>
+                    <textarea id="mcpArgsInput" class="auth-card-input" rows="4" placeholder="e.g., /path/to/server.js\n--port\n3000">${escapeHtml((kiro.args || []).join("\n"))}</textarea>
                 </div>
                 ${
                   editingMcpId === "govee"
-                    ? `<div class="settings-row">
-                    <label for="goveeConnector" class="settings-label">API key connector (required)</label>
+                    ? `<div class="modal-field">
+                    <label for="goveeConnector">API key connector (required)</label>
                     <select class="settings-select" id="goveeConnector" required><option value="">Loading...</option></select>
                 </div>`
                     : ""
                 }
-                <div class="template-form-actions">
+                </div><div class="modal-actions">
                     <button class="template-btn" onclick="cancelMcpEdit()">Cancel</button>
-                    <button class="auth-add-btn" onclick="saveMcpServer()">Save</button>
+                    <button class="auth-add-btn" onclick="saveMcpServer()">${isNew ? "Create" : "Save"}</button>
                 </div>
             </div>
         `;
@@ -106,7 +107,7 @@ function renderMcpServerList() {
                     <span class="context-col-enable"><input type="checkbox" id="mcp_${escapeHtml(id)}" ${s.global ? "checked" : ""} onchange="toggleMcpServerGlobal('${jsId}', this.checked)"></span>
                     <span class="context-col-actions">
                         <button class="icon-btn" onclick="startEditMcpServer('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
-                        <button class="icon-btn" onclick="removeMcpServer('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                        <button class="icon-btn danger" onclick="removeMcpServer('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
                     </span>
                 </div>`;
         })
@@ -271,13 +272,14 @@ function renderSteeringList() {
       editingSteeringId === "new"
         ? { name: "", path: "" }
         : documents[editingSteeringId];
-    container.innerHTML = `<div class="template-form">
-            <div class="settings-row"><label class="settings-label" for="steeringNameInput">Document Name</label>
-            <input id="steeringNameInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(entry.name || "")}"></div>
-            <div class="settings-row"><label class="settings-label" for="steeringPathInput">File Path</label>
-            <input id="steeringPathInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(entry.path || "")}"></div>
-            <div class="template-form-actions"><button class="template-btn" onclick="cancelSteeringEdit()">Cancel</button>
-            <button class="auth-add-btn" onclick="saveSteeringEdit()">Save</button></div></div>`;
+    container.innerHTML = `<div class="modal-sections"><div class="modal-section">
+                <div class="modal-heading"><h3>${editingSteeringId === "new" ? "New" : "Edit"} steering document</h3></div>
+            <div class="modal-field"><label for="steeringNameInput">Document name</label>
+            <input id="steeringNameInput" class="auth-card-input" value="${escapeHtml(entry.name || "")}"></div>
+            <div class="modal-field"><label for="steeringPathInput">File path</label>
+            <input id="steeringPathInput" class="auth-card-input" value="${escapeHtml(entry.path || "")}"></div>
+            </div><div class="modal-actions"><button class="template-btn" onclick="cancelSteeringEdit()">Cancel</button>
+            <button class="auth-add-btn" onclick="saveSteeringEdit()">${editingSteeringId === "new" ? "Create" : "Save"}</button></div></div>`;
     document.getElementById("steeringNameInput").focus();
     return;
   }
@@ -306,7 +308,7 @@ function renderSteeringList() {
                 <span class="context-col-enable"><input type="checkbox" id="doc_${safeId}" ${d.global ? "checked" : ""} onchange="toggleSteeringGlobal('${jsId}', this.checked)"></span>
                 <span class="context-col-actions">
                     <button class="icon-btn" onclick="startEditSteering('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
-                    <button class="icon-btn" onclick="removeSteering('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                    <button class="icon-btn danger" onclick="removeSteering('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
                 </span>
             </div>`;
       })
@@ -419,14 +421,15 @@ function renderTemplatesList() {
       : templates[editingTemplateId];
 
     html = `
-            <div class="template-form">
-                <div class="settings-row">
-                    <label class="settings-label">Template Name</label>
-                    <input type="text" id="templateNameInput" class="settings-input" style="width:100%;text-align:left;" value="${escapeHtml(template.name)}" placeholder="e.g., Fernando Development">
+            <div class="modal-sections"><div class="modal-section">
+                <div class="modal-heading"><h3>${isNew ? "New" : "Edit"} template</h3></div>
+                <div class="modal-field">
+                    <label for="templateNameInput">Template name</label>
+                    <input type="text" id="templateNameInput" class="auth-card-input" value="${escapeHtml(template.name)}" placeholder="e.g., Fernando Development">
                 </div>
-                <div class="settings-row">
-                    <label class="settings-label">Steering Documents</label>
-                    <div class="template-checklist" id="templateDocsChecklist">
+                <div class="modal-field">
+                    <span class="modal-field-title" id="templateDocsLabel">Steering documents</span>
+                    <div class="template-checklist" role="group" aria-labelledby="templateDocsLabel" id="templateDocsChecklist">
                         ${
                           Object.entries(documents)
                             .map(
@@ -442,14 +445,14 @@ function renderTemplatesList() {
                         }
                     </div>
                 </div>
-                <div class="settings-row">
-                    <label class="settings-label" for="templateInitialPromptInput">Initial Prompt</label>
-                    <textarea id="templateInitialPromptInput" class="settings-input" rows="5" style="width:100%;text-align:left;resize:vertical;" placeholder="Optional first message for new ACP chats in this group">${escapeHtml(template.initial_prompt || "")}</textarea>
-                    <div style="color:#888;font-size:12px;">Sent once to new chats without another initial prompt. Excludes subagents, forks, wakes, and restarts. Multiple templates combine prompts in template order.</div>
+                <div class="modal-field">
+                    <label for="templateInitialPromptInput">Initial prompt</label>
+                    <textarea id="templateInitialPromptInput" class="auth-card-input" rows="5" placeholder="Optional first message for new ACP chats in this group">${escapeHtml(template.initial_prompt || "")}</textarea>
+                    <p>Sent once to new chats without another initial prompt. Excludes subagents, forks, wakes, and restarts. Multiple templates combine prompts in template order.</p>
                 </div>
-                <div class="template-form-actions">
+                </div><div class="modal-actions">
                     <button class="template-btn" onclick="cancelTemplateEdit()">Cancel</button>
-                    <button class="auth-add-btn" onclick="saveTemplate()">Save</button>
+                    <button class="auth-add-btn" onclick="saveTemplate()">${isNew ? "Create" : "Save"}</button>
                 </div>
             </div>
         `;
@@ -471,7 +474,7 @@ function renderTemplatesList() {
                     <span class="context-col-name"><div class="context-item-name">${escapeHtml(t.name)}</div><div class="context-item-desc">${docCount} doc${docCount !== 1 ? "s" : ""}${t.initial_prompt?.trim() ? ", initial prompt" : ""}</div></span>
                     <span class="context-col-actions">
                         <button class="icon-btn" onclick="startEditTemplate('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
-                        <button class="icon-btn" onclick="deleteTemplate('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
+                        <button class="icon-btn danger" onclick="deleteTemplate('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
                     </span>
                 </div>`;
         })
@@ -621,7 +624,7 @@ function showToast(message) {
     toast = document.createElement("div");
     toast.id = "fernandoToast";
     toast.style.cssText =
-      "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1a2236;border:1px solid #2a3a5c;color:#d4d4d4;padding:10px 20px;border-radius:6px;font-size:13px;z-index:10000;opacity:0;transition:opacity 0.3s;pointer-events:none;";
+      "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ui-surface);border:1px solid var(--ui-divider);color:#d4d4d4;padding:10px 20px;border-radius:6px;font-size:13px;z-index:10000;opacity:0;transition:opacity 0.3s;pointer-events:none;";
     document.body.appendChild(toast);
   }
   toast.textContent = message;
@@ -669,19 +672,19 @@ function showContextInfoModal(context) {
   } else {
     body.innerHTML = `
             <div style="margin-bottom:12px;">
-                <div style="color:#6a7a8a;font-size:11px;text-transform:uppercase;margin-bottom:4px;">Templates</div>
+                <div style="color:var(--ui-secondary);font-size:11px;text-transform:uppercase;margin-bottom:4px;">Templates</div>
                 <div style="color:#d4d4d4;">${context.templates?.map((t) => t.name).join(", ") || "None"}</div>
             </div>
             <div style="margin-bottom:12px;">
-                <div style="color:#6a7a8a;font-size:11px;text-transform:uppercase;margin-bottom:4px;">Steering Files</div>
+                <div style="color:var(--ui-secondary);font-size:11px;text-transform:uppercase;margin-bottom:4px;">Steering Files</div>
                 <div style="color:#d4d4d4;">${context.documents?.map((d) => d.name).join(", ") || "None"}</div>
             </div>
             <div style="margin-bottom:12px;">
-                <div style="color:#6a7a8a;font-size:11px;text-transform:uppercase;margin-bottom:4px;">MCP Servers</div>
+                <div style="color:var(--ui-secondary);font-size:11px;text-transform:uppercase;margin-bottom:4px;">MCP Servers</div>
                 <div style="color:#d4d4d4;">${context.servers?.join(", ") || "None"}</div>
             </div>
             <div>
-                <div style="color:#6a7a8a;font-size:11px;text-transform:uppercase;margin-bottom:4px;">Settings Revision</div>
+                <div style="color:var(--ui-secondary);font-size:11px;text-transform:uppercase;margin-bottom:4px;">Settings Revision</div>
                 <div style="color:#d4d4d4;">${context.revision || "Unknown"}</div>
             </div>
         `;

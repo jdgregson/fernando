@@ -52,11 +52,6 @@
     background: var(--chat-reference-hover, #303d50);
 }
 
-.chat-reference:focus-visible {
-    outline: 1px solid var(--chat-reference-foreground, #e0e7f1);
-    outline-offset: 2px;
-}
-
 #sessionList .session-item.chat-reference-target {
     outline: 2px dashed #fff;
     outline-offset: -3px;

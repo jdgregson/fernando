@@ -568,6 +568,9 @@ function loadSettings() {
         data.health_load_warning ?? 1.5;
       document.getElementById("healthLoadCritical").value =
         data.health_load_critical ?? 2.0;
+      document
+        .querySelectorAll('#settingsTabHealth input[type="number"]')
+        .forEach(bindNumberStepper);
       document.getElementById("healthDefenderEnabled").checked =
         data.health_defender_enabled === true;
       renderDefenderTargets(data);
@@ -653,14 +656,13 @@ function renderDefenderTargets(data) {
   for (const [label, field, options] of fields) {
     const key = "health_defender_target_" + field;
     const row = document.createElement("div");
-    row.className = "settings-row";
+    row.className = "modal-field";
     const title = document.createElement("label");
-    title.className = "settings-label";
     title.htmlFor = key;
     title.textContent = label + " target";
     const input = document.createElement("select");
     input.id = key;
-    input.className = "settings-input";
+    input.className = "settings-select";
     const saved = data[key] ?? null;
     const matched = options.find(
       ([value, text]) =>

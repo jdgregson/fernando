@@ -102,11 +102,11 @@
     panel.replaceChildren();
     const heading = node("div", title, "modal-header");
     heading.id = "repositoryDialogTitle";
-    const body = node("div", undefined, "modal-body");
+    const body = node("div", undefined, "modal-body modal-sections");
     const error = node("p", undefined, "repository-error");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    const fields = node("form", undefined, "repository-form");
+    const fields = node("form", undefined, "repository-form modal-section");
     body.append(error, fields);
     panel.append(heading, body);
     active = { heading, fields, error, focus, busy: false, ...options };
@@ -121,11 +121,21 @@
     return fields;
   }
   function field(container, title, type = "text", autocomplete) {
-    const label = node("label", undefined, "settings-row repository-field");
-    label.append(node("span", title, "settings-label"));
+    const label = node(
+      type === "number" ? "div" : "label",
+      undefined,
+      "modal-field",
+    );
+    const caption = node(
+      type === "number" ? "label" : "span",
+      title,
+      "modal-field-title",
+    );
+    label.append(caption);
     const input = node("input", undefined, "settings-input");
     input.type = type;
     input.name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    if (type === "number") input.id = caption.htmlFor = "repositoryDuration";
     if (autocomplete) input.autocomplete = autocomplete;
     label.append(input);
     container.append(label);
@@ -148,9 +158,9 @@
     });
   }
   function repositoryField(fields, repository) {
-    const identity = node("div", undefined, "settings-row repository-field");
+    const identity = node("div", undefined, "modal-field");
     identity.append(
-      node("span", "Repository", "settings-label"),
+      node("span", "Repository", "modal-field-title"),
       node("span", repository.name, "repository-name"),
     );
     const input = node("input");
@@ -167,15 +177,12 @@
     input.step = "1";
     input.required = true;
     input.value = String(Math.max(1, Math.ceil(seconds / 60)));
+    bindNumberStepper(input);
     return input;
   }
   function submit(fields, title, handler, className = "") {
     const owner = active;
-    const controls = node(
-      "div",
-      undefined,
-      "repository-actions template-form-actions",
-    );
+    const controls = node("div", undefined, "modal-actions");
     const save = node(
       "button",
       title,
@@ -183,7 +190,7 @@
     );
     save.type = "submit";
     controls.append(
-      button(owner.request ? "Dismiss" : "Cancel", cancelDialog),
+      button(owner.request ? "Dismiss" : "Cancel", cancelDialog, "cancel"),
       save,
     );
     fields.append(controls);
@@ -327,21 +334,6 @@
       if (generating) return () => exchangeForm(result);
     });
   }
-  function addForm() {
-    const fields = editor("Add repository");
-    const remote = field(fields, "SSH remote URL");
-    remote.placeholder = "git@github.com:owner/repository.git";
-    remote.required = true;
-    const name = field(fields, "Name");
-    submit(fields, "Continue", async () => {
-      const repository = await api("create", {
-        remote: remote.value,
-        name: name.value,
-      });
-      offered.add("setup:" + repository.id);
-      return () => keyForm(repository);
-    });
-  }
   function keyControls(repository) {
     const controls = node("div", undefined, "repository-actions");
     const copyRow = node("div", undefined, "repository-copy-row");
@@ -392,11 +384,7 @@
       );
     }
     fields.append(keyActions);
-    const actions = node(
-      "div",
-      undefined,
-      "repository-actions template-form-actions",
-    );
+    const actions = node("div", undefined, "modal-actions");
     actions.append(
       button("Done", cancelDialog),
       button(
@@ -504,11 +492,7 @@
     status.setAttribute("role", "status");
     active.cloneStatus = status;
     fields.append(status);
-    const controls = node(
-      "div",
-      undefined,
-      "repository-actions template-form-actions",
-    );
+    const controls = node("div", undefined, "modal-actions");
     const close = button("Run in background", cancelDialog);
     active.cloneClose = close;
     controls.append(close);
@@ -533,9 +517,9 @@
     }
   }
   function detail(card, label, text, className = "") {
-    const row = node("div", undefined, "auth-card-row");
+    const row = node("div", undefined, "modal-field");
     row.append(
-      node("span", label, "auth-card-label"),
+      node("span", label, "modal-field-title"),
       node("span", text, "repository-value " + className),
     );
     card.append(row);
@@ -552,6 +536,7 @@
   function iconButton(title, handler, remove = false) {
     const element = button("", handler, "icon-btn");
     element.classList.remove("modal-close");
+    element.classList.toggle("danger", remove);
     element.title = title;
     element.setAttribute("aria-label", title);
     element.innerHTML = remove
@@ -559,50 +544,37 @@
       : '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>';
     return element;
   }
-  function renderRepositoryEditor(repository) {
-    const existing = area().querySelector(".repository-edit");
+  function updateRepositoryTools(section, repository) {
     const clone = state.clones.find(
       (item) => item.repository_id === repository.id,
     );
-    const updateClone = (container) => {
-      container.replaceChildren();
-      if (clone) {
-        detail(container, "Local folder", clone.destination);
-        detail(container, "Clone status", clone.status);
-        if (clone.error)
-          container.append(node("p", clone.error, "repository-error"));
-      }
-    };
-    if (existing) {
-      existing.querySelector("[data-repository-key]").textContent =
-        repository.public_key ? "Deploy key" : "Create key";
-      existing.querySelector("[data-repository-clone]").disabled =
-        !repository.public_key || clone?.status === "running";
-      updateClone(existing.querySelector(".repository-clone-details"));
-      return;
+    const container = section.querySelector(".repository-clone-details");
+    container.replaceChildren();
+    if (clone) {
+      detail(container, "Local folder", clone.destination);
+      detail(container, "Clone status", clone.status);
+      if (clone.error)
+        container.append(node("p", clone.error, "repository-error"));
     }
-    area().replaceChildren();
-    const fields = node(
-      "form",
-      undefined,
-      "template-form repository-form repository-edit",
-    );
-    const name = field(fields, "Repository Name");
-    name.value = repository.name;
-    name.required = true;
-    const remote = field(fields, "SSH Remote URL");
-    remote.value = repository.remote;
-    remote.required = true;
-    fields.append(
+    section.querySelector("[data-repository-key]").textContent =
+      repository.public_key ? "Deploy key" : "Create key";
+    section.querySelector("[data-repository-clone]").disabled =
+      !repository.public_key || clone?.status === "running";
+  }
+  function repositoryTools(section, repository, name, remote) {
+    section.append(
       node(
         "p",
         "Changing the remote locks the key. Add its public key to the destination repository in GitHub; existing checkouts are not rewritten.",
         "repository-description",
       ),
     );
-    const cloneDetails = node("div", undefined, "repository-clone-details");
-    updateClone(cloneDetails);
-    fields.append(cloneDetails);
+    const cloneDetails = node(
+      "div",
+      undefined,
+      "repository-clone-details modal-fields aligned",
+    );
+    section.append(cloneDetails);
     const current = () =>
       state.repositories.find((item) => item.id === repository.id);
     const requireSaved = () => {
@@ -619,28 +591,62 @@
       undefined,
       "repository-actions repository-edit-tools",
     );
-    const key = button(
-      repository.public_key ? "Deploy key" : "Create key",
-      () => {
-        const saved = requireSaved();
-        if (saved.public_key) exchangeForm(saved);
-        else keyForm(saved);
-      },
-    );
+    const key = button("", () => {
+      const saved = requireSaved();
+      if (saved.public_key) exchangeForm(saved);
+      else keyForm(saved);
+    });
     key.dataset.repositoryKey = repository.id;
     const cloneButton = button("Clone", () => cloneForm(requireSaved()));
     cloneButton.dataset.repositoryClone = repository.id;
-    cloneButton.disabled =
-      !repository.public_key || clone?.status === "running";
     actions.append(key, cloneButton);
-    fields.append(actions);
-    const controls = node("div", undefined, "template-form-actions");
+    section.append(actions);
+    updateRepositoryTools(section, repository);
+  }
+  function renderRepositoryEditor(repository) {
+    const existing = area().querySelector(".repository-edit");
+    if (existing) {
+      if (repository) updateRepositoryTools(existing, repository);
+      return;
+    }
+    area().replaceChildren();
+    message("", null);
+    const fields = node(
+      "form",
+      undefined,
+      "modal-sections repository-form repository-edit",
+    );
+    const section = node("div", undefined, "modal-section");
+    const heading = node("div", undefined, "modal-heading");
+    heading.append(
+      node("h3", repository ? "Edit repository" : "Add repository"),
+    );
+    section.append(heading);
+    fields.append(section);
+    const name = field(
+      section,
+      repository ? "Repository name" : "Repository name (optional)",
+    );
+    name.value = repository?.name ?? "";
+    name.required = !!repository;
+    const remote = field(section, "SSH remote URL");
+    remote.value = repository?.remote ?? "";
+    remote.placeholder = "git@github.com:owner/repository.git";
+    remote.required = true;
+    if (repository) repositoryTools(section, repository, name, remote);
+    const controls = node("div", undefined, "modal-actions");
     const cancel = button("Cancel", () => {
       editingRepository = null;
+      message("", null);
+      fields.remove();
       render();
     });
     cancel.className = "template-btn";
-    const save = node("button", "Save", "auth-add-btn");
+    const save = node(
+      "button",
+      repository ? "Save" : "Continue",
+      "auth-add-btn",
+    );
     save.type = "submit";
     controls.append(cancel, save);
     fields.append(controls);
@@ -649,14 +655,17 @@
       save.disabled = cancel.disabled = true;
       message("", null);
       try {
-        await api("update", {
-          repository_id: repository.id,
+        const saved = await api(repository ? "update" : "create", {
+          ...(repository && { repository_id: repository.id }),
           name: name.value.trim(),
           remote: remote.value.trim(),
         });
+        if (!repository) offered.add("setup:" + saved.id);
         editingRepository = null;
-        await refresh();
+        fields.remove();
         render();
+        if (!repository) keyForm(saved);
+        await refresh();
       } catch (error) {
         message(error.message, null);
       } finally {
@@ -664,9 +673,11 @@
       }
     });
     area().append(fields);
-    requestAnimationFrame(() => name.focus({ preventScroll: true }));
+    requestAnimationFrame(() => name.focus());
   }
   function render() {
+    if (editingRepository === null && area().querySelector(".repository-edit"))
+      return;
     if (editingRepository) {
       const repository = state.repositories.find(
         (item) => item.id === editingRepository,
@@ -765,7 +776,7 @@
         node("p", "No repositories added.", "repository-description"),
       );
     const addRow = node("div", undefined, "settings-add-row");
-    const add = button("+ Add Repository", addForm);
+    const add = button("+ Add Repository", () => renderRepositoryEditor(null));
     add.className = "auth-add-btn";
     addRow.append(add);
     area().append(addRow);

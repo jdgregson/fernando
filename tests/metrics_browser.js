@@ -93,6 +93,7 @@ async function test() {
     await page.addScriptTag({
       content: `window.FERNANDO_API_KEY="fixture";document.querySelector("#settingsModal").classList.add("open");${core.slice(core.indexOf("function updateTabsOverflow"), core.indexOf("function switchSettingsTab")).split("window.addEventListener")[0]}${core.slice(core.indexOf("function switchSettingsTab")).split("\n}")[0]}\n}`,
     });
+    await page.addScriptTag({ path: "src/static/js/number-stepper.js" });
     await page.addScriptTag({ path: "src/static/js/metrics.js" });
     await page.getByRole("button", { name: "Metrics", exact: true }).click();
     await page.waitForSelector(".mx-plot svg");
@@ -181,11 +182,22 @@ async function test() {
       return route.abort();
     });
     await reference.goto("http://metrics.test/static/ui.html");
+    await reference.addScriptTag({ path: "src/static/js/number-stepper.js" });
+    await reference.evaluate(() =>
+      bindNumberStepper(document.getElementById("interval")),
+    );
     const styles = async (locator) => {
       const states = [];
+      await locator.evaluate((n) => n.blur());
+      await locator.page().mouse.move(0, 0);
       for (const state of ["default", "hover", "focus", "disabled"]) {
         if (state === "hover") await locator.hover();
-        if (state === "focus") await locator.focus();
+        if (state === "focus") {
+          await locator.focus();
+          await locator.page().keyboard.press("Shift+Tab");
+          await locator.page().keyboard.press("Tab");
+          assert(await locator.evaluate((n) => n.matches(":focus-visible")));
+        }
         if (state === "disabled")
           await locator.evaluate((n) => (n.disabled = true));
         await locator.evaluate((n) =>

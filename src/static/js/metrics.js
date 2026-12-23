@@ -293,7 +293,12 @@ const metricsDashboard = (() => {
     return s;
   }
   function setting(parent, id, label, choices, value, fn) {
-    el(parent, "label", label, "settings-label").htmlFor = id;
+    el(
+      parent,
+      "label",
+      label,
+      parent.classList.contains("modal-field") ? "" : "settings-label",
+    ).htmlFor = id;
     const control = select(parent, label, choices, value, fn);
     control.className = "settings-select";
     control.id = id;
@@ -332,6 +337,7 @@ const metricsDashboard = (() => {
       value: customDays,
     });
     days.setAttribute("aria-describedby", "mxDaysUnit");
+    bindNumberStepper(days);
     el(comparisonControls, "span", "days earlier", "settings-unit").id =
       "mxDaysUnit";
     days.onchange = () => {
@@ -364,30 +370,51 @@ const metricsDashboard = (() => {
         : structuredClone(graphs[index]);
     editor.replaceChildren();
     editor.hidden = false;
-    const header = el(editor, "div", null, "mx-row");
-    el(header, "strong", index < 0 ? "Add graph" : "Edit graph");
-    const title = el(header, "input");
+    const header = el(editor, "div", null, "modal-section");
+    el(
+      el(header, "div", null, "modal-heading"),
+      "h3",
+      index < 0 ? "Add graph" : "Edit graph",
+    );
+    const name = el(header, "div", null, "modal-field");
+    el(name, "label", "Graph title").htmlFor = "mxTitle";
+    const title = el(name, "input", null, "auth-card-input");
+    title.id = "mxTitle";
     title.placeholder = "Graph title";
     title.value = graph.title;
     title.maxLength = 100;
-    select(header, "Chart type", styles, graph.style, (value) => {
-      graph.style = value;
-      validate();
-    });
-    select(header, "Group by", groups, graph.group, (value) => {
-      graph.group = value;
-      validate();
-    });
+    setting(
+      el(header, "div", null, "modal-field"),
+      "mxStyle",
+      "Chart type",
+      styles,
+      graph.style,
+      (value) => {
+        graph.style = value;
+        validate();
+      },
+    );
+    setting(
+      el(header, "div", null, "modal-field"),
+      "mxGroup",
+      "Group by",
+      groups,
+      graph.group,
+      (value) => {
+        graph.group = value;
+        validate();
+      },
+    );
     const formula = graph.formula || {
       left: "total",
       op: "none",
       right: "requests",
     };
-    const calculation = el(editor, "div", null, "mx-row mx-calculations");
+    const calculation = el(header, "div", null, "modal-fields");
     function formulaPicker() {
       calculation.replaceChildren();
       setting(
-        calculation,
+        el(calculation, "div", null, "modal-field"),
         "mxOp",
         "Calculation",
         operators,
@@ -406,7 +433,7 @@ const metricsDashboard = (() => {
         ? ["left", "right"]
         : ["left"]) {
         setting(
-          calculation,
+          el(calculation, "div", null, "modal-field"),
           `mx${field}`,
           field === "left" ? "A" : "B",
           choices,
@@ -419,12 +446,16 @@ const metricsDashboard = (() => {
       }
     }
     formulaPicker();
-    const search = el(editor, "input");
+    const metrics = el(editor, "div", null, "modal-section");
+    const filter = el(metrics, "div", null, "modal-field");
+    el(filter, "label", "Search metrics").htmlFor = "mxSearch";
+    const search = el(filter, "input", null, "auth-card-input");
+    search.id = "mxSearch";
     search.type = "search";
     search.placeholder = "Search metrics";
-    const list = el(editor, "div", null, "mx-catalog");
-    const foot = el(editor, "div", null, "mx-row");
-    const note = el(foot, "span");
+    const list = el(metrics, "div", null, "mx-catalog");
+    const note = el(metrics, "span");
+    const foot = el(editor, "div", null, "modal-actions");
     const submit = button(foot, "Save graph", () => {
       graph.title =
         title.value.trim() ||
@@ -437,7 +468,8 @@ const metricsDashboard = (() => {
       save();
     });
     submit.className = "mx-primary";
-    button(foot, "Cancel", () => (editor.hidden = true));
+    const cancel = button(foot, "Cancel", () => (editor.hidden = true));
+    cancel.className = "cancel";
     if (index >= 0) {
       const duplicate = button(foot, "Duplicate", () => {
         graphs.splice(index + 1, 0, {
@@ -457,11 +489,14 @@ const metricsDashboard = (() => {
           save();
         }).disabled = !graphs[index + delta];
       }
-      button(foot, "Remove", () => {
+      const remove = button(foot, "Remove", () => {
         graphs.splice(index, 1);
         save();
       });
+      remove.className = "danger";
+      foot.prepend(remove);
     }
+    foot.append(cancel, submit);
     function validate() {
       if (formula.op === "none") delete graph.formula;
       else graph.formula = formula;
@@ -1123,7 +1158,7 @@ const metricsDashboard = (() => {
         return input;
       });
       el(form, "button", "Apply").type = "submit";
-      button(form, "Cancel", timeline);
+      button(form, "Cancel", timeline).className = "cancel";
       form.onsubmit = (e) => {
         e.preventDefault();
         range(...inputs.map((i) => new Date(i.value).getTime()));
@@ -1268,7 +1303,7 @@ const metricsDashboard = (() => {
       info = el(meta, "span");
       status = el(meta, "span");
       status.setAttribute("role", "status");
-      editor = el(root, "div", null, "mx-editor");
+      editor = el(root, "div", null, "mx-editor modal-sections");
       editor.hidden = true;
       grid = el(root, "div", null, "mx-grid");
       tooltip = el(root, "div", null, "mx-tip");

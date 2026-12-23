@@ -6,6 +6,8 @@
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js" integrity="sha384-pcBjnGbkyKeOXaoFkmJiuR9E08/6gkmus6/Strimnxtl3uk0Hx23v345pWyC/MMr" crossorigin="anonymous"></script>
     <link rel="stylesheet" href="/static/css/ui.css">
+    <script src="/static/js/number-stepper.js"></script>
+    <script defer src="/static/js/select-touch.js"></script>
     <script src="/static/js/chat-header.js"></script>
     <script src="/static/js/openai-usage.js"></script>
     <script src="/static/js/model-options.js"></script>
@@ -63,7 +65,7 @@
                 <label id="chat-message-label" for="chat-message" hidden>Chat message</label>
                 <textarea id="chat-message" name="chat-message" aria-labelledby="chat-message-label" placeholder="Message Fernando..." rows="1" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
                 <div id="response-border" aria-hidden="true"></div>
-                <div id="slashMenu" style="display:none;position:absolute;bottom:100%;left:0;margin-bottom:4px;background:#1e2030;border:1px solid #333a50;border-radius:6px;padding:4px 0;z-index:100;min-width:160px;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:13px;"></div>
+                <div id="slashMenu" style="display:none;position:absolute;bottom:100%;left:0;margin-bottom:4px;background:var(--ui-surface);border:1px solid #333a50;border-radius:6px;padding:4px 0;z-index:100;min-width:160px;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:13px;"></div>
                 <div class="attach-btn" id="attachBtn" onclick="togglePlusMenu(event)"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>
                     <div class="plus-menu" id="plusMenu">
                         <div class="plus-menu-item" onclick="event.stopPropagation(); openPromptModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>Prompt</div>
@@ -418,11 +420,11 @@
     if (window.parent !== window) {
         FernandoPane.on('context', ctx => {
             _currentGroupId = ctx.group?.id || null;
-            themeChatPane(document, ctx.group?.color || '#3465a3', ctx.split);
+            themeChatPane(document, ctx.group?.color, ctx.split);
         });
         FernandoPane.on('state', state => {
             _currentGroupId = state.group?.id || null;
-            themeChatPane(document, state.group?.color || '#3465a3', state.split);
+            themeChatPane(document, state.group?.color, state.split);
             isActivePane = state.active;
         });
         setTimeout(() => {
@@ -433,6 +435,8 @@
         }, 1000);
     }
 
+    observeResponseBorder();
+
     function updateQueueSendButton() {
         const working = document.getElementById('status').classList.contains('working');
         const hasText = document.getElementById('chat-message').value.trim().length > 0;
@@ -442,11 +446,6 @@
         button.disabled = !visible;
         button.setAttribute('aria-hidden', String(!visible));
     }
-
-    const responseBorder = document.getElementById('response-border');
-    new ResizeObserver(([entry]) => {
-        responseBorder.style.height = `${entry.borderBoxSize[0].blockSize}px`;
-    }).observe(document.getElementById('chat-message'), {box: 'border-box'});
 
     function updateResponseBorder(state) {
         const input = document.getElementById('chat-message');
@@ -2180,7 +2179,7 @@
         const overlay = document.createElement('div');
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center';
         const modal = document.createElement('div');
-        modal.style.cssText = 'background:#1e2030;border:1px solid #3b4261;border-radius:8px;padding:16px;min-width:260px;max-width:90vw;max-height:80vh;overflow-y:auto';
+        modal.style.cssText = 'background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:8px;padding:16px;min-width:260px;max-width:90vw;max-height:80vh;overflow-y:auto';
         const title = document.createElement('div');
         title.style.cssText = 'color:#c0caf5;font-size:14px;font-weight:600;margin-bottom:12px';
         title.textContent = 'Switch Model';
@@ -4184,7 +4183,7 @@
             } else if (prop.enum) {
                 const sel = document.createElement('select');
                 sel.id = 'tp_' + name;
-                sel.style.cssText = 'width:100%;padding:6px 10px;border-radius:4px;border:1px solid #283d5b;background:#0d1a2e;color:#c0caf5;font-size:12px;outline:none';
+                sel.style.cssText = 'width:100%;padding:6px 10px;border-radius:4px;border:1px solid var(--ui-divider);background:var(--ui-field);color:#c0caf5;font-size:12px;outline:none';
                 if (!required.includes(name)) { const opt = document.createElement('option'); opt.value = ''; opt.textContent = '(none)'; sel.appendChild(opt); }
                 for (const v of prop.enum) { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; sel.appendChild(opt); }
                 paramsDiv.appendChild(sel);
@@ -4197,6 +4196,13 @@
                 inp.spellcheck = true;
                 if (prop.default !== undefined) inp.value = prop.default;
                 paramsDiv.appendChild(inp);
+                if (inp.type === 'number') {
+                    if (prop.minimum !== undefined) inp.min = prop.minimum;
+                    if (prop.maximum !== undefined) inp.max = prop.maximum;
+                    if (prop.multipleOf > 0) inp.step = prop.multipleOf;
+                    bindNumberStepper(inp);
+                    if (prop.type === 'number') inp.inputMode = 'decimal';
+                }
             }
         }
     }

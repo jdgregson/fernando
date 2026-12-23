@@ -829,7 +829,7 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
   if (isFirst) {
     const borderColor = color
       ? `color-mix(in srgb, ${color} 25%, transparent)`
-      : "#143151";
+      : "var(--ui-divider)";
     header.style.borderTop = `1px solid ${borderColor}`;
   }
 

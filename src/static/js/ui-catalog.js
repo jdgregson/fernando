@@ -3,6 +3,113 @@ const nav = catalog.querySelector("nav");
 const article = catalog.querySelector("article");
 const controlsOnly = document.querySelector("#controls-only");
 const examples = document.querySelector("#examples");
+const layoutTargets = document.getElementById("layout-targets");
+document.getElementById("layout-defender").onchange = ({ target }) => {
+  layoutTargets.hidden = !target.checked;
+};
+for (const [name, options] of [
+  ["Real-time protection", ["Enabled", "Disabled"]],
+  ["Behavior monitoring", ["Enabled", "Disabled", "Default"]],
+  ["Network protection", ["Enabled", "Disabled"]],
+  ["Network enforcement", ["Block", "Audit", "Disabled"]],
+  ["Cloud protection", ["Enabled", "Disabled"]],
+  ["Tamper protection", ["Block", "Audit", "Disabled"]],
+]) {
+  const row = document.createElement("div");
+  row.className = "modal-field";
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  select.id =
+    label.htmlFor = `layout-target-${layoutTargets.childElementCount}`;
+  label.textContent = `${name} target`;
+  select.className = "settings-select";
+  for (const option of [...options, "Don’t check"])
+    select.add(new Option(option));
+  row.append(label, select);
+  layoutTargets.append(row);
+}
+const layoutLimits = document.getElementById("layout-limits");
+for (const [resource, warning, critical] of [
+  ["Memory", 65, 80],
+  ["Disk", 65, 80],
+  ["CPU", 95, 100],
+  ["Load (per core)", 1.5, 2],
+]) {
+  const load = resource === "Load (per core)";
+  const row = document.createElement("div");
+  row.className = "modal-field";
+  const title = document.createElement("h4");
+  title.className = "modal-field-title";
+  title.textContent = resource;
+  const measures = document.createElement("div");
+  measures.className = "modal-measures";
+  row.append(title, measures);
+  layoutLimits.append(row);
+  for (const [level, value] of [
+    ["Warning", warning],
+    ["Critical", critical],
+  ]) {
+    const measure = document.createElement("div");
+    measure.className = "modal-measure";
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.id = label.htmlFor = `layout-${load ? "Load" : resource}-${level}`;
+    input.type = "number";
+    input.className = "settings-input";
+    input.min = 0;
+    input.max = load ? 10 : 100;
+    input.step = load ? 0.1 : 1;
+    input.value = value;
+    label.textContent = level;
+    measure.append(label, input);
+    if (!load) measure.append("%");
+    measures.append(measure);
+  }
+}
+catalog.querySelectorAll('input[type="number"]').forEach(bindNumberStepper);
+const paletteStyles = getComputedStyle(document.documentElement);
+function addSwatch(grid, label, color, token) {
+  const item = document.createElement("div");
+  item.style.setProperty("--swatch", color);
+  const value = document.createElement("code");
+  value.textContent = color;
+  item.append(label, value);
+  if (token) {
+    const name = document.createElement("code");
+    name.textContent = token;
+    item.append(name);
+  }
+  document.getElementById(grid).append(item);
+}
+for (const [key, label] of Object.entries({
+  field: "Inset · fields, tools, inline code",
+  panel: "Canvas · headers, code blocks",
+  surface: "Surface · menus, dialogs, assistant",
+  raised: "Raised · user messages, table headers",
+  divider: "Divider · outlines and separators",
+  highlight: "Highlight · progress and rows",
+  accent: "Primary · buttons and checks",
+  focus: "Focus · rings and underlines",
+  secondary: "Secondary · labels and durations",
+})) {
+  const token = `--ui-${key}`;
+  addSwatch(
+    "ui-blues",
+    label,
+    paletteStyles.getPropertyValue(token).trim(),
+    token,
+  );
+}
+for (const hue of ["red", "yellow", "green", "cyan", "blue", "magenta"]) {
+  const token = `--wheel-${hue}`;
+  addSwatch(
+    "wheel-stops",
+    hue,
+    paletteStyles.getPropertyValue(token).trim(),
+    token,
+  );
+}
+for (const color of GROUP_COLORS) addSwatch("group-presets", "", color);
 const layout = new ResizeObserver((changes) => {
   const unit = parseFloat(getComputedStyle(examples).gridAutoRows);
   for (const { target, borderBoxSize } of changes) {
@@ -14,7 +121,9 @@ function setCatalogView() {
   article.classList.toggle("controls-only", controlsOnly.checked);
   layout.disconnect();
   if (controlsOnly.checked) {
-    for (const section of examples.querySelectorAll("section")) {
+    for (const section of examples.querySelectorAll(
+      "section:not(#ui-palette)",
+    )) {
       layout.observe(section, { box: "border-box" });
     }
   }
@@ -176,18 +285,51 @@ function validateName() {
 field.oninput = validateName;
 editor.onsubmit = (event) => {
   event.preventDefault();
-  const name = field.value.trim();
-  if (opener === addConnector) {
+  document.querySelector("#editor output").textContent = field.value.trim();
+  dismissDialog();
+};
+
+const connectorEditor = document.querySelector("#connector-example-editor");
+const connectorTable = connectorRows.closest(".settings-table");
+const connectorName = connectorEditor.querySelector("input");
+let connectorTrigger;
+connectorTable.onclick = (event) => {
+  const trigger = event.target.closest("[data-connector-editor]");
+  if (!trigger) return;
+  connectorTrigger = trigger;
+  const row = trigger.closest(".context-list-row");
+  connectorEditor.querySelector("h3").textContent = row
+    ? "Edit connector"
+    : "Add connector";
+  connectorEditor.querySelector("[type=submit]").textContent = row
+    ? "Save"
+    : "Create";
+  connectorName.value = row
+    ? row.querySelector(".context-item-name").textContent
+    : "";
+  connectorTable.hidden = true;
+  connectorEditor.hidden = false;
+  connectorName.focus();
+};
+function closeConnectorEditor() {
+  connectorEditor.hidden = true;
+  connectorTable.hidden = false;
+  connectorTrigger.focus();
+}
+connectorEditor.querySelector("[type=button]").onclick = closeConnectorEditor;
+connectorEditor.onsubmit = (event) => {
+  event.preventDefault();
+  const name = connectorName.value.trim();
+  if (!name) return;
+  if (connectorTrigger === addConnector) {
     const row = offlineRow.cloneNode(true);
     setRowName(row, name);
     row.querySelector(".context-item-desc").textContent = "Sample connector";
     connectorRows.append(row);
-  } else if (opener.closest(".context-list-row")) {
-    setRowName(opener.closest(".context-list-row"), name);
   } else {
-    document.querySelector("#editor output").textContent = name;
+    setRowName(connectorTrigger.closest(".context-list-row"), name);
   }
-  dismissDialog();
+  closeConnectorEditor();
 };
 
 function dismissDialog() {
@@ -200,15 +342,7 @@ function openDialog(id, trigger) {
   opener = trigger;
   const dialog = document.getElementById(id);
   if (id === "edit-dialog") {
-    document.querySelector("#edit-title").textContent =
-      trigger === addConnector ? "Add connector" : "Edit name";
-    const row = trigger.closest(".context-list-row");
-    field.value =
-      trigger === addConnector
-        ? ""
-        : row
-          ? row.querySelector(".context-item-name").textContent
-          : document.querySelector("#editor output").textContent;
+    field.value = document.querySelector("#editor output").textContent;
     validateName();
   }
   catalog.inert = true;
@@ -250,6 +384,13 @@ for (const dialog of document.querySelectorAll("body > [aria-modal]")) {
     if (choice.matches(".danger") && opener.closest(".context-list-row")) {
       opener.closest(".context-list-row").remove();
       opener = addConnector;
+    }
+    if (choice.matches(".danger") && opener.closest("#layout-rule")) {
+      layoutDetails.hidden = true;
+      layoutEditTab.disabled = true;
+      layoutRestore.hidden = false;
+      opener = layoutRestore;
+      layoutOutput.textContent = "Sample task deleted.";
     }
     dismissDialog();
   };
@@ -351,6 +492,117 @@ bindChoice("#panel-tabs .sa-tab", (index) => {
     .querySelectorAll("#panel-tabs .sample p")
     .forEach((panel, i) => (panel.hidden = i !== index));
 });
+const layouts = document.querySelector("#modal-layouts");
+const layoutPanels = layouts.querySelectorAll(".modal-sections");
+const layoutOutput = layouts.querySelector("output");
+const layoutRule = layouts.querySelector("#layout-rule");
+const layoutRestore = layouts.querySelector("#layout-restore");
+layouts.querySelector("#layout-cards").onchange = ({ target }) => {
+  for (const panel of layoutPanels)
+    panel.classList.toggle("framed", target.checked);
+};
+const layoutEditor = layouts.querySelector("#layout-editor");
+const layoutDetails = layouts.querySelector("#layout-details");
+const [, layoutViewTab, layoutEditTab, layoutCreateTab] =
+  layouts.querySelectorAll(".sa-tab");
+const layoutName = layouts.querySelector("#layout-name");
+const layoutTrigger = layouts.querySelector("#layout-trigger");
+const layoutTime = layouts.querySelector("#layout-time");
+const layoutTask = layouts.querySelector("#layout-task");
+const layoutContext = layouts.querySelector("#layout-context");
+const layoutToggle = layouts.querySelector("#layout-toggle");
+let savedTask = {
+  name: "Review build results",
+  trigger: 1,
+  time: "2027-01-04T09:00",
+  task: "Summarize failures from the latest build.",
+  context: "docs/builds.md",
+  enabled: true,
+};
+function showTask() {
+  layoutRule.querySelector("h3").textContent =
+    savedTask.name || "Untitled task";
+  layoutRule.querySelector("#layout-view-trigger").textContent =
+    layoutTrigger.options[savedTask.trigger].textContent;
+  const time = layoutRule.querySelector("#layout-view-time");
+  time.parentElement.hidden = !savedTask.trigger;
+  time.textContent = savedTask.time.replace("T", " ");
+  layoutRule.querySelector("#layout-view-task").textContent = savedTask.task;
+  layoutRule.querySelector("#layout-view-context").textContent =
+    savedTask.context || "None";
+  const badge = layoutRule.querySelector(".sa-badge");
+  badge.classList.toggle("running", savedTask.enabled);
+  badge.textContent = savedTask.enabled ? "Enabled" : "Disabled";
+  layoutToggle.textContent = savedTask.enabled ? "Disable" : "Enable";
+}
+function updateLayoutTime() {
+  layoutTime.disabled = layoutTime.parentElement.hidden =
+    !layoutTrigger.selectedIndex;
+}
+layoutTrigger.onchange = updateLayoutTime;
+let currentLayout = 0;
+bindChoice("#modal-layouts .sa-tab", (index) => {
+  if (currentLayout === index) return;
+  currentLayout = index;
+  const tab = layouts.querySelectorAll(".sa-tab")[index];
+  layoutPanels.forEach(
+    (panel) => (panel.hidden = panel.id !== tab.getAttribute("aria-controls")),
+  );
+  layoutOutput.textContent = "";
+  if (tab === layoutViewTab) showTask();
+  if (layoutEditor.hidden) return;
+  const create = tab === layoutCreateTab;
+  layoutEditor.querySelector("h3").textContent = create
+    ? "New task"
+    : "Edit task";
+  layoutEditor.querySelector('[type="submit"]').textContent = create
+    ? "Create"
+    : "Save";
+  layoutEditor.reset();
+  if (!create) {
+    layoutName.value = savedTask.name;
+    layoutTrigger.selectedIndex = savedTask.trigger;
+    layoutTime.value = savedTask.time;
+    layoutTask.value = savedTask.task;
+    layoutContext.value = savedTask.context;
+  }
+  updateLayoutTime();
+});
+layouts.querySelector("#layout-edit").onclick = () => {
+  layoutEditTab.click();
+  layoutName.focus();
+};
+function returnToView() {
+  layoutViewTab.click();
+  layoutViewTab.focus();
+}
+layouts.querySelector("#layout-cancel").onclick = returnToView;
+layoutEditor.onsubmit = (event) => {
+  event.preventDefault();
+  const create = layoutCreateTab.classList.contains("active");
+  savedTask = {
+    name: layoutName.value.trim(),
+    trigger: layoutTrigger.selectedIndex,
+    time: layoutTime.disabled ? "" : layoutTime.value,
+    task: layoutTask.value,
+    context: layoutContext.value.trim(),
+    enabled: create || savedTask.enabled,
+  };
+  layoutDetails.hidden = layoutEditTab.disabled = false;
+  layoutRestore.hidden = true;
+  returnToView();
+  layoutOutput.textContent = create ? "Sample task created." : "Changes saved.";
+};
+layoutToggle.onclick = () => {
+  savedTask.enabled = !savedTask.enabled;
+  showTask();
+};
+layoutRestore.onclick = () => {
+  layoutDetails.hidden = layoutEditTab.disabled = false;
+  layoutRestore.hidden = true;
+  layoutOutput.textContent = "Sample task restored.";
+  layoutToggle.focus();
+};
 bindChoice("#automationPanel .auto-tab", (index) => {
   document
     .querySelectorAll(".auto-tab-content")

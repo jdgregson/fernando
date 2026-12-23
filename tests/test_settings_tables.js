@@ -35,6 +35,7 @@ test("MCP, Steering, Templates and Repositories share table containers and editi
     fs.readFileSync("src/static/js/context.js", "utf8") +
       `\ncontextConfig = ${JSON.stringify({ servers: { system: { description: "Tools", global: true, kiro: { command: "python", args: ["tool.py"] } } }, documents: { policy: { name: "Policy", path: "/fixture/policy.md", global: true } }, templates: { standard: { name: "Standard", servers: ["system"], documents: ["policy"] } } })}; renderMcpServerList(); renderSteeringList(); renderTemplatesList();`,
   );
+  win.eval(fs.readFileSync("src/static/js/number-stepper.js", "utf8"));
   win.eval(fs.readFileSync("src/static/js/repositories.js", "utf8"));
   await new Promise((resolve) => setTimeout(resolve, 30));
   for (const id of [

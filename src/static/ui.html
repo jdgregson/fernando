@@ -11,6 +11,8 @@
   <script defer src="js/chat-header.js"></script>
   <script defer src="js/copy-controls.js"></script>
   <script defer src="js/openai-usage.js"></script>
+  <script defer src="js/number-stepper.js"></script>
+  <script defer src="js/select-touch.js"></script>
   <script defer src="js/ui-catalog.js"></script>
 </head>
 <body>
@@ -25,6 +27,20 @@
       <nav aria-label="Controls"></nav>
     </header>
     <div class="examples" id="examples">
+    <h2 class="catalog-group">Colors</h2>
+    <section class="wide" id="ui-palette">
+      <div>
+        <h2><a href="#ui-palette">UI palette</a></h2>
+        <p>Choose a blue by role and use its CSS variable from ui.css. Keep links, emphasis, and status colors separate.</p>
+        <div class="palette-grid" id="ui-blues"></div>
+        <h3>Color wheel stops</h3>
+        <p>Reserved for the <a href="#custom-color">custom color chooser</a>. Red repeats at the end of the ring.</p>
+        <div class="palette-grid" id="wheel-stops"></div>
+        <h3>Group presets</h3>
+        <p>Use <code>GROUP_COLORS</code> from color-picker.js for the <a href="#color-palette">small color selector</a>. These are user choices, separate from UI colors.</p>
+        <div class="palette-grid" id="group-presets"></div>
+      </div>
+    </section>
     <h2 class="catalog-group">Buttons and menus</h2>
     <section id="outline-buttons">
       <div>
@@ -51,10 +67,12 @@
       <div>
         <h2><a href="#modal-action">Modal action buttons</a></h2>
         <p>Use a primary action to perform a task and a red action for a destructive operation. Both leave the panel open.</p>
-        <code>ui.css · .modal-body button · .sa-btn-danger</code>
+        <p id="focus-ring"><a href="#focus-ring">Keyboard focus</a> · Tab to Save to see the 2px outline with a 1px gap. Compare it with the <a href="#chat-controls">group chat</a> after choosing a color.</p>
+        <code>ui.css · [data-ui] · :focus-visible · --group-btn-color · --ui-accent</code>
+        <code>ui.css · .ui-action · .danger</code>
       </div>
       <div class="sample modal-body">
-        <div class="sample-actions"><button type="button" data-result="Sample saved">Save</button><button class="sa-btn-danger" data-dialog="delete-dialog">Delete</button></div>
+        <div class="sample-actions"><button type="button" class="ui-action" data-result="Sample saved">Save</button><button class="ui-action danger" data-dialog="delete-dialog">Delete</button></div>
         <output>Unsaved sample</output>
       </div>
     </section>
@@ -120,7 +138,7 @@
         <code>ui.css · .alert-modal · .alert-modal-buttons · .cancel · .danger<br>core.js · showAlert() · showConfirm()</code>
       </div>
       <div class="sample modal-body">
-        <div class="sample-actions"><button data-dialog="notice">Notice</button><button data-dialog="confirm-dialog">Confirm</button><button data-dialog="delete-dialog">Delete</button></div>
+        <div class="sample-actions"><button data-dialog="notice">Notice</button><button data-dialog="confirm-dialog">Confirm</button><button class="danger" data-dialog="delete-dialog">Delete</button></div>
         <output></output>
       </div>
     </section>
@@ -144,7 +162,7 @@
       <div>
         <h2><a href="#editor">Editor modal</a></h2>
         <p>Use a labeled field with Cancel and Save in the footer. Clear the name to see validation and the disabled action.</p>
-        <code>ui.css · .repository-dialog · .repository-form · .repository-field · .repository-error · .template-form-actions</code>
+        <code>ui.css · .repository-dialog · .modal-section · .modal-field · .repository-error · .modal-actions</code>
       </div>
       <div class="sample modal-body"><button data-dialog="edit-dialog">Edit name</button><output>Sample item</output></div>
     </section>
@@ -192,10 +210,137 @@
         <p hidden>No recent activity</p>
       </div>
     </section>
+    <section id="modal-layouts" class="wide">
+      <div>
+        <h2><a href="#modal-layouts">Modal layouts</a></h2>
+        <p><strong>View</strong> shows saved values as text, with status beside the title. <strong>Edit</strong> fills the form with those values. <strong>Create</strong> opens the same form with empty fields and defaults. Save or create to inspect the result in View. Cancel discards the draft. Changes stay in this example.</p>
+        <p>Keep section order, sentence-case labels, and field order consistent. Put descriptions below headings and format guidance below inputs. Editors always use stacked labels.</p>
+        <p>Pair independent sections across a divider when at least 880px is available. Below that, read down the page. Each section fits its own labels and controls to its column. Measurements share column headings at 480px. Below that, each resource has its own labels. Below 320px, the two controls stack within each resource. Narrow preview caps the content at 350px.</p>
+        <code>ui.css · .modal-sections · .modal-pair · .modal-section · .modal-fields · .modal-measures · .modal-actions</code>
+      </div>
+      <div class="sample modal-body">
+        <div class="layout-options">
+          <div class="sa-panel-tabs-wrapper"><div class="sa-panel-tabs" role="group" aria-label="Modal layout">
+            <button type="button" class="sa-tab active" aria-pressed="true" aria-controls="layout-settings">Settings</button>
+            <button type="button" class="sa-tab" aria-pressed="false" aria-controls="layout-rule">View</button>
+            <button type="button" class="sa-tab" aria-pressed="false" aria-controls="layout-editor">Edit</button>
+            <button type="button" class="sa-tab" aria-pressed="false" aria-controls="layout-editor">Create</button>
+          </div></div>
+          <label class="auth-card-checkbox-row"><input type="checkbox" id="layout-narrow">Narrow preview</label>
+          <label class="auth-card-checkbox-row"><input type="checkbox" id="layout-cards">Rounded sections</label>
+        </div>
+        <div class="modal-sections" id="layout-settings">
+          <div class="modal-pair">
+          <div class="modal-section" role="group" aria-labelledby="layout-thresholds">
+            <div class="modal-heading">
+              <h3 id="layout-thresholds">Health thresholds</h3>
+              <p>Set the usage levels that trigger warning and critical indicators.</p>
+            </div>
+            <div class="modal-fields" id="layout-limits"></div>
+          </div>
+          <div class="modal-section" role="group" aria-labelledby="layout-protection">
+            <div class="modal-heading"><h3 id="layout-protection">Microsoft Defender</h3></div>
+            <label><input id="layout-defender" type="checkbox" checked aria-controls="layout-targets">Enable Microsoft Defender integration</label>
+            <div class="modal-fields aligned" id="layout-targets"></div>
+          </div>
+          </div>
+          <div class="modal-pair">
+          <div class="modal-section" role="group" aria-labelledby="layout-defaults">
+            <div class="modal-heading">
+              <h3 id="layout-defaults">Default accounts</h3>
+              <p>Choose which account Fernando uses for each kind of work.</p>
+            </div>
+            <div class="modal-fields aligned">
+              <div class="modal-field">
+                <label for="layout-chats">ACP chats</label>
+                <select id="layout-chats" class="settings-select"><option>OpenAI Premium · OpenCode</option><option>Kiro (Q Business) · Kiro</option></select>
+              </div>
+              <div class="modal-field">
+                <label for="layout-jobs">Jobs</label>
+                <select id="layout-jobs" class="settings-select"><option>Kiro (Q Business) · Kiro</option><option>OpenAI Premium · OpenCode</option></select>
+              </div>
+              <div class="modal-field">
+                <label for="layout-background">Background</label>
+                <select id="layout-background" class="settings-select" aria-describedby="layout-back-help"><option>OpenAI Premium · OpenCode</option><option>Kiro (Q Business) · Kiro</option><option>Off</option></select>
+                <p id="layout-back-help">Uses the account’s default model to summarize active and archived conversations.</p>
+              </div>
+            </div>
+          </div>
+          <div class="modal-section" role="group" aria-labelledby="layout-runtimes">
+            <div class="modal-heading"><h3 id="layout-runtimes">Agent runtimes</h3></div>
+            <div class="modal-fields">
+              <div class="modal-check"><label><input type="checkbox" checked>OpenCode</label><span>Installed</span></div>
+              <div class="modal-check"><label><input type="checkbox" checked>Kiro</label><span>Installed</span></div>
+              <div class="modal-check"><label><input type="checkbox">AWS · Amazon Bedrock</label><span>Installed</span></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <form class="modal-sections" id="layout-editor" hidden>
+          <div class="modal-pair">
+          <div class="modal-section">
+            <div class="modal-heading"><h3>New task</h3><p>Choose when the agent runs and what it should do.</p></div>
+            <div class="modal-fields">
+              <div class="modal-field">
+                <label for="layout-name">Name <span>(optional)</span></label>
+                <input class="auth-card-input" id="layout-name">
+              </div>
+              <div class="modal-field">
+                <label for="layout-trigger">Trigger</label>
+                <select class="settings-select" id="layout-trigger"><option>Run now</option><option>Run once at a scheduled time</option></select>
+              </div>
+              <div class="modal-field" hidden>
+                <label for="layout-time">Start time</label>
+                <input class="auth-card-input" type="datetime-local" id="layout-time" disabled required>
+              </div>
+            </div>
+          </div>
+          <div class="modal-section">
+            <div class="modal-heading"><h3>Instructions</h3></div>
+            <div class="modal-fields">
+              <div class="modal-field">
+                <label for="layout-task">Task</label>
+                <textarea class="auth-card-input" id="layout-task" rows="3" required></textarea>
+              </div>
+              <div class="modal-field">
+                <label for="layout-context">Context file <span>(optional)</span></label>
+                <input class="auth-card-input" id="layout-context" aria-describedby="layout-file-help">
+                <p id="layout-file-help">Enter the path to a file the agent should read before starting.</p>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="modal-actions"><button class="ui-action cancel" type="button" id="layout-cancel">Cancel</button><button class="ui-action" type="submit">Create</button></div>
+        </form>
+        <div class="modal-sections" id="layout-rule" hidden>
+          <div id="layout-details">
+          <div class="modal-section" role="group" aria-labelledby="layout-rule-name">
+            <div class="modal-heading">
+              <div class="modal-check"><h3 id="layout-rule-name"></h3><span class="sa-badge running">Enabled</span></div>
+            </div>
+            <dl class="modal-fields aligned">
+              <div class="modal-field"><dt>Trigger</dt><dd id="layout-view-trigger"></dd></div>
+              <div class="modal-field"><dt>Start time</dt><dd id="layout-view-time"></dd></div>
+            </dl>
+          </div>
+          <div class="modal-section">
+            <div class="modal-heading"><h3>Instructions</h3></div>
+            <dl class="modal-fields aligned">
+              <div class="modal-field"><dt>Task</dt><dd id="layout-view-task"></dd></div>
+              <div class="modal-field"><dt>Context file</dt><dd id="layout-view-context"></dd></div>
+            </dl>
+          </div>
+          <div class="modal-actions"><button type="button" class="ui-action danger" data-dialog="delete-dialog">Delete</button><button type="button" class="ui-action cancel" id="layout-toggle">Disable</button><button type="button" class="ui-action" id="layout-edit">Edit</button></div>
+          </div>
+          <button type="button" class="ui-action" id="layout-restore" hidden>Restore sample task</button>
+        </div>
+        <output aria-live="polite"></output>
+      </div>
+    </section>
     <section id="settings-table" class="wide">
       <div>
         <h2><a href="#settings-table">Settings table and row actions</a></h2>
-        <p>Use a name and description, centered status, and right-aligned Edit and Remove buttons. The connector layout stacks status under the name on narrow screens.</p>
+        <p>Keep Edit and Remove side by side at the right edge. Reserve space for both icons, the gap, and row padding. Add and Edit open the <a href="#modal-layouts">Create and Edit layouts</a> in the same Settings tab. The connector layout stacks status under the name on narrow screens.</p>
         <code>ui.css · #settingsModal .settings-table · .context-list-header · .context-list-row · .context-col-actions.repository-controls · .icon-btn</code>
       </div>
       <div class="sample modal-body">
@@ -207,8 +352,8 @@
                 <div class="context-col-name"><div class="context-item-name">Calendar</div><div class="context-item-desc">Personal events</div></div>
                 <span class="context-col-meta"><span class="provider-profile-status connected">Connected</span></span>
                 <span class="context-col-actions repository-controls">
-                  <button class="icon-btn" data-dialog="edit-dialog" title="Edit" aria-label="Edit Calendar"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
-                  <button class="icon-btn" data-dialog="delete-dialog" title="Remove" aria-label="Remove Calendar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
+                  <button class="icon-btn" data-connector-editor title="Edit" aria-label="Edit Calendar"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
+                  <button class="icon-btn danger" data-dialog="delete-dialog" title="Remove" aria-label="Remove Calendar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l8 8M9 1 1 9"/></svg></button>
                 </span>
               </div>
               <div class="context-list-row">
@@ -217,8 +362,15 @@
                 <span class="context-col-actions repository-controls"></span>
               </div>
             </div>
-            <div class="settings-add-row"><button class="auth-add-btn" data-dialog="edit-dialog">+ Add Connector</button></div>
+            <div class="settings-add-row"><button class="auth-add-btn" data-connector-editor>+ Add Connector</button></div>
           </div>
+          <form class="modal-sections" id="connector-example-editor" hidden>
+            <div class="modal-section">
+              <div class="modal-heading"><h3></h3></div>
+              <label class="modal-field"><span class="modal-field-title">Name</span><input class="auth-card-input" required maxlength="48"></label>
+            </div>
+            <div class="modal-actions"><button type="button" class="template-btn">Cancel</button><button class="auth-add-btn" type="submit">Save</button></div>
+          </form>
         </div>
         <output></output>
       </div>
@@ -246,23 +398,23 @@
     <section id="settings-select">
       <div>
         <h2><a href="#settings-select">Settings select</a></h2>
-        <p>Choose one value from a fixed list.</p>
-        <code>ui.css · #settingsModal .settings-label · select.settings-select</code>
+        <p>Choose one value. Open the menu, type to find an option, or use the arrow keys. The selected option has a checkmark. The last option is disabled.</p>
+        <code>ui.css · select.settings-select · ::picker(select) · option:checked · select-touch.js</code>
       </div>
       <div class="sample">
         <label class="settings-label" for="order">Sort by</label>
-        <select class="settings-select" id="order"><option>Name</option><option>Last updated</option></select>
+        <select class="settings-select" id="order"><option>Name</option><option>Last updated</option><option>Date created</option><option>Size</option><option disabled>Relevance</option></select>
       </div>
     </section>
     <section id="settings-number">
       <div>
         <h2><a href="#settings-number">Numeric setting</a></h2>
-        <p>For a short numeric value, put the unit beside the field.</p>
-        <code>ui.css · input.settings-input · .settings-unit</code>
+        <p>Enter 1 to 60 seconds, use the arrow keys, or press the chevrons. Each chevron stops at its limit.</p>
+        <code>ui.css · .number-stepper · input.settings-input · .settings-unit<br>number-stepper.js · bindNumberStepper()</code>
       </div>
       <div class="sample">
         <label class="settings-label" for="interval">Refresh interval</label>
-        <input class="settings-input" id="interval" type="number" min="1" value="30" aria-describedby="unit"><span class="settings-unit" id="unit">seconds</span>
+        <input class="settings-input" id="interval" type="number" min="1" max="60" step="1" value="30" aria-describedby="unit"><span class="settings-unit" id="unit">seconds</span>
       </div>
     </section>
     <section id="card-text">
@@ -489,7 +641,7 @@
       <div>
         <h2><a href="#automation">Automation panel and badges</a></h2>
         <p>Use status badges on automation cards. Switch tabs to compare a task card, a multiline editor, and an empty view.</p>
-        <code>ui.css · #automationPanel · .auto-tab · .subagent-card · .sa-badge · .sa-input · .sa-empty</code>
+        <code>ui.css · #automationPanel · .auto-tab · .modal-section · .sa-badge · .sa-input · .sa-empty</code>
       </div>
       <div class="sample modal-body"><button data-dialog="automationPanel">Open automation</button></div>
     </section>
@@ -521,7 +673,7 @@
     <section id="chat-controls" class="wide">
       <div>
         <h2><a href="#chat-controls">Chat messages and composer</a></h2>
-        <p>Choose a <a href="#color-palette">preset</a> or <a href="#custom-color">custom color</a> to theme the focused pane, header, composer, and Send button. Type again while Stop is visible to reveal Queue. Messages stay in the example.</p>
+        <p>Choose a <a href="#color-palette">preset</a> or <a href="#custom-color">custom color</a> to theme the focused pane, header, composer, and Send button. Focus the composer to thicken its border from 1px to 2px. Send a sample message to see the animation follow the same border. Type again while Stop is visible to reveal Queue. Messages stay in the example.</p>
         <code>chat-header.js · themeChatPane() · ui.css · .terminal-container.active.split-mode<br>ui-chat.html · ui.css · .msg.assistant table · .tool-call · .tc-tab · .plus-menu · #sendBtn · #queueSendBtn</code>
       </div>
       <iframe class="terminal-container active split-mode" title="Chat controls" src="ui-chat.html" height="400"></iframe>
@@ -573,10 +725,12 @@
 <div class="modal repository-dialog" id="edit-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-title">
   <div class="modal-content">
     <div class="modal-header" id="edit-title">Edit name</div>
-    <form class="modal-body repository-form">
-      <label class="repository-field"><span class="settings-label">Name</span><input class="settings-input" required maxlength="48" aria-describedby="name-error"></label>
+    <form class="modal-body repository-form modal-sections">
+      <div class="modal-section">
+      <label class="modal-field"><span class="modal-field-title">Name</span><input class="settings-input" required maxlength="48" aria-describedby="name-error"></label>
       <div class="repository-error" id="name-error" hidden>Enter a name.</div>
-      <div class="template-form-actions"><button type="button" class="template-btn" data-dismiss>Cancel</button><button class="auth-add-btn" type="submit">Save</button></div>
+      </div>
+      <div class="modal-actions"><button type="button" class="template-btn" data-dismiss>Cancel</button><button class="auth-add-btn" type="submit">Save</button></div>
     </form>
   </div>
 </div>
@@ -601,14 +755,14 @@
     <div class="modal-header" id="auto-title">Automation</div>
     <div class="sa-panel-tabs"><button class="auto-tab active" aria-pressed="true">Tasks</button><button class="auto-tab" aria-pressed="false">Create</button><button class="auto-tab" aria-pressed="false">History</button></div>
     <div class="modal-body">
-      <div class="auto-tab-content active">
-        <div class="subagent-card">
-          <div class="sa-header"><span class="sa-id">Sample tasks</span><div class="sa-badges"><span class="sa-badge running">Running</span><span class="sa-badge scheduled">Scheduled</span><span class="sa-badge completed">Completed</span><span class="sa-badge failed">Failed</span></div></div>
-          <div class="sa-task">Review project notes</div>
-          <div class="sa-actions"><button class="sa-btn" data-dismiss>View</button><button class="sa-btn sa-btn-danger" disabled>Stop</button></div>
+      <div class="auto-tab-content active modal-sections framed">
+        <div class="modal-section">
+          <div class="modal-heading"><div class="modal-check"><h3>Sample tasks</h3><div class="sa-badges"><span class="sa-badge running">Running</span><span class="sa-badge scheduled">Scheduled</span><span class="sa-badge completed">Completed</span><span class="sa-badge failed">Failed</span></div></div></div>
+          <dl class="modal-fields aligned"><div class="modal-field"><dt>Task</dt><dd>Review project notes</dd></div></dl>
+          <div class="modal-actions"><button class="sa-btn sa-btn-danger danger" disabled>Stop</button><button class="sa-btn" data-dismiss>View</button></div>
         </div>
       </div>
-      <div class="auto-tab-content"><div id="autoTabCreate"><label class="sa-form-label" for="task">Task</label><textarea class="sa-input" id="task" rows="4">Review project notes</textarea><div class="auto-check-group"><label class="auto-check"><input type="checkbox" checked>Run once</label></div></div></div>
+      <div class="auto-tab-content modal-sections" id="autoTabCreate"><div class="modal-section"><div class="modal-field"><label for="task">Task</label><textarea class="sa-input" id="task" rows="4">Review project notes</textarea></div><label><input type="checkbox" checked>Run once</label></div></div>
       <div class="auto-tab-content"><div class="sa-empty">No recent runs</div></div>
     </div>
     <div class="modal-footer"><button class="modal-close">Close</button></div>

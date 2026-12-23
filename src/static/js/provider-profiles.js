@@ -62,22 +62,22 @@ window.providerProfiles = (() => {
     if (text) node.textContent = text;
     if (className) node.className = className;
     else if (tag === "button") node.className = "modal-close";
-    else if (tag === "input") node.className = "settings-input";
+    else if (tag === "input") node.className = "auth-card-input";
     else if (tag === "select") node.className = "settings-select";
     else if (tag === "a") node.className = "repository-link";
     return node;
   }
   function dialog(title) {
     const overlay = element("div", "", "modal repository-dialog open");
-    const panel = element("div", "", "modal-content");
+    const panel = element("div", "", "modal-content modal-sections");
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
     panel.setAttribute("aria-label", title);
     panel.append(element("div", title, "modal-header"));
-    const body = element("div", "", "modal-body repository-form");
+    const body = element("div", "", "modal-body repository-form modal-section");
     const status = element("div", "", "repository-description");
-    const actions = element("div", "", "template-form-actions");
-    const close = element("button", "Close");
+    const actions = element("div", "", "template-form-actions modal-actions");
+    const close = element("button", "Close", "modal-close cancel");
     close.onclick = () => overlay.remove();
     actions.append(close);
     body.append(status);
@@ -100,9 +100,15 @@ window.providerProfiles = (() => {
       },
     };
   }
-  function field(label, node) {
-    const wrapper = element("label", "", "repository-field");
-    wrapper.append(element("span", label, "settings-label"));
+  function field(label, node, launcher = false) {
+    const wrapper = element(
+      "label",
+      "",
+      launcher ? "repository-field" : "modal-field",
+    );
+    wrapper.append(
+      element("span", label, launcher ? "settings-label" : "modal-field-title"),
+    );
     wrapper.append(node);
     return wrapper;
   }
@@ -159,15 +165,21 @@ window.providerProfiles = (() => {
               showAlert(error.message);
             });
         };
-        defaults.append(field(label, select));
+        const row = element("div", "", "modal-field");
+        const caption = element("label", label);
+        select.id = caption.htmlFor = `default-${purpose}`;
+        row.append(caption, select);
+        if (purpose === "background") {
+          const hint = element(
+            "p",
+            "Background uses the account’s default model to summarize active and archived project conversations. Selecting an account starts backfill.",
+          );
+          hint.id = "default-background-help";
+          select.setAttribute("aria-describedby", hint.id);
+          row.append(hint);
+        }
+        defaults.append(row);
       }
-      defaults.append(
-        element(
-          "small",
-          "Background uses the account’s default model to summarize active and archived project conversations. Selecting an account starts backfill.",
-          "repository-description",
-        ),
-      );
     }
     if (!accounts.length) {
       container.append(
@@ -223,9 +235,9 @@ window.providerProfiles = (() => {
       details.setAttribute("aria-label", "Edit account");
       details.innerHTML =
         '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>';
-      details.onclick = () => showDetails(profile);
+      details.onclick = () => editAccount(profile, details);
       actions.append(details);
-      const remove = element("button", "", "icon-btn");
+      const remove = element("button", "", "icon-btn danger");
       remove.title = "Delete";
       remove.setAttribute("aria-label", "Delete account");
       remove.innerHTML =
@@ -289,7 +301,7 @@ window.providerProfiles = (() => {
         "repository-description",
       ),
     );
-    const remove = element("button", "Delete account");
+    const remove = element("button", "Delete account", "modal-close danger");
     remove.onclick = async () => {
       remove.disabled = true;
       await request(base + "/" + account.id + "/delete", {})
@@ -312,16 +324,80 @@ window.providerProfiles = (() => {
       bedrock: "Amazon Bedrock",
     }[backend];
   }
-  async function showDetails(account) {
-    const view = dialog("Account details");
-    view.panel.classList.add("provider-account-details");
-    const details = element("dl", "", "provider-account-facts");
+  function accountForm(
+    title,
+    closeLabel = "Cancel",
+    opener = document.activeElement,
+  ) {
+    const editor = element(
+      "form",
+      "",
+      "provider-account-editor modal-sections",
+    );
+    editor.setAttribute("aria-label", title);
+    editor.onsubmit = (event) => event.preventDefault();
+    const settings = element("section", "", "modal-section");
+    const heading = element("div", "", "modal-heading");
+    heading.append(element("h3", title));
+    const status = element("div", "", "repository-description");
+    status.setAttribute("role", "status");
+    const actions = element("div", "", "modal-actions");
+    const close = element(
+      "button",
+      closeLabel,
+      closeLabel === "Done" ? "ui-action" : "ui-action cancel",
+    );
+    close.type = "button";
+    close.onclick = () => {
+      editor.remove();
+      opener?.focus();
+    };
+    actions.append(close);
+    settings.append(heading, status);
+    editor.append(settings, actions);
+    function show() {
+      document.getElementById("authenticatedProfiles").before(editor);
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+    show();
+    return {
+      editor,
+      settings,
+      status,
+      close,
+      show,
+      field(node) {
+        settings.insertBefore(node, status);
+      },
+      submit(button, handler) {
+        actions.querySelector("[type=submit]")?.remove();
+        button.type = "submit";
+        actions.append(button);
+        editor.onsubmit = (event) => {
+          event.preventDefault();
+          if (button.disabled) return;
+          close.disabled = true;
+          return handler().finally(() => {
+            close.disabled = false;
+          });
+        };
+      },
+    };
+  }
+  async function editAccount(account, opener) {
+    const view = accountForm("Edit account", "Done", opener);
+    const { editor, settings } = view;
+    const pair = element("div", "", "modal-pair");
+    const summary = element("section", "", "modal-section");
+    const connection = element("div", "", "modal-heading");
+    connection.append(element("h3", "Connection"));
+    settings.replaceWith(pair);
+    pair.append(settings, summary);
+    const details = element("dl", "", "modal-fields aligned");
     function detail(label, value) {
-      const row = element("div", "", "context-info-section");
-      row.append(
-        element("dt", label, "settings-label context-info-label"),
-        element("dd", value, "context-info-value"),
-      );
+      const row = element("div", "", "modal-field");
+      row.append(element("dt", label), element("dd", value));
       details.append(row);
     }
     const values = [
@@ -350,7 +426,7 @@ window.providerProfiles = (() => {
           }),
         );
     }
-    view.field(details);
+    summary.append(connection, details);
     const custom = account.provider === "custom-inference";
     const bedrock = account.backend === "bedrock";
     const reconnect = element(
@@ -361,27 +437,25 @@ window.providerProfiles = (() => {
           ? "Edit endpoint settings"
           : "Sign in again",
     );
+    reconnect.type = "button";
     reconnect.onclick = () => {
-      view.overlay.remove();
+      editor.remove();
       if (bedrock) bedrockSetup(account);
       else if (custom) inferenceSetup(account, true);
       else connectProfile(account);
     };
-    view.actions.prepend(reconnect);
+    const tools = element("div", "", "repository-actions");
+    tools.append(reconnect);
+    summary.append(tools);
     const model = element("select");
     model.disabled = true;
     model.append(new Option("Loading models...", ""));
     const modelField = field("Default model", model);
-    modelField
-      .querySelector(".settings-label")
-      .classList.add("context-info-label");
     view.field(modelField);
-    view.status.setAttribute("role", "status");
-    view.status.setAttribute("aria-live", "polite");
     const result = await request(base + "/" + account.id + "/models").catch(
       (error) => report(view, error),
     );
-    if (!result || !view.overlay.isConnected) return;
+    if (!result || !editor.isConnected) return;
     model.replaceChildren(
       new Option("Choose a model", ""),
       ...modelOptions(result.models),
@@ -419,7 +493,7 @@ window.providerProfiles = (() => {
     };
   }
   function bedrockSetup(account) {
-    const view = dialog("Amazon Bedrock");
+    const view = accountForm("Amazon Bedrock");
     const profile = element("input");
     profile.value = account.aws_profile || "";
     profile.placeholder = "Profile on the Fernando host";
@@ -440,7 +514,7 @@ window.providerProfiles = (() => {
       ),
     );
     const save = element("button", "Save profile");
-    save.onclick = async () => {
+    view.submit(save, async () => {
       save.disabled = true;
       const saved = await request(
         account.id ? base + "/" + account.id + "/bedrock" : base,
@@ -460,18 +534,17 @@ window.providerProfiles = (() => {
         save.disabled = false;
       });
       if (!saved) return;
-      view.overlay.remove();
+      view.editor.remove();
       await render();
       const data = await request(base);
-      await showDetails(
+      await editAccount(
         data.accounts.find((item) => item.id === (account.id || saved.id)),
       );
-    };
-    view.actions.prepend(save);
+    });
     profile.focus();
   }
   function inferenceSetup(account, editing) {
-    const view = dialog("Custom OpenAI-compatible");
+    const view = accountForm("Custom OpenAI-compatible");
     function input(label, type, value = "") {
       const node = element("input");
       node.type = type;
@@ -483,8 +556,21 @@ window.providerProfiles = (() => {
     const url = input("API base URL", "url", account.url);
     url.placeholder = "https://example.com/v1";
     url.readOnly = editing;
-    const context = input("Context window (tokens)", "number", account.context);
+    const contextField = element("div", "", "modal-field");
+    const contextLabel = element(
+      "label",
+      "Context window (tokens)",
+      "modal-field-title",
+    );
+    const context = element("input", "", "settings-input");
+    context.type = "number";
+    context.id = contextLabel.htmlFor = "providerContextWindow";
+    context.autocomplete = "off";
+    context.value = account.context ?? "";
     context.min = "1";
+    contextField.append(contextLabel, context);
+    view.field(contextField);
+    bindNumberStepper(context);
     const rows = new Map();
     const list = element("div");
     view.field(list);
@@ -498,7 +584,8 @@ window.providerProfiles = (() => {
       value.type = "password";
       value.autocomplete = "new-password";
       if (savedName) value.placeholder = "Keep saved value";
-      const remove = element("button", "Remove");
+      const remove = element("button", "Remove", "modal-close danger");
+      remove.type = "button";
       remove.onclick = () => {
         rows.delete(row);
         row.remove();
@@ -510,13 +597,16 @@ window.providerProfiles = (() => {
     }
     if (editing) account.header_names.forEach(addHeader);
     const add = element("button", "Add header");
+    add.type = "button";
     add.onclick = () => addHeader();
-    view.field(add);
+    const tools = element("div", "", "repository-actions");
+    tools.append(add);
+    view.field(tools);
     view.status.textContent = editing
       ? "Leave saved values blank to keep them. Changes apply to new launches."
       : "Headers are optional. Values are stored unencrypted and cannot be viewed in Settings.";
     const save = element("button", "Test and save");
-    save.onclick = async () => {
+    view.submit(save, async () => {
       if (
         !Number.isSafeInteger(context.valueAsNumber) ||
         context.valueAsNumber < 1
@@ -550,18 +640,17 @@ window.providerProfiles = (() => {
       }).catch((error) => report(view, error));
       save.disabled = false;
       if (!saved) return;
-      view.overlay.remove();
+      view.editor.remove();
       await render();
       const result = await request(base);
-      await showDetails(
+      await editAccount(
         result.accounts.find((item) => item.id === (account.id || saved.id)),
       );
-    };
-    view.actions.prepend(save);
+    });
     (editing ? context : url).focus();
   }
   async function add() {
-    const view = dialog("Add account");
+    const view = accountForm("Add account");
     const runtimes = window.agentProviders.filter(
       (p) => p.enabled && p.installed,
     );
@@ -626,7 +715,7 @@ window.providerProfiles = (() => {
         });
       loading = null;
     };
-    save.onclick = async () => {
+    view.submit(save, async () => {
       save.disabled = true;
       const selected = selection();
       const account = {
@@ -635,16 +724,16 @@ window.providerProfiles = (() => {
         provider: selected.id,
       };
       if (selected.backend === "bedrock") {
-        view.overlay.remove();
+        view.editor.remove();
         return bedrockSetup(account);
       }
       if (selected.id === "custom-inference") {
-        view.overlay.remove();
+        view.editor.remove();
         return inferenceSetup(account, false);
       }
       await request(base, account)
         .then(async (profile) => {
-          view.overlay.remove();
+          view.editor.remove();
           await render();
           connectProfile({
             ...profile,
@@ -656,13 +745,12 @@ window.providerProfiles = (() => {
           report(view, error);
           save.disabled = false;
         });
-    };
-    view.actions.prepend(save);
+    });
     provider.focus();
     await provider.onchange();
   }
   async function connectProfile(profile) {
-    const view = dialog("Sign in · " + profile.name);
+    const view = accountForm("Sign in · " + profile.name, "Close");
     view.status.textContent = "Discovering authentication methods...";
     const catalog = await request(base + "/" + profile.id + "/catalog").catch(
       (error) => {
@@ -676,11 +764,10 @@ window.providerProfiles = (() => {
       return;
     }
     const method = element("select");
-    const prompts = element("div");
+    const prompts = element("div", "", "modal-fields");
     view.field(field("Authentication method", method));
     view.field(prompts);
     const connect = element("button", "Authenticate");
-    view.actions.prepend(connect);
     let inputs = {};
     let secret;
     function renderPrompts() {
@@ -736,9 +823,8 @@ window.providerProfiles = (() => {
     }
     method.onchange = renderPrompts;
     renderMethods();
-    connect.onclick = async () => {
+    view.submit(connect, async () => {
       connect.disabled = true;
-      view.close.disabled = true;
       view.status.classList.remove("repository-error");
       view.status.textContent = "Starting authentication...";
       const body = {
@@ -762,10 +848,9 @@ window.providerProfiles = (() => {
         connect.disabled = false;
       });
       delete body.key;
-      view.close.disabled = false;
       if (!flow) return;
       if (flow.status === "complete") {
-        view.overlay.remove();
+        view.editor.remove();
         await render();
         return;
       }
@@ -773,12 +858,11 @@ window.providerProfiles = (() => {
       pending.onclick = () => {
         backgroundLogins.delete(flow.id);
         pending.remove();
-        document.body.append(view.overlay);
-        view.close.focus();
+        view.show();
       };
       view.close.onclick = () => {
         backgroundLogins.set(flow.id, pending);
-        view.overlay.remove();
+        view.editor.remove();
         render().catch((error) => showAlert(error.message));
       };
       method.disabled = true;
@@ -819,7 +903,7 @@ window.providerProfiles = (() => {
         );
         view.field(field("Callback URL", callback));
         const submit = element("button", "Submit callback");
-        submit.onclick = async () => {
+        view.submit(submit, async () => {
           submit.disabled = true;
           await request(
             base + "/" + profile.id + "/authentication/" + flow.id,
@@ -829,8 +913,7 @@ window.providerProfiles = (() => {
             submit.disabled = false;
           });
           callback.value = "";
-        };
-        view.actions.prepend(submit);
+        });
       }
       updateFlow(flow);
       if (flow.method === "code") {
@@ -839,7 +922,7 @@ window.providerProfiles = (() => {
         code.autocomplete = "off";
         view.field(field("Authorization code", code));
         const submit = element("button", "Complete sign-in");
-        submit.onclick = async () => {
+        view.submit(submit, async () => {
           submit.disabled = true;
           await request(
             base + "/" + profile.id + "/authentication/" + flow.id,
@@ -849,37 +932,36 @@ window.providerProfiles = (() => {
             submit.disabled = false;
           });
           code.value = "";
-        };
-        view.actions.prepend(submit);
+        });
+      }
+      function failLogin(error) {
+        const resume = backgroundLogins.get(flow.id);
+        if (resume) resume.textContent = profile.name + ": Sign-in failed";
+        view.close.onclick = () => view.editor.remove();
+        report(view, error);
       }
       const poll = async () => {
-        if (!view.overlay.isConnected && !backgroundLogins.has(flow.id)) return;
+        if (!view.editor.isConnected && !backgroundLogins.has(flow.id)) return;
         const result = await request(
           base + "/" + profile.id + "/authentication/" + flow.id,
-        ).catch((error) => {
-          backgroundLogins.get(flow.id)?.click();
-          report(view, error);
-        });
+        ).catch(failLogin);
         if (!result) return;
         if (result.status === "complete") {
           if (backgroundLogins.delete(flow.id))
             showAlert(profile.name + " signed in.");
-          view.overlay.remove();
+          view.editor.remove();
           await render();
           return;
         }
         if (result.status === "failed" || result.status === "cancelled") {
-          backgroundLogins.get(flow.id)?.click();
-          view.close.textContent = "Close";
-          view.close.onclick = () => view.overlay.remove();
-          report(view, new Error(result.error));
+          failLogin(new Error(result.error));
           return;
         }
         updateFlow(result);
         setTimeout(poll, 2000);
       };
       poll();
-    };
+    });
   }
   async function pick({
     backend = "opencode",
@@ -974,8 +1056,8 @@ window.providerProfiles = (() => {
     const status = element("div", "", "mcp-server-desc");
     let ready = false;
     container.replaceChildren(
-      field("Account", account),
-      field("Model", model),
+      field("Account", account, true),
+      field("Model", model, true),
       status,
     );
     let generation = 0;

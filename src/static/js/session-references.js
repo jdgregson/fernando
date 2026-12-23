@@ -6,20 +6,12 @@ class SessionReferences {
     this.pending = new Set();
     this.scheduled = false;
     this.directions = [];
-    this.schemes = new Set([
-      "session",
-      "chat",
-      "files",
-      "notebook",
-      "jupyter",
-      "terminal",
-      "desktop",
-      "job",
-    ]);
+    this.schemes = new Set();
     this.unsubscribers = [
       bridge.on("state", (state) => {
         this.directions = state.chatDirections || [];
-        for (const type of state.referenceTypes || []) this.schemes.add(type);
+        this.schemes = new Set(state.referenceTypes);
+        this.schemes.add("session");
         this.enhance(root);
       }),
       bridge.on("chat-references", (entries) => {
@@ -162,7 +154,9 @@ class SessionReferences {
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (
-        !node.parentElement?.closest("a, pre, script, style, textarea") &&
+        !node.parentElement?.closest(
+          "a, pre, script, style, textarea, .tool-call",
+        ) &&
         /\b[a-z][a-z0-9-]*:[^\s]+/.test(node.data)
       )
         nodes.push(node);
@@ -173,9 +167,10 @@ class SessionReferences {
       for (const match of node.data.matchAll(
         /\b([a-z][a-z0-9-]*):[^\s<>"'`\[\]{}]+/g,
       )) {
+        if (!this.schemes.has(match[1])) continue;
         const reference = match[0].replace(/[.,;!?)]+$/, "");
         const target = SessionReferenceTarget.parse(reference);
-        if (!target || !this.schemes.has(target.type)) continue;
+        if (!target) continue;
         fragment.append(node.data.slice(offset, match.index));
         fragment.append(
           SessionReferences.chip(target, this.names.get(reference)),
@@ -183,6 +178,7 @@ class SessionReferences {
         if (!this.names.has(reference)) this.pending.add(reference);
         offset = match.index + reference.length;
       }
+      if (!offset) continue;
       fragment.append(node.data.slice(offset));
       node.replaceWith(fragment);
     }

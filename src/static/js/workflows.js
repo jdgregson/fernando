@@ -166,11 +166,11 @@ socket.on("workflow_meta_policy", (data) => {
             <input type="text" id="mpDomains" class="wf-input" value="${(p.allowed_domains || []).join(", ")}">
         </div>
         <div class="wf-policy-field">
-            <label>Max TTL (hours) for agent rules</label>
+            <label for="mpTtl">Max TTL (hours) for agent rules</label>
             <input type="number" id="mpTtl" class="wf-input" value="${p.max_ttl_hours || 72}">
         </div>
         <div class="wf-policy-field">
-            <label>Max active agent rules</label>
+            <label for="mpMaxRules">Max active agent rules</label>
             <input type="number" id="mpMaxRules" class="wf-input" value="${p.max_active_agent_rules || 10}">
         </div>
         <div class="wf-checkbox-row">
@@ -179,6 +179,8 @@ socket.on("workflow_meta_policy", (data) => {
         </div>
         <button class="wf-btn wf-btn-primary" onclick="saveMetaPolicy()">Save Policy</button>
     `;
+  bindNumberStepper(document.getElementById("mpTtl"));
+  bindNumberStepper(document.getElementById("mpMaxRules"));
 });
 
 function saveMetaPolicy() {

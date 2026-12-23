@@ -27,6 +27,10 @@ function setup(initial) {
   );
   const win = dom.window;
   win.FERNANDO_API_KEY = "fixture";
+  win.socket = { connected: false };
+  win.chatReferenceSidebar = {
+    requester: (id) => win.document.createTextNode(id),
+  };
   win.HTMLElement.prototype.scrollIntoView = function () {};
   win.bindModalBackdrop = (element, callback) => {
     element.onclick = (event) => {
@@ -51,7 +55,10 @@ function setup(initial) {
     const action = url.split("/").pop();
     requests.push({ action, body });
     let result;
-    if (action === "generate") {
+    if (action === "create") {
+      result = { ...repository(), ...body, public_key: null };
+      data.repositories.push(result);
+    } else if (action === "generate") {
       data.repositories[0].public_key = "ssh-ed25519 generated-fixture";
       data.repositories[0].encrypted = !!body.passphrase;
       result = { ...data.repositories[0] };
@@ -94,6 +101,7 @@ function setup(initial) {
     }
     return { ok: true, json: async () => result };
   };
+  win.eval(fs.readFileSync("src/static/js/number-stepper.js", "utf8"));
   win.eval(fs.readFileSync("src/static/js/repositories.js", "utf8"));
   const click = (text) => {
     const scope =
@@ -119,6 +127,30 @@ function setup(initial) {
     },
   };
 }
+
+test("repository creation stays in Settings through refresh and opens key setup after creation", async (t) => {
+  const w = setup({});
+  t.after(() => w.dom.window.close());
+  await tick();
+  w.click("+ Add Repository");
+  const doc = w.win.document;
+  assert.equal(doc.querySelector("#repositoryDialog.open"), null);
+  w.click("Cancel");
+  assert.equal(w.requests.length, 0);
+  w.click("+ Add Repository");
+  const remote = doc.querySelector("#repositoryList form input[required]");
+  remote.value = repository().remote;
+  w.data.clone_root = "/other";
+  await w.win.loadRepositories();
+  assert.equal(remote.isConnected, true);
+  w.click("Continue");
+  await tick();
+  assert.deepEqual(w.requests, [
+    { action: "create", body: { name: "", remote: repository().remote } },
+  ]);
+  assert.ok(doc.querySelector("#repositoryDialog.open input[type=password]"));
+  assert.equal(doc.querySelector("#repositoryList form"), null);
+});
 
 test("passphrase is optional and confirmation appears only when populated", async (t) => {
   const w = setup({ repositories: [{ ...repository(), public_key: null }] });
@@ -161,6 +193,7 @@ test("pending unlock opens over the chat without opening Settings, including on 
     requests: [
       {
         id: "request",
+        chat_id: "12345678",
         repository_id: "fixture",
         duration: 3600,
         reason: "Push requested changes",
@@ -187,11 +220,18 @@ test("pending unlock opens over the chat without opening Settings, including on 
     "#repositoryDialog input[type=password]",
   );
   password.value = "fixture-password";
+  const minutes = w.win.document.querySelector(
+    '#repositoryDialog input[type="number"]',
+  );
+  assert.equal(minutes.value, "60");
+  w.win.document.querySelector('#repositoryDialog [data-step="up"]').click();
+  assert.equal(minutes.value, "61");
   await w.win.loadRepositories();
   assert.equal(password.value, "fixture-password");
   w.win.document.querySelector("#repositoryDialog button[type=submit]").click();
   await tick();
   assert.equal(w.requests[0].action, "unlock");
+  assert.equal(w.requests[0].body.duration_seconds, 3660);
   assert.equal(w.requests[0].body.request_id, "request");
   assert.equal(
     w.win.document

@@ -14,14 +14,23 @@ function themeChatHeader(header, color) {
   return border;
 }
 
+function observeResponseBorder() {
+  const border = document.getElementById("response-border");
+  new ResizeObserver(([entry]) => {
+    border.style.height = `${entry.borderBoxSize[0].blockSize}px`;
+  }).observe(document.getElementById("chat-message"), { box: "border-box" });
+}
+
 function themeChatPane(doc, groupColor, isSplit) {
   const root = doc.documentElement;
+  root.classList.toggle("group-themed", Boolean(groupColor));
+  groupColor ||= "#3465a3";
   if (/^#[0-9a-f]{6}$/i.test(groupColor)) {
     root.style.setProperty("--pinned-message-color", groupColor);
   }
   const header = doc.getElementById("chatHeader");
   const taskBar = doc.getElementById("taskBar");
-  if (!header || !groupColor) return;
+  if (!header) return;
   header.classList.toggle(
     "project-manager-header",
     !!doc.defaultView.frameElement?.closest(
