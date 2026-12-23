@@ -157,6 +157,7 @@ function sidebar(t) {
   browser.append(win.document.createElement("iframe"));
   vm.runInContext(source("modal"), context);
   vm.runInContext(source("color-picker"), context);
+  vm.runInContext(source("sidebar-controls"), context);
   vm.runInContext(source("session-adapters"), context);
   vm.runInContext(source("sessions"), context);
   vm.runInContext(source("chat"), context);

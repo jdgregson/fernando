@@ -52,6 +52,7 @@ function workspace({ phone = false, search = "" } = {}) {
   });
   for (const name of [
     "modal",
+    "sidebar-controls",
     "panes",
     "session-adapters",
     "file-session",

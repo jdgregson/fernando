@@ -810,15 +810,15 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 #settingsModal .account-defaults-section { margin-top: 20px; }
 .account-launch-card .repository-form { margin-top: 12px; }
 #settingsModal .mcp-server-name,
-#settingsModal .context-item-name { color: #dce8f5; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+:is(#settingsModal, #automationPanel) .context-item-name { color: #dce8f5; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 #settingsModal .mcp-server-desc,
-#settingsModal .context-item-desc,
-#settingsModal .context-col-meta,
+:is(#settingsModal, #automationPanel) .context-item-desc,
+:is(#settingsModal, #automationPanel) .context-col-meta,
 #settingsModal .steering-inline-input.path { color: var(--ui-secondary); line-height: 1.5; overflow-wrap: anywhere; }
 :is(#settingsModal, [data-index-table]) .context-list-header { padding: 10px 12px; background: var(--ui-raised); border: 1px solid var(--ui-divider); border-radius: 6px; color: var(--ui-secondary); font-size: 10px; font-weight: 600; letter-spacing: 0.6px; }
 :is(#settingsModal, [data-index-table]) .context-list-row { padding: 14px 12px; border-bottom: 1px solid var(--ui-divider); }
 :is(#settingsModal, [data-index-table]) .context-list-row:hover { background: var(--ui-highlight); }
-#settingsModal .context-col-actions { gap: 6px; }
+:is(#settingsModal, #automationPanel) .context-col-actions { gap: 6px; }
 #settingsModal #authenticatedProfiles { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.8fr) 78px; }
 #settingsModal #settingsTabProviders > .provider-account-editor ~ * { display: none; }
 #settingsModal #authenticatedProfiles > * { grid-column: 1 / -1; }
@@ -882,18 +882,18 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 .context-col-actions { width: 60px; flex-shrink: 0; text-align: right; display: flex; gap: 4px; justify-content: flex-end; }
 .context-item-name { color: var(--ui-text); font-size: 13px; font-weight: 500; }
 .context-item-desc { color: var(--ui-secondary); font-size: 12px; margin-top: 2px; }
-:is(#settingsModal, .group-dashboard) .settings-table .context-list-header,
-:is(#settingsModal, .group-dashboard) .settings-table .context-list-row { display: flex; align-items: center; gap: 12px; }
-:is(#settingsModal, .group-dashboard) .settings-table .context-list-header { box-sizing: border-box; }
-:is(#settingsModal, .group-dashboard) .settings-table .context-list-row { padding: 12px; min-height: 64px; box-sizing: border-box; }
-:is(#settingsModal, .group-dashboard) .settings-table .context-list-header > span { font: inherit; color: inherit; }
-:is(#settingsModal, .group-dashboard) .settings-table .context-col-name { flex: 1 1 0; min-width: 0; }
-#settingsModal .settings-table .context-col-enable,
-:is(#settingsModal, .group-dashboard) .settings-table .context-col-meta { flex: 0 0 124px; width: 124px; min-width: 0; text-align: center; }
-#settingsModal .settings-table .context-col-actions { align-self: center; flex: 0 0 50px; width: 50px; }
-#settingsModal .settings-table .context-item-name { font-size: 13px; font-weight: 500; }
-#settingsModal .settings-table .context-item-desc { font-size: 12px; overflow-wrap: anywhere; }
-#settingsModal .settings-table .settings-add-row { margin-top: 16px; }
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-list-header,
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-list-row { display: flex; align-items: center; gap: 12px; }
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-list-header { box-sizing: border-box; }
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-list-row { padding: 12px; min-height: 64px; box-sizing: border-box; }
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-list-header > span { font: inherit; color: inherit; }
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-col-name { flex: 1 1 0; min-width: 0; }
+:is(#settingsModal, #automationPanel) .settings-table .context-col-enable,
+:is(#settingsModal, #automationPanel, .group-dashboard) .settings-table .context-col-meta { flex: 0 0 124px; width: 124px; min-width: 0; text-align: center; }
+:is(#settingsModal, #automationPanel) .settings-table .context-col-actions { align-self: center; flex: 0 0 50px; width: 50px; }
+:is(#settingsModal, #automationPanel) .settings-table .context-item-name { font-size: 13px; font-weight: 500; }
+:is(#settingsModal, #automationPanel) .settings-table .context-item-desc { font-size: 12px; overflow-wrap: anywhere; }
+:is(#settingsModal, #automationPanel) .settings-table .settings-add-row { margin-top: 16px; }
 @media (max-width: 600px) {
     #settingsModal .settings-table .context-list-header,
     #settingsModal .settings-table .context-list-row { gap: 8px; }
@@ -3631,7 +3631,13 @@ svg.submenu-arrow {
 }
 
 #automationPanel { color: var(--ui-text); font-size: 13px; color-scheme: dark; }
-#automationPanel .auto-add-rule { margin: 0 3px 16px; }
+#automationPanel [data-index-table] { container-type: inline-size; }
+#automationPanel .settings-table .context-col-name { cursor: default; }
+#automationPanel .settings-table .modal-check { margin-top: 6px; justify-content: start; flex-wrap: nowrap; cursor: pointer; }
+#automationPanel .settings-table input[type=checkbox] { flex: none; }
+#automationPanel .context-col-enable span { display: none; }
+#automationPanel .context-col-meta.sa-badges { justify-content: center; }
+#automationPanel #automationSubagentsList .context-col-actions { flex-basis: 78px; width: 78px; }
 #automationPanel .sa-panel-tabs { overflow-x: auto; }
 #automationPanel .auto-tab { flex-shrink: 0; padding: 12px 14px; background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: #9aaec3; font-size: 13px; font-weight: 500; font-family: inherit; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
 @media (hover: hover) and (pointer: fine) {
@@ -3705,10 +3711,14 @@ svg.submenu-arrow {
 .group-dashboard [data-conversations] .conversation-id { font-family:ui-monospace,monospace; user-select:all; }
 .group-dashboard [data-index-table] .context-item-desc, .group-dashboard [data-conversations] .context-col-meta { color:var(--ui-secondary); }
 @container (max-width: 600px) {
-    :is(#settingsModal, .group-dashboard) [data-index-table] .context-list-header { display:none; }
-    :is(#settingsModal, .group-dashboard) [data-index-table] .context-list-row { flex-wrap:wrap; gap:8px 12px; padding:10px 4px; }
-    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-name { flex-basis:100%; }
-    :is(#settingsModal, .group-dashboard) [data-index-table] .context-col-meta { flex-basis:auto; width:auto; text-align:left; }
+    :is(#settingsModal, #automationPanel, .group-dashboard) [data-index-table] .context-list-header { display:none; }
+    :is(#settingsModal, #automationPanel, .group-dashboard) [data-index-table] .context-list-row { flex-wrap:wrap; gap:8px 12px; padding:10px 4px; }
+    :is(#settingsModal, #automationPanel, .group-dashboard) [data-index-table] .context-col-name { flex-basis:100%; }
+    :is(#settingsModal, #automationPanel, .group-dashboard) [data-index-table] .context-col-meta { flex-basis:auto; width:auto; text-align:left; }
+    #automationPanel [data-index-table] .context-col-meta { flex-shrink:1; justify-content:start; }
+    #automationPanel [data-index-table] .context-col-enable { display:flex; align-items:center; gap:6px; flex-basis:auto; width:auto; }
+    #automationPanel .context-col-enable span { display:inline; }
+    #automationPanel [data-index-table] .context-col-actions { margin-left:auto; flex-basis:auto; width:auto; }
 }
 .group-dashboard .sa-panel-tabs { flex:none; overflow-x:auto; white-space:nowrap; gap: 8px; border-bottom:0; }
 .group-dashboard .sa-tab { padding-inline: 6px; }
@@ -3751,6 +3761,11 @@ svg.submenu-arrow {
 }
 [data-ui] :is(option, .number-stepper > *, .sa-tab, .auto-tab, .tool-call-header, .pw-step-header, .tc-tab, .context-menu-item, .plus-menu-item, .msg-context-item, #fileContextMenu > button, #fileList, .session-item, .group-header):focus-visible {
     outline-offset: -3px !important;
+}
+@media (forced-colors: none) {
+    [data-ui] :is(.session-item, .group-header).active > :focus-visible {
+        outline-color: var(--group-foreground, #fff) !important;
+    }
 }
 @media (forced-colors: active) {
     [data-ui] :focus-visible:not(iframe, :where(#chat-message)) { outline-color: Highlight !important; }
@@ -3897,6 +3912,7 @@ svg.submenu-arrow {
         align-items: center;
     }
     .modal-fields.aligned > .modal-field > p { grid-column: 2; }
+    .modal-fields.aligned > .modal-field > label:has(+ textarea) { align-self: start; padding-top: 8px; }
     dl.modal-fields.aligned > .modal-field > dt { align-self: start; }
     .modal-fields.aligned > .modal-field > .settings-select { max-width: 460px; }
 }

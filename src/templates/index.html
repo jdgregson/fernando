@@ -623,21 +623,15 @@
             <button class="auto-tab active" onclick="switchAutoTab('rules',this)">Rules</button>
             <button class="auto-tab" onclick="switchAutoTab('subagents',this)">Subagents</button>
             <button class="auto-tab" onclick="switchAutoTab('history',this)">History</button>
-            <button class="auto-tab" id="autoCreateTab" onclick="switchAutoTab('create',this)">New rule</button>
             <button class="auto-tab" onclick="switchAutoTab('policy',this)">Policy</button>
         </div>
         <div class="modal-body">
             <div class="auto-tab-content active" id="autoTabRules">
-                <button class="sa-btn auto-add-rule" onclick="switchAutoTab('create',document.getElementById('autoCreateTab'))">Add rule</button>
-                <div id="automationRulesList" class="modal-sections framed"></div>
-            </div>
-            <div class="auto-tab-content" id="autoTabSubagents">
-                <div id="automationSubagentsList" class="modal-sections framed"></div>
-            </div>
-            <div class="auto-tab-content" id="autoTabHistory">
-                <div id="automationHistoryList" class="modal-sections framed"></div>
-            </div>
-            <div class="auto-tab-content modal-sections" id="autoTabCreate">
+              <div class="settings-table">
+                <div id="automationRulesList" data-index-table></div>
+                <div class="settings-add-row"><button class="auth-add-btn">+ Add rule</button></div>
+              </div>
+              <form class="modal-sections" id="autoRuleEditor" hidden>
               <div class="modal-pair">
                 <div class="modal-section">
                 <div class="modal-heading"><h3>New rule</h3></div>
@@ -657,7 +651,14 @@
                 </div>
                 <div id="autoRuleAction" class="modal-section"></div>
               </div>
-                <div class="modal-actions"><button class="sa-btn" onclick="createAutomationRule()">Create</button></div>
+                <div class="modal-actions"><button type="button" class="template-btn">Cancel</button><button type="submit" class="sa-btn">Create</button></div>
+              </form>
+            </div>
+            <div class="auto-tab-content settings-table" id="autoTabSubagents">
+                <div id="automationSubagentsList" data-index-table></div>
+            </div>
+            <div class="auto-tab-content settings-table" id="autoTabHistory">
+                <div id="automationHistoryList" data-index-table></div>
             </div>
             <div class="auto-tab-content" id="autoTabPolicy">
                 <div id="automationPolicyEditor" class="modal-sections"></div>
@@ -700,6 +701,7 @@
     <script src="/static/js/modal.js"></script>
     <script src="/static/js/context-menu.js"></script>
     <script src="/static/js/color-picker.js"></script>
+    <script src="/static/js/sidebar-controls.js"></script>
     <script src="/static/js/context.js"></script>
     <script src="/static/js/repositories.js"></script>
     <script src="/static/js/scroll-pill.js"></script>
@@ -711,6 +713,7 @@
     <script src="/static/js/terminal.js?v=20261202"></script>
     <script src="/static/js/pane-layout.js"></script>
     <script src="/static/js/sessions.js"></script>
+    <script src="/static/js/automation-tables.js"></script>
     <script src="/static/js/automation.js"></script>
     <script src="/static/js/microsoft365.js"></script>
     <script src="/static/js/chat.js"></script>

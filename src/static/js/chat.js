@@ -409,17 +409,11 @@ function filterArchivedEntries(query) {
           group.querySelector(".group-body").classList.contains("expanded"),
         );
       if (query && inGroup && childMatch) {
-        group.querySelector(".group-body").classList.add("expanded");
-        group.querySelector(".group-chevron").classList.add("expanded");
+        setSidebarGroupExpanded(group, true);
       }
       if (!query && group.hasAttribute("data-search-expanded")) {
         const expanded = group.dataset.searchExpanded === "true";
-        group
-          .querySelector(".group-body")
-          .classList.toggle("expanded", expanded);
-        group
-          .querySelector(".group-chevron")
-          .classList.toggle("expanded", expanded);
+        setSidebarGroupExpanded(group, expanded);
         delete group.dataset.searchExpanded;
       }
     });
@@ -494,9 +488,8 @@ function renderArchivedChats(data) {
     const header = document.createElement("div");
     header.className = "group-header";
     const chevron = document.createElement("span");
-    chevron.className =
-      "group-chevron" +
-      (expandedArchivedGroups.has(group.id) ? " expanded" : "");
+    chevron.className = "group-chevron";
+    bindSidebarButton(chevron, `Toggle group ${group.name}`);
     chevron.innerHTML =
       '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="3 2 7 5 3 8"/></svg>';
     const name = document.createElement("span");
@@ -513,11 +506,10 @@ function renderArchivedChats(data) {
       emitWithCsrf("group_restore", { group_id: group.id });
     };
     const body = document.createElement("div");
-    body.className =
-      "group-body" + (expandedArchivedGroups.has(group.id) ? " expanded" : "");
+    body.className = "group-body";
     header.onclick = () => {
-      const expanded = body.classList.toggle("expanded");
-      chevron.classList.toggle("expanded", expanded);
+      const expanded = !body.classList.contains("expanded");
+      setSidebarGroupExpanded(wrapper, expanded);
       if (expanded) expandedArchivedGroups.add(group.id);
       else expandedArchivedGroups.delete(group.id);
     };
@@ -541,6 +533,7 @@ function renderArchivedChats(data) {
       header.addEventListener(event, () => clearTimeout(searchHoldTimer));
     header.append(chevron, name, restore);
     wrapper.append(header, body);
+    setSidebarGroupExpanded(wrapper, expandedArchivedGroups.has(group.id));
     list.appendChild(wrapper);
     groupBodies.set(group.id, body);
     (group.archived_members || []).forEach((key) => {
@@ -578,6 +571,7 @@ function renderArchivedChats(data) {
     name.className =
       "session-name" + (view.labelClass ? " " + view.labelClass : "");
     name.innerHTML = view.icon;
+    bindSidebarButton(name);
     name.appendChild(view.label().element);
     const btns = document.createElement("span");
     btns.style.cssText = "display:flex;gap:4px;flex-shrink:0";

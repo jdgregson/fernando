@@ -8,11 +8,13 @@
   <script defer src="js/modal.js"></script>
   <script defer src="js/context-menu.js"></script>
   <script defer src="js/color-picker.js"></script>
+  <script defer src="js/sidebar-controls.js"></script>
   <script defer src="js/chat-header.js"></script>
   <script defer src="js/copy-controls.js"></script>
   <script defer src="js/openai-usage.js"></script>
   <script defer src="js/number-stepper.js"></script>
   <script defer src="js/select-touch.js"></script>
+  <script defer src="js/automation-tables.js"></script>
   <script defer src="js/ui-catalog.js"></script>
 </head>
 <body>
@@ -561,7 +563,7 @@
     <section id="sidebar-items">
       <div>
         <h2><a href="#sidebar-items">Sidebar items</a></h2>
-        <p>Select a session or the group name. Use the chevron to collapse the group, the dot to change its color, and the row buttons to expand children or archive a conversation.</p>
+        <p>Tab to a session name, group name, chevron, or color dot. Press Enter or Space to activate it. In the color picker, Tab moves between colors and Escape returns to the dot.</p>
         <code>ui.css · .group-wrapper · .group-header · .group-body.expanded · .session-item · .active · .secondary · .chat-session-item · .session-tree · .parent-chevron · .close-btn<br>sessions.js + session-adapters.js</code>
       </div>
       <div class="sample rail">
@@ -640,8 +642,8 @@
     <section id="automation">
       <div>
         <h2><a href="#automation">Automation panel and badges</a></h2>
-        <p>Use status badges on automation cards. Switch tabs to compare a task card, a multiline editor, and an empty view.</p>
-        <code>ui.css · #automationPanel · .auto-tab · .modal-section · .sa-badge · .sa-input · .sa-empty</code>
+        <p>Use the Settings table for rules, subagents, and history. Below 600px, status and actions move under the description. Add rule opens the editor within Rules. In Policy, enter one allowed domain per line. Changes affect only these samples.</p>
+        <code>automation-tables.js · ui.css · #automationPanel · .settings-table · .context-list-row · .sa-badge · .icon-btn</code>
       </div>
       <div class="sample modal-body"><button data-dialog="automationPanel">Open automation</button></div>
     </section>
@@ -753,17 +755,27 @@
 <div class="modal" id="automationPanel" role="dialog" aria-modal="true" aria-labelledby="auto-title">
   <div class="modal-content">
     <div class="modal-header" id="auto-title">Automation</div>
-    <div class="sa-panel-tabs"><button class="auto-tab active" aria-pressed="true">Tasks</button><button class="auto-tab" aria-pressed="false">Create</button><button class="auto-tab" aria-pressed="false">History</button></div>
+    <div class="sa-panel-tabs"><button class="auto-tab active" aria-pressed="true">Rules</button><button class="auto-tab" aria-pressed="false">Subagents</button><button class="auto-tab" aria-pressed="false">History</button><button class="auto-tab" aria-pressed="false">Policy</button></div>
     <div class="modal-body">
-      <div class="auto-tab-content active modal-sections framed">
-        <div class="modal-section">
-          <div class="modal-heading"><div class="modal-check"><h3>Sample tasks</h3><div class="sa-badges"><span class="sa-badge running">Running</span><span class="sa-badge scheduled">Scheduled</span><span class="sa-badge completed">Completed</span><span class="sa-badge failed">Failed</span></div></div></div>
-          <dl class="modal-fields aligned"><div class="modal-field"><dt>Task</dt><dd>Review project notes</dd></div></dl>
-          <div class="modal-actions"><button class="sa-btn sa-btn-danger danger" disabled>Stop</button><button class="sa-btn" data-dismiss>View</button></div>
+      <div class="auto-tab-content active" id="autoTabRules">
+        <div class="settings-table">
+          <div id="automationRulesList" data-index-table></div>
+          <div class="settings-add-row"><button class="auth-add-btn">+ Add rule</button></div>
         </div>
+        <form class="modal-sections" id="autoRuleEditor" hidden>
+          <div class="modal-section"><div class="modal-heading"><h3>New rule</h3></div><div class="modal-field"><label for="task">Task</label><textarea class="sa-input" id="task" rows="4" required>Review project notes</textarea></div><label><input type="checkbox" checked>Run once</label></div>
+          <div class="modal-actions"><button type="button" class="template-btn">Cancel</button><button type="submit" class="sa-btn">Create</button></div>
+        </form>
       </div>
-      <div class="auto-tab-content modal-sections" id="autoTabCreate"><div class="modal-section"><div class="modal-field"><label for="task">Task</label><textarea class="sa-input" id="task" rows="4">Review project notes</textarea></div><label><input type="checkbox" checked>Run once</label></div></div>
-      <div class="auto-tab-content"><div class="sa-empty">No recent runs</div></div>
+      <div class="auto-tab-content settings-table"><div id="automationSubagentsList" data-index-table></div><output></output></div>
+      <div class="auto-tab-content settings-table"><div id="automationHistoryList" data-index-table></div></div>
+      <div class="auto-tab-content modal-sections" id="autoTabPolicy">
+        <div class="modal-section"><div class="modal-heading"><h3>Agent rules</h3><p>Set permissions and limits for rules created by agents.</p></div>
+          <div class="modal-fields aligned"><div class="modal-field" id="autoDomainField"></div></div>
+        </div>
+        <div class="modal-actions"><button class="sa-btn">Save policy</button></div>
+        <output role="status"></output>
+      </div>
     </div>
     <div class="modal-footer"><button class="modal-close">Close</button></div>
   </div>

@@ -664,15 +664,18 @@ function setCollapsedGroups(collapsed) {
 function isGroupExpanded(groupId) {
   return !getCollapsedGroups().has(groupId);
 }
-function toggleGroupExpanded(groupId) {
+function toggleGroupExpanded(groupId, wrapper) {
   const collapsed = getCollapsedGroups();
-  if (collapsed.has(groupId)) {
+  const expanded = !wrapper
+    .querySelector(".group-body")
+    .classList.contains("expanded");
+  if (expanded) {
     collapsed.delete(groupId);
   } else {
     collapsed.add(groupId);
   }
   setCollapsedGroups(collapsed);
-  return !collapsed.has(groupId);
+  setSidebarGroupExpanded(wrapper, expanded);
 }
 
 const COLLAPSED_PARENTS_KEY = "fernando_collapsed_parents";
@@ -834,7 +837,8 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
   }
 
   const chevron = document.createElement("span");
-  chevron.className = "group-chevron" + (isExpanded ? " expanded" : "");
+  chevron.className = "group-chevron";
+  bindSidebarButton(chevron, `Toggle group ${group.name}`);
   chevron.innerHTML =
     '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="3 2 7 5 3 8"/></svg>';
 
@@ -862,7 +866,9 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
   header.appendChild(nameSpan);
 
   const body = document.createElement("div");
-  body.className = "group-body" + (isExpanded ? " expanded" : "");
+  body.className = "group-body";
+  wrapper.append(header, body);
+  setSidebarGroupExpanded(wrapper, isExpanded);
   connectSessionTree(sessionItems);
   sessionItems.forEach((item) => {
     if (!isUngrouped) {
@@ -873,9 +879,7 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
 
   header.addEventListener("click", (e) => {
     if (e.target.closest(".group-color-dot")) return;
-    const nowExpanded = toggleGroupExpanded(group.id);
-    chevron.classList.toggle("expanded", nowExpanded);
-    body.classList.toggle("expanded", nowExpanded);
+    toggleGroupExpanded(group.id, wrapper);
   });
 
   let clickTimer = null;
@@ -890,14 +894,13 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
           paneController.select("group:" + group.id, e, nameSpan);
           return;
         }
-        const nowExpanded = toggleGroupExpanded(group.id);
-        chevron.classList.toggle("expanded", nowExpanded);
-        body.classList.toggle("expanded", nowExpanded);
+        chevron.click();
       }, 250);
     }
   });
 
   if (!isUngrouped) {
+    bindSidebarButton(colorDot, `Change color of ${group.name}`);
     colorDot.addEventListener("click", (e) => {
       e.stopPropagation();
       showGroupColorPicker(group.id, colorDot);
@@ -919,9 +922,6 @@ function createGroupElement(group, sessionItems, isExpanded, isFirst) {
     header.classList.add("dragging");
   });
   header.addEventListener("dragend", () => header.classList.remove("dragging"));
-
-  wrapper.appendChild(header);
-  wrapper.appendChild(body);
 
   setupDropZone(wrapper, group.id);
   setupGroupDropZone(wrapper, group.id);
@@ -1595,7 +1595,29 @@ function updateSessionList(sessions, chatSessions, data) {
     emitWithCsrf("group_create", { name: "New Group" });
   fragment.appendChild(newGroupBtn);
 
+  const focused = document.activeElement;
+  const control =
+    sessionList.contains(focused) &&
+    [
+      ".session-name",
+      ".parent-chevron",
+      ".close-btn",
+      ".group-chevron",
+      ".group-color-dot",
+      ".group-name",
+    ].find((selector) => focused.matches(selector));
+  const focusRow = control && focused.closest(".session-item, .group-header");
   sessionList.replaceChildren(fragment);
+  if (focusRow) {
+    const row = [
+      ...sessionList.querySelectorAll(".session-item, .group-header"),
+    ].find((entry) =>
+      focusRow.dataset.session
+        ? entry.dataset.session === focusRow.dataset.session
+        : entry.dataset.groupId === focusRow.dataset.groupId,
+    );
+    row?.querySelector(control)?.focus({ preventScroll: true });
+  }
 
   refreshSidebarHighlights();
 

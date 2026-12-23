@@ -45,6 +45,7 @@ function workspace(t) {
   for (const name of [
     "modal",
     "color-picker",
+    "sidebar-controls",
     "panes",
     "session-adapters",
     "file-session",

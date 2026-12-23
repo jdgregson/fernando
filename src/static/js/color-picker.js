@@ -250,15 +250,20 @@ function showColorPicker(anchor, color, onSelect) {
   if (groupColorPickerCleanup) groupColorPickerCleanup();
 
   const anchorRect = anchor.getBoundingClientRect();
+  const keyboard = anchor.matches(":focus-visible");
   let customPanel = null;
   let dismissTimer = null;
   const controller = new AbortController();
+  const inPicker = (target) =>
+    picker.contains(target) || customPanel?.contains(target);
   const close = () => {
+    const restore = inPicker(document.activeElement);
     clearTimeout(dismissTimer);
     controller.abort();
     picker.remove();
     if (customPanel) customPanel.remove();
     groupColorPickerCleanup = null;
+    if (restore) anchor.focus({ preventScroll: true });
   };
   groupColorPickerCleanup = close;
   const position = () => {
@@ -300,14 +305,17 @@ function showColorPicker(anchor, color, onSelect) {
     close();
   };
   const picker = createColorPalette(selectColor, () => {
-    if (customPanel) return;
-    customPanel = createCustomColorPanel(color, selectColor);
-    document.body.append(customPanel);
-    position();
+    if (!customPanel) {
+      customPanel = createCustomColorPanel(color, selectColor);
+      document.body.append(customPanel);
+      position();
+    }
+    if (keyboard) customPanel.querySelector(".group-color-ring").focus();
   });
 
   document.body.appendChild(picker);
   position();
+  if (keyboard) picker.querySelector("button").focus({ preventScroll: true });
   document.addEventListener(
     "pointerdown",
     (e) => {
@@ -324,6 +332,7 @@ function showColorPicker(anchor, color, onSelect) {
     "pointermove",
     (e) => {
       if (
+        keyboard ||
         e.pointerType === "touch" ||
         !window.matchMedia("(hover: hover)").matches
       )
@@ -346,6 +355,7 @@ function showColorPicker(anchor, color, onSelect) {
     "pointerout",
     (e) => {
       if (
+        !keyboard &&
         e.pointerType !== "touch" &&
         (!e.relatedTarget || e.relatedTarget.tagName === "IFRAME") &&
         dismissTimer === null
@@ -358,9 +368,22 @@ function showColorPicker(anchor, color, onSelect) {
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+      if (e.key !== "Tab" || !inPicker(e.target)) return;
+      const last = customPanel
+        ? customPanel.querySelector("button:enabled") ||
+          customPanel.querySelector("input")
+        : picker.lastElementChild;
+      if (
+        e.shiftKey ? e.target === picker.firstElementChild : e.target === last
+      )
+        close();
     },
-    { signal: controller.signal },
+    { capture: true, signal: controller.signal },
   );
   window.addEventListener("resize", position, { signal: controller.signal });
   if (window.visualViewport) {

@@ -63,6 +63,7 @@ function workspace() {
     "context-menu",
     "color-picker",
     "context",
+    "sidebar-controls",
     "panes",
     "session-adapters",
     "job-session",

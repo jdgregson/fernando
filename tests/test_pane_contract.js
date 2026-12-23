@@ -35,6 +35,8 @@ function workspace(search = "") {
   });
   for (const name of [
     "modal",
+    "sidebar-controls",
+    "color-picker",
     "panes",
     "session-adapters",
     "file-session",
@@ -60,6 +62,54 @@ function workspace(search = "") {
     close: () => win.close(),
   };
 }
+
+test("sidebar keyboard actions select chats, toggle groups and children, and open colors independently", (t) => {
+  const w = workspace("?collapsed=");
+  t.after(() => w.close());
+  const { win, controller } = w;
+  const doc = win.document;
+  const opened = [];
+  controller.open = (key) => opened.push(key);
+  win.updateSessionList(
+    [],
+    [
+      { id: "aaaaaaaa", name: "Parent" },
+      { id: "bbbbbbbb", name: "Child", parent_id: "aaaaaaaa" },
+    ],
+    {
+      groups: [{ id: "dev", name: "Development", color: "#8b4dab" }],
+      session_groups: { "chat:aaaaaaaa": "dev", "chat:bbbbbbbb": "dev" },
+    },
+  );
+  const press = (selector, key) => {
+    const target = doc.querySelector(`[data-group-id="dev"] ${selector}`);
+    assert.equal(target.tabIndex, 0);
+    assert.equal(target.getAttribute("role"), "button");
+    target.focus();
+    const event = new win.KeyboardEvent("keydown", {
+      key,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    assert.ok(event.defaultPrevented);
+  };
+  press(".group-chevron", " ");
+  assert.equal(doc.activeElement.getAttribute("aria-expanded"), "false");
+  press(".group-chevron", "Enter");
+  assert.equal(doc.activeElement.getAttribute("aria-expanded"), "true");
+  press(".group-color-dot", "Enter");
+  assert.ok(doc.querySelector(".group-color-picker"));
+  doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.equal(doc.activeElement.className, "group-color-dot");
+  press(".parent-chevron", " ");
+  assert.equal(doc.activeElement.getAttribute("aria-expanded"), "false");
+  press(".parent-chevron", "Enter");
+  assert.equal(doc.activeElement.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(opened, []);
+  press(".session-name.child-session", "Enter");
+  assert.deepEqual(opened, ["chat:bbbbbbbb"]);
+});
 
 test("archived ancestors promote intact nested fork and subagent trees and restoration reconnects them", (t) => {
   const w = workspace();

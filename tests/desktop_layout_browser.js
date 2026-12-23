@@ -20,6 +20,7 @@ window.showAlert = message => { throw new Error(message); };
 const hostScripts = [
   "modal",
   "provider-profiles",
+  "sidebar-controls",
   "panes",
   "session-adapters",
   "file-session",

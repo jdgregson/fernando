@@ -232,6 +232,7 @@ const paneController = {
     item.dataset.session = key;
     Object.assign(item.dataset, view.dataset || {});
     const label = document.createElement("span");
+    bindSidebarButton(label);
     label.className =
       "session-name" + (view.labelClass ? " " + view.labelClass : "");
     if (view.icon) label.innerHTML = view.icon;
@@ -263,6 +264,8 @@ const paneController = {
       const chevron = document.createElement("span");
       chevron.className =
         "parent-chevron" + (view.collapse.isCollapsed ? "" : " expanded");
+      bindSidebarButton(chevron, `Toggle children of ${label.textContent}`);
+      chevron.setAttribute("aria-expanded", String(!view.collapse.isCollapsed));
       chevron.innerHTML =
         '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="3 2 7 5 3 8"/></svg>';
       bindAction(chevron, view.collapse.toggle);

@@ -128,8 +128,7 @@ const chatReferenceSidebar = (() => {
       group;
       group = group.parentElement.closest(".group-wrapper")
     ) {
-      group.querySelector(".group-body").classList.add("expanded");
-      group.querySelector(".group-chevron").classList.add("expanded");
+      setSidebarGroupExpanded(group, true);
       if (isArchived) expandedArchivedGroups.add(group.dataset.groupId);
       else {
         const collapsed = getCollapsedGroups();

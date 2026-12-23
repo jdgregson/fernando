@@ -330,6 +330,7 @@ test("group menu inserts a scoped query and progressive replies accumulate witho
       "utf8",
     ),
   );
+  win.eval(fs.readFileSync("src/static/js/sidebar-controls.js", "utf8"));
   const source = fs.readFileSync(
     require("node:path").join(__dirname, "../src/static/js/sessions.js"),
     "utf8",

@@ -333,6 +333,8 @@ connectorEditor.onsubmit = (event) => {
 };
 
 function dismissDialog() {
+  if (document.getElementById("automationPanel").classList.contains("open"))
+    closeSampleRule();
   document.querySelector("body > .open").classList.remove("open");
   catalog.inert = false;
   opener.focus({ preventScroll: true });
@@ -604,10 +606,118 @@ layoutRestore.onclick = () => {
   layoutToggle.focus();
 };
 bindChoice("#automationPanel .auto-tab", (index) => {
+  closeSampleRule();
   document
     .querySelectorAll(".auto-tab-content")
     .forEach((panel, i) => panel.classList.toggle("active", i === index));
 });
+let sampleRuleId = 0;
+const sampleRules = [
+  {
+    id: "inbox",
+    name: "Review build notifications",
+    trigger: { type: "inbound", from: "builds@example.org" },
+    created_by: "owner",
+    enabled: true,
+    purpose: "Report failed builds.",
+  },
+  {
+    id: "notes",
+    name: "Weekly review",
+    trigger: { type: "schedule", cron: "0 9 * * 1" },
+    task: "Review project notes",
+    enabled: false,
+  },
+];
+const sampleAgents = ["running", "scheduled", "completed", "failed"].map(
+  (status, i) => ({
+    task_id: `review-${i + 1}`,
+    task: "Review project notes",
+    status,
+    progress: i ? 0 : 35,
+    schedule: i === 1 ? "Monday at 09:00" : null,
+  }),
+);
+function renderSampleRules() {
+  automationTables.rules(sampleRules, {
+    toggle(id, enabled) {
+      sampleRules.find((rule) => rule.id === id).enabled = enabled;
+      renderSampleRules();
+    },
+    target(id, value) {
+      sampleRules.find((rule) => rule.id === id).allow_chat_targeting = value;
+    },
+    remove(id) {
+      sampleRules.splice(
+        sampleRules.findIndex((rule) => rule.id === id),
+        1,
+      );
+      renderSampleRules();
+    },
+  });
+}
+function renderSampleAgents() {
+  const output = document.querySelector("#automationPanel output");
+  automationTables.subagents(sampleAgents, {
+    view(id) {
+      const agent = sampleAgents.find((item) => item.task_id === id);
+      output.textContent = `${id}: ${agent.task} (${agent.status})`;
+    },
+    terminate(id) {
+      const agent = sampleAgents.find((item) => item.task_id === id);
+      agent.status = "terminated";
+      agent.progress = 0;
+      agent.schedule = null;
+      renderSampleAgents();
+    },
+    remove(id) {
+      sampleAgents.splice(
+        sampleAgents.findIndex((item) => item.task_id === id),
+        1,
+      );
+      output.textContent = "";
+      renderSampleAgents();
+    },
+  });
+}
+renderSampleRules();
+renderSampleAgents();
+automationTables.history([
+  {
+    rule_name: "Weekly review",
+    trigger_type: "schedule",
+    task_id: "review-1",
+    timestamp: Date.now() - 3600000,
+  },
+  {
+    rule_name: "Review build notifications",
+    trigger_type: "inbound",
+    action: "summary",
+    message_from: "builds@example.org",
+    message_subject: "Build complete",
+    timestamp: Date.now(),
+  },
+]);
+const closeSampleRule = bindAutomationRuleEditor(() => {
+  const task = document.querySelector("#task").value.trim();
+  if (!task) return;
+  sampleRules.push({
+    id: `sample-${++sampleRuleId}`,
+    name: task,
+    enabled: true,
+    trigger: { type: "immediate" },
+    fire_once: document.querySelector("#autoRuleEditor input").checked,
+  });
+  renderSampleRules();
+  document.querySelector("#automationPanel .auto-tab").click();
+});
+renderAllowedDomains(["example.com", "mail.example.org"]);
+document.querySelector("#autoTabPolicy .sa-btn").onclick = () => {
+  const domains = readAllowedDomains();
+  renderAllowedDomains(domains);
+  document.querySelector("#autoTabPolicy output").textContent =
+    "Sample policy saved.";
+};
 bindChoice(".archive-switch-label", (index) => {
   document.querySelector("#active-list").hidden = index === 1;
   document.querySelector("#archived-list").hidden = index === 0;
@@ -623,13 +733,13 @@ document.querySelector(".restore-btn").onclick = () => {
 };
 
 const rail = document.querySelector("#sidebar-items");
+for (const control of rail.querySelectorAll('[role="button"]'))
+  bindSidebarButton(control);
 const group = rail.querySelector(".group-wrapper");
 const parent = rail.querySelector(".parent-chevron");
 const chevron = rail.querySelector(".group-chevron");
 chevron.onclick = () => {
-  const expanded = chevron.classList.toggle("expanded");
-  chevron.setAttribute("aria-expanded", String(expanded));
-  rail.querySelector(".group-body").classList.toggle("expanded", expanded);
+  setSidebarGroupExpanded(group, !chevron.classList.contains("expanded"));
 };
 parent.onclick = () => {
   const expanded = parent.classList.toggle("expanded");
