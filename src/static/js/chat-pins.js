@@ -2,7 +2,15 @@ class ChatPins {
   static pinIcon =
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-4 1-4 4 1 4-2 2-7-7 2-2 4 1 4-4zM5 19l-3 3"/></svg>';
 
-  constructor({ messages, navigation, save, pauseFollowing, bottom }) {
+  constructor({
+    messages,
+    navigation,
+    save,
+    pauseFollowing,
+    bottom,
+    historyWindow,
+  }) {
+    this.historyWindow = historyWindow;
     this.messages = messages;
     this.save = save;
     this.pauseFollowing = pauseFollowing;
@@ -125,7 +133,12 @@ class ChatPins {
     this.below = null;
     for (const message of this.messages.querySelectorAll(".msg.pinned")) {
       const rect = message.getBoundingClientRect();
-      if (rect.bottom <= viewport.top + 1) this.above = message;
+      if (
+        message.historyHidden ||
+        message.historyStart ||
+        rect.bottom <= viewport.top + 1
+      )
+        this.above = message;
       else if (rect.top >= viewport.bottom - 1 && !this.below)
         this.below = message;
     }
@@ -141,6 +154,12 @@ class ChatPins {
   jump(message) {
     if (!message) return;
     this.pauseFollowing();
+    if (message.historyStart || message.historyHidden) {
+      this.historyWindow.reveal(message.historyStart || message, () =>
+        this.jump(message),
+      );
+      return;
+    }
     this.messages.scrollTop +=
       message.getBoundingClientRect().top -
       this.messages.getBoundingClientRect().top -

@@ -1951,6 +1951,9 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
         will-change: translate;
     }
 }
+.messages, .tool-call, .pw-step {
+    isolation: isolate;
+}
 .messages {
     flex: 1;
     overflow-x: hidden;
@@ -2580,7 +2583,6 @@ pre code.language-diff .diff-ctx { display: block; padding: 0 10px; min-width: f
 .pipeline-widget .pw-step.skipped.pw-skip-animating .pw-icon svg { transition: opacity 0.2s ease-out; }
 .pipeline-widget .pw-step.cancelled .pw-icon svg { stroke: #a54270; }
 .pipeline-widget .pw-step.cancelled .pw-label { color: #565f89; }
-.pw-cancel { margin-top: 8px; }
 .pipeline-widget .pw-detail { margin: -1px 0 4px 0; padding: 0; background: var(--ui-field); border-bottom-left-radius: 3px; border-bottom-right-radius: 3px; font-size: 11px; color: #888; border: 1px solid var(--ui-divider); overflow: hidden; }
 .pipeline-widget .pw-detail .pw-tabs { display: flex; border-bottom: 1px solid var(--ui-divider); }
 .pipeline-widget .pw-detail .pw-panel { display: none; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; color: #a9b1d6; max-height: 300px; overflow-y: auto; }

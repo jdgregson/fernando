@@ -86,6 +86,23 @@ test("pane resizing does not resume following when reading earlier messages", ()
   assert.equal(messages.scrollTop, 600);
 });
 
+test("a prepend after a small downward wheel step does not restart following", () => {
+  const { messages, listeners, scroll } = fixture();
+  listeners.wheel({ deltaY: -400 });
+  messages.scrollTop = 400;
+  listeners.scroll();
+  listeners.wheel({ deltaY: 4 });
+  messages.scrollTop += 4;
+  listeners.scroll();
+  messages.scrollHeight += 900;
+  messages.scrollTop += 900;
+  listeners["history-prepended"]();
+  listeners.scroll();
+  messages.scrollHeight += 200;
+  scroll();
+  assert.equal(messages.scrollTop, 1304);
+});
+
 test("new streamed content follows while at the bottom", () => {
   const { messages, listeners, scroll } = fixture();
   listeners.scroll();

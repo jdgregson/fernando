@@ -35,7 +35,7 @@ const context = vm.createContext({
   requestAnimationFrame: (callback) => callback(),
 });
 vm.runInContext(
-  ["startToolProgress", "addToolCall", "updateToolCall"]
+  ["startToolProgress", "finishToolProgress", "addToolCall", "updateToolCall"]
     .map(extract)
     .join("\n"),
   context,
@@ -132,3 +132,72 @@ for (const title of [
   assert.equal(card.title, "run_command");
   assert.equal(card._bar, null);
 }
+
+context._replayingHistory = true;
+context.requestAnimationFrame = () => assert.fail("unexpected progress frame");
+context.window.chatToolFinish = () => assert.fail("unexpected finish effect");
+for (const status of ["completed", "failed"]) {
+  context.addToolCall(
+    status,
+    "run_command",
+    "in_progress",
+    { timeout: 30 },
+    120,
+  );
+  const card = context.toolCalls[status];
+  const progress = card._bar;
+  assert.equal(progress.className, "tc-bar");
+  assert.equal(progress.style.width, "calc(100% - 10px)");
+  assert.equal(progress.style.animationDelay, "");
+  context.updateToolCall(status, status, [], null, null, null, 121);
+  assert.equal(progress.style.transition, "");
+  assert.equal(card.div.querySelector(".tool-duration").textContent, "1.0s");
+}
+
+context.sessionId = "sample";
+context.DOMPurify = { sanitize: (text) => text };
+vm.runInContext(
+  source.slice(
+    source.indexOf("    const _pipelines ="),
+    source.indexOf("    function handleStepProgress("),
+  ) + extract("handleStepProgress"),
+  context,
+);
+const pipeline = {
+  session_id: context.sessionId,
+  pipeline_id: "history",
+  steps: ["first", "second", "third"],
+  running_index: 0,
+  results: [],
+};
+for (const index of [0, 1]) {
+  pipeline.running_index = index;
+  context.handleStepProgress(pipeline);
+  assert.equal(document.querySelector(".pw-bar-running, .pw-spinner"), null);
+  assert.equal(document.querySelector(".running .pw-bar").style.width, "100%");
+  pipeline.results.push({
+    status: index ? "failed" : "succeeded",
+    duration: 1,
+  });
+}
+pipeline.running_index = -1;
+pipeline.results.push({ status: "skipped" });
+context.handleStepProgress(pipeline);
+assert.equal(
+  document.querySelectorAll(".pw-skip-hidden, .pw-spinner, .pw-bar-running")
+    .length,
+  0,
+);
+assert.deepEqual(
+  Array.from(document.querySelectorAll(".pw-bar"), (bar) => bar.style.width),
+  ["100%", "100%", "0%"],
+);
+context._replayingHistory = false;
+context.handleStepProgress({
+  ...pipeline,
+  pipeline_id: "live",
+  running_index: 0,
+  results: [],
+});
+assert.ok(document.querySelector(".running .pw-bar-running"));
+assert.ok(document.querySelector(".running .pw-spinner"));

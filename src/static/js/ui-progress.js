@@ -10,7 +10,6 @@ const statusLabel = header.querySelector(".tool-status");
 const duration = header.querySelector(".tool-duration");
 const [input, output] = document.querySelectorAll(".tc-raw");
 const widget = document.querySelector(".pipeline-widget");
-const cancel = widget.querySelector("button");
 const replay = document.querySelector("#replay");
 const rows = [];
 
@@ -69,7 +68,7 @@ if (pipeline) {
       row.querySelector(".pw-detail"),
       "pw",
     );
-    widget.insertBefore(row, cancel);
+    widget.append(row);
     rows.push(row);
   }
 }
@@ -100,7 +99,6 @@ function setStatus(status, result) {
   statusLabel.className = `tool-status ${status}`;
   statusLabel.textContent = status;
   output.textContent = result;
-  cancel.hidden = status !== "in_progress";
 }
 
 function play() {
@@ -137,13 +135,6 @@ widget.onanimationend = (event) => {
   setStep(index, "succeeded");
   if (index + 1 < rows.length) setStep(index + 1, "running");
   else setStatus("completed", "4 steps succeeded");
-};
-cancel.onclick = () => {
-  rows.forEach((row, index) => {
-    if (row.matches(".running, .pending")) setStep(index, "cancelled");
-  });
-  setStatus("cancelled", "Cancelled");
-  replay.focus({ preventScroll: true });
 };
 replay.onclick = play;
 const observer = new IntersectionObserver(([entry]) => {

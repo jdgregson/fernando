@@ -40,6 +40,16 @@ class ChatImageTests(unittest.TestCase):
         path = Path(image["path"])
         self.assertEqual(path.read_bytes(), data)
         self.assertEqual(image["mimeType"], "image/png")
+        self.assertEqual((image["width"], image["height"]), (1, 1))
+        projected = chat_images.project_images(
+            "3001fb5a",
+            {
+                "type": "image",
+                "mimeType": "image/png",
+                "data": base64.b64encode(data).decode(),
+            },
+        )
+        self.assertEqual(projected, image)
         self.assertEqual(original, saved)
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(chat_images.project_images("3001fb5a", original), result)

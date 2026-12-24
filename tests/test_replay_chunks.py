@@ -1,6 +1,20 @@
 from src.services.chat_history import collapse_replay
 
 
+def test_replay_keeps_thought_and_message_ranges_separate():
+    events = [chunk(text, i) for i, text in enumerate(["a", "b", "c", "d"])]
+    for event in events[1:3]:
+        event["params"]["update"]["sessionUpdate"] = "agent_thought_chunk"
+    result = list(collapse_replay(events))
+    assert result[0] == events[0]
+    assert result[2] == events[3]
+    assert result[1]["params"]["update"] == {
+        "sessionUpdate": "agent_thought_chunk",
+        "content": {"type": "text", "text": "bc"},
+    }
+    assert (result[1]["history_start"], result[1]["history_end"]) == (1, 3)
+
+
 def chunk(text, start, **attrs):
     return {
         "method": "session/update",

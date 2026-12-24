@@ -23,6 +23,7 @@ function fixture(t) {
       emit() {},
     },
     chatImages: { pause() {}, resume() {} },
+    historyWindow: { index: () => null, start() {} },
     openAIUsage: { configure() {} },
     searchNavigation: { reset() {}, loaded() {} },
     resetStallTimer() {},
@@ -83,6 +84,30 @@ function fixture(t) {
     evaluate: (expression) => vm.runInContext(expression, context),
   };
 }
+
+test("history yields between events and retains live events until replay completes", (t) => {
+  const f = fixture(t);
+  let time = 0;
+  f.context.performance.now = () => (time += 7);
+  const session_id = "aaaaaaaa";
+  f.callbacks.acp_history_batch({
+    session_id,
+    events: [{ type: "test_running" }, { type: "test_running" }],
+    sync_seq: 5,
+  });
+  f.frames.shift()();
+  assert.equal(f.evaluate("_replayingHistory"), true);
+  f.callbacks.acp_event({
+    session_id,
+    seq: 5,
+    event: { type: "test_completed" },
+  });
+  assert.equal(f.evaluate("toolCalls.command.status"), "in_progress");
+  f.frames.shift()();
+  assert.equal(f.evaluate("_replayingHistory"), false);
+  assert.equal(f.evaluate("toolCalls.command.status"), "completed");
+  assert.equal(f.evaluate("expectedSeq"), 6);
+});
 
 test("Bedrock replaces event count with the first reported context count and preserves it on replay", (t) => {
   const f = fixture(t);

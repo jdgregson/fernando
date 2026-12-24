@@ -2,6 +2,7 @@ import base64
 import hashlib
 import os
 import re
+import struct
 import tempfile
 from pathlib import Path
 
@@ -32,6 +33,15 @@ def cache_image(session_id, data, mime):
     return str(path)
 
 
+def cached_image_fields(session_id, data, mime):
+    fields = {"path": cache_image(session_id, data, mime)}
+    if len(data) >= 24 and data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+        width, height = struct.unpack_from(">II", data, 16)
+        if 0 < width <= 0x7FFFFFFF and 0 < height <= 0x7FFFFFFF:
+            fields.update(width=width, height=height)
+    return fields
+
+
 def project_images(session_id, value):
     if isinstance(value, list):
         return [project_images(session_id, item) for item in value]
@@ -42,20 +52,24 @@ def project_images(session_id, value):
         source = image.get("source", {})
         if source.get("kind") == "bytes" and isinstance(source.get("data"), list):
             mime = IMAGE_TYPES[image["format"]]
-            path = cache_image(session_id, bytes(source["data"]), mime)
-            return {**value, "Image": {"type": "image", "mimeType": mime, "path": path}}
+            fields = cached_image_fields(session_id, bytes(source["data"]), mime)
+            return {**value, "Image": {"type": "image", "mimeType": mime, **fields}}
     if (
         value.get("type") == "image"
         and value.get("mimeType") in IMAGE_TYPES.values()
         and isinstance(value.get("data"), str)
     ):
-        path = cache_image(
+        fields = cached_image_fields(
             session_id,
             base64.b64decode(value["data"], validate=True),
             value["mimeType"],
         )
         return {
-            **{key: item for key, item in value.items() if key != "data"},
-            "path": path,
+            **{
+                key: item
+                for key, item in value.items()
+                if key not in ("data", "width", "height")
+            },
+            **fields,
         }
     return {key: project_images(session_id, item) for key, item in value.items()}

@@ -105,6 +105,12 @@ test("resource chips preserve encoded paths, retain chat payloads, and dispose t
     dom.getInternalVMContext(),
   );
   const main = win.document.querySelector("main");
+  const walked = [];
+  const createWalker = win.document.createTreeWalker.bind(win.document);
+  win.document.createTreeWalker = (root, ...args) => {
+    if (args[0] === win.NodeFilter.SHOW_TEXT) walked.push(root);
+    return createWalker(root, ...args);
+  };
   win.references.enhance(main);
   assert.equal(main.querySelector(".session-reference"), null);
   handlers.get("state")({
@@ -135,6 +141,25 @@ test("resource chips preserve encoded paths, retain chat payloads, and dispose t
     },
   ]);
   assert.equal(chips[0].querySelector("img"), null);
+  const label = chips[0].lastChild;
+  const turn = win.document.createElement("template");
+  turn.innerHTML = "<p>See chat:1234abcd</p>";
+  win.references.enhance(turn.content);
+  assert.ok(turn.content.querySelector(".session-reference"));
+  main.append(turn.content);
+  for (let i = 0; i < 10; i++) {
+    handlers.get("state")({ referenceTypes: ["files", "chat"] });
+    handlers.get("session-references")([
+      {
+        reference: "files:/home/me/My%20Files",
+        name: "<img onerror=evil()>",
+        type: "files",
+        resource: true,
+      },
+    ]);
+  }
+  assert.deepEqual(walked, [main, turn.content]);
+  assert.equal(chips[0].lastChild, label);
   chips[0].click();
   assert.deepEqual(calls.at(-1), ["reveal", "files:/home/me/My%20Files"]);
   const data = new Map();

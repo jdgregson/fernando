@@ -66,6 +66,7 @@ const sandbox = vm.createContext({
   },
   bindModalBackdrop() {},
   scrollToBottom() {},
+  chatReferences: { enhance() {} },
   currentAssistantMsg: null,
   sessionId: "aaaaaaaa",
   csrfToken: "csrf",

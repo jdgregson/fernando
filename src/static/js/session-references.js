@@ -7,25 +7,23 @@ class SessionReferences {
     this.scheduled = false;
     this.directions = [];
     this.schemes = new Set();
+    this.awaitingTypes = new Set();
     this.unsubscribers = [
       bridge.on("state", (state) => {
         this.directions = state.chatDirections || [];
         this.schemes = new Set(state.referenceTypes);
         this.schemes.add("session");
-        this.enhance(root);
+        if (this.awaitingTypes.size) {
+          this.replaceReferences(this.awaitingTypes);
+          this.awaitingTypes.clear();
+        }
       }),
-      bridge.on("chat-references", (entries) => {
-        for (const entry of entries) this.names.set("chat:" + entry.id, entry);
-        root
-          .querySelectorAll(".session-reference")
-          .forEach((link) => this.label(link));
-      }),
-      bridge.on("session-references", (entries) => {
-        for (const entry of entries) this.names.set(entry.reference, entry);
-        root
-          .querySelectorAll(".session-reference")
-          .forEach((link) => this.label(link));
-      }),
+      bridge.on("chat-references", (entries) =>
+        this.updateLabels(entries, (entry) => "chat:" + entry.id),
+      ),
+      bridge.on("session-references", (entries) =>
+        this.updateLabels(entries, (entry) => entry.reference),
+      ),
     ];
     this.events = new AbortController();
     SessionReferences.bind(root, bridge, this.names, {
@@ -82,10 +80,30 @@ class SessionReferences {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
   }
 
-  label(link) {
-    const target = SessionReferenceTarget.parse(link.dataset.reference);
-    const entry = this.names.get(target.reference);
-    SessionReferences.renderLabel(link, target, entry);
+  updateLabels(entries, key) {
+    const changed = new Set();
+    for (const entry of entries) {
+      const reference = key(entry);
+      const previous = this.names.get(reference);
+      this.names.set(reference, entry);
+      if (
+        !previous ||
+        ["name", "color", "icon", "type", "resource"].some(
+          (field) => previous[field] !== entry[field],
+        )
+      )
+        changed.add(reference);
+    }
+    if (!changed.size) return;
+    for (const link of this.root.querySelectorAll(".session-reference")) {
+      const reference = link.dataset.reference;
+      if (!changed.has(reference)) continue;
+      SessionReferences.renderLabel(
+        link,
+        SessionReferenceTarget.parse(reference),
+        this.names.get(reference),
+      );
+    }
   }
 
   static renderLabel(link, target, entry) {
@@ -154,14 +172,23 @@ class SessionReferences {
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (
+        /\b[a-z][a-z0-9-]*:[^\s]+/.test(node.data) &&
         !node.parentElement?.closest(
           "a, pre, script, style, textarea, .tool-call",
-        ) &&
-        /\b[a-z][a-z0-9-]*:[^\s]+/.test(node.data)
+        )
       )
         nodes.push(node);
     }
+    if (!this.schemes.size) {
+      for (const node of nodes) this.awaitingTypes.add(node);
+      return;
+    }
+    this.replaceReferences(nodes);
+  }
+
+  replaceReferences(nodes) {
     for (const node of nodes) {
+      if (!node.parentNode) continue;
       const fragment = document.createDocumentFragment();
       let offset = 0;
       for (const match of node.data.matchAll(

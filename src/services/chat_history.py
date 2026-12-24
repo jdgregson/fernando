@@ -92,13 +92,20 @@ def context_token_count(update):
 def collapse_replay(events):
     chunks = []
     metadata = {}
+    kind = None
     for event in events:
         update = (event.get("params") or {}).get("update") or {}
         content = update.get("content") or {}
+        incoming = update.get("sessionUpdate")
+        if chunks and incoming != kind:
+            yield _replay_message(kind, chunks, metadata)
+            chunks = []
+            metadata = {}
         if (
-            update.get("sessionUpdate") == "agent_message_chunk"
+            incoming in ("agent_message_chunk", "agent_thought_chunk")
             and content.get("type") == "text"
         ):
+            kind = incoming
             for key in ("ts", "model"):
                 if event.get(key):
                     metadata.setdefault(key, event[key])
@@ -112,17 +119,17 @@ def collapse_replay(events):
             chunks.append(content["text"])
             continue
         if chunks:
-            yield _replay_message(chunks, metadata)
+            yield _replay_message(kind, chunks, metadata)
             chunks = []
             metadata = {}
         yield event
     if chunks:
-        yield _replay_message(chunks, metadata)
+        yield _replay_message(kind, chunks, metadata)
 
 
-def _replay_message(chunks, metadata):
+def _replay_message(kind, chunks, metadata):
     update = {
-        "sessionUpdate": "agent_message_chunk",
+        "sessionUpdate": kind,
         "content": {"type": "text", "text": "".join(chunks)},
     }
     return {"method": "session/update", "params": {"update": update}, **metadata}

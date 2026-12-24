@@ -6,40 +6,52 @@ class ChatImages {
     this.sources = new WeakMap();
     this.paused = true;
     this.frame = null;
-    this.observer = new IntersectionObserver(
-      (entries) => {
-        if (this.paused) return;
-        for (const entry of entries) {
-          if (entry.isIntersecting) this.load(entry.target);
-        }
-      },
-      { root, threshold: 0 },
-    );
+    this.observer = null;
+    this.resize = new ResizeObserver(() => {
+      if (root.clientHeight !== this.height) this.schedule();
+    });
+    this.resize.observe(root);
   }
 
-  set(image, source) {
+  set(image, source, dimensions) {
     image.removeAttribute("src");
     image.removeAttribute("srcset");
     image.decoding = "async";
+    const { width, height } = dimensions || {};
+    const sized =
+      Number.isSafeInteger(width) &&
+      Number.isSafeInteger(height) &&
+      width > 0 &&
+      height > 0;
+    if (sized) {
+      image.style.aspectRatio = `${width} / ${height}`;
+      image.style.display = "block";
+    }
     image.classList.add("chat-image-pending");
     this.sources.set(image, source);
     this.pending.add(image);
-    image.addEventListener(
-      "load",
-      () => {
+    const finish = (event) => {
+      image.removeEventListener("load", finish);
+      image.removeEventListener("error", finish);
+      if (!this.root.contains(image)) return;
+      if (sized && event.type === "load") {
         image.classList.remove("chat-image-pending");
-        this.onLoad();
-      },
-      { once: true },
-    );
-    image.addEventListener(
-      "error",
-      () => {
-        image.classList.remove("chat-image-pending");
-        image.alt = "Image unavailable";
-      },
-      { once: true },
-    );
+        return;
+      }
+      const rect = image.getBoundingClientRect();
+      const above =
+        rect.height > 0 && rect.bottom <= this.root.getBoundingClientRect().top;
+      const remaining = above && this.root.scrollHeight - this.root.scrollTop;
+      if (event.type === "error") image.alt = "Image unavailable";
+      image.classList.remove("chat-image-pending");
+      if (above) {
+        const top = this.root.scrollHeight - remaining;
+        if (this.root.scrollTop !== top) this.root.scrollTop = top;
+      }
+      this.onLoad();
+    };
+    image.addEventListener("load", finish);
+    image.addEventListener("error", finish);
     this.schedule();
   }
 
@@ -52,7 +64,8 @@ class ChatImages {
 
   pause() {
     this.paused = true;
-    this.observer.disconnect();
+    this.observer?.disconnect();
+    this.observer = null;
     cancelAnimationFrame(this.frame);
     this.frame = null;
   }
@@ -66,6 +79,20 @@ class ChatImages {
     if (this.paused || this.frame !== null) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = null;
+      const height = this.root.clientHeight;
+      if (!this.observer || height !== this.height) {
+        this.observer?.disconnect();
+        this.height = height;
+        this.observer = new IntersectionObserver(
+          (entries, observer) => {
+            if (observer !== this.observer) return;
+            for (const entry of entries) {
+              if (entry.isIntersecting) this.load(entry.target);
+            }
+          },
+          { root: this.root, rootMargin: `${2 * height}px 0px` },
+        );
+      }
       for (const image of this.pending) {
         if (!this.root.contains(image)) {
           this.pending.delete(image);
@@ -74,10 +101,6 @@ class ChatImages {
           this.observer.observe(image);
         }
       }
-      const images = Array.from(this.root.querySelectorAll("img")).filter(
-        (image) => image.getClientRects().length,
-      );
-      images.slice(-3).forEach((image) => this.load(image));
     });
   }
 }

@@ -32,6 +32,7 @@ function element() {
 const body = element();
 const messages = element();
 const sandbox = vm.createContext({
+  _indexingHistory: false,
   AbortController,
   currentTurnIndex: 0,
   document: {
@@ -46,6 +47,7 @@ const sandbox = vm.createContext({
   addMsgContextMenu() {},
   _addTimestampSpan() {},
   scrollToBottom() {},
+  chatReferences: { enhance() {} },
   parseAttachedFiles() {},
   _renderUserBody(el, text) {
     el.renderedBody = text;
@@ -63,6 +65,7 @@ vm.runInContext(
 vm.runInContext(
   [
     "addUserMessage",
+    "renderUserBody",
     "showMsgContextMenu",
     "formatMessageContext",
     "showContinuationModal",

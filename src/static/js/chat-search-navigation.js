@@ -1,5 +1,13 @@
 class ChatSearchNavigation {
-  constructor({ messages, pauseFollowing, failed, search, cancel }) {
+  constructor({
+    messages,
+    pauseFollowing,
+    failed,
+    search,
+    cancel,
+    historyWindow,
+  }) {
+    this.historyWindow = historyWindow;
     this.messages = messages;
     this.pauseFollowing = pauseFollowing;
     this.failed = failed;
@@ -223,12 +231,21 @@ class ChatSearchNavigation {
     const target = this.pending;
     this.pending = null;
     this.currentTarget = target;
-    const element =
+    const entry =
       target.event !== undefined
         ? this.entries.find(
             (entry) => entry.start <= target.event && entry.end >= target.event,
           )?.element
         : this.turns.get(target.turn + ":" + target.role);
+    if (entry?.events || entry?.historyHidden) {
+      this.historyWindow.reveal(entry, () => {
+        if (this.currentTarget !== target) return;
+        this.pending = target;
+        this.jump();
+      });
+      return;
+    }
+    const element = entry?.element || entry;
     if (!element?.isConnected) {
       this.failed(
         "The matching history entry could not be located. Run the search again.",

@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/static/css/image-viewer.css">
     <script src="/static/js/image-viewer.js" defer></script>
     <script src="/static/js/chat-images.js"></script>
+    <script src="/static/js/chat-history-window.js"></script>
     <script src="/static/js/recording-view.js"></script>
     <script src="/static/js/scroll-pill.js" defer></script>
     <script src="/static/js/pane-bridge.js" data-activate-on="mousedown"></script>
@@ -399,13 +400,21 @@
         if (document.getElementById('sessionMetaOverlay')?.classList.contains('open')) {
             socket.emit('get_sessions', {csrf_token: csrfToken});
         }
+        if (_replayingHistory) {
+            window._subscribeAfterReplay = true;
+            return;
+        }
+        subscribeHistory();
+    });
+
+    function subscribeHistory() {
         if (historyOffset === 0) setStatus('connecting', 'Loading...');
         expectedSeq = -1;
         seqBuffer = {};
         _historyReplayPending = true;
         _historyReplayEvents = [];
         socket.emit('acp_subscribe', { csrf_token: csrfToken, session_id: sessionId, history_offset: historyOffset });
-    });
+    }
 
     socket.on('disconnect', () => {
         csrfToken = null;
@@ -840,17 +849,17 @@
     };
 
 
-    function handleStepProgress(data) {
+    function handleStepProgress(data, historyTarget) {
         if (data.session_id !== sessionId) return;
         const pid = data.pipeline_id;
         let widget = _pipelines[pid];
         if (!widget) {
-            if (!currentAssistantMsg) return;
-            if (_chunkRenderPending) _renderCurrentChunk();
+            if (!currentAssistantMsg && !historyTarget) return;
+            if (!historyTarget && _chunkRenderPending) _renderCurrentChunk();
             widget = document.createElement('div');
             widget.className = 'pipeline-widget';
             widget.dataset.pipelineId = pid;
-            currentAssistantMsg.appendChild(widget);
+            (historyTarget || currentAssistantMsg).appendChild(widget);
             _pipelines[pid] = widget;
             widget._expanded = {};
             widget._prevRunning = -1;
@@ -858,7 +867,7 @@
         }
         if (widget._skipAnimating) return;
         if (widget._frozen) return;
-        const _isReplay = _suppressScroll;
+        const _isReplay = _replayingHistory || !!historyTarget;
         const steps = data.steps || [];
         const commands = data.commands || [];
         const timeouts = data.timeouts || [];
@@ -867,7 +876,7 @@
         widget._commands = commands;
         widget._timeouts = timeouts;
         widget._results = results;
-        const justCompleted = (widget._prevRunning >= 0 && widget._prevRunning !== running && results[widget._prevRunning]);
+        const justCompleted = !_isReplay && widget._prevRunning >= 0 && widget._prevRunning !== running && results[widget._prevRunning];
         const justCompletedIdx = justCompleted ? widget._prevRunning : -1;
         let completedFromPct = 0;
         if (justCompleted) {
@@ -900,9 +909,9 @@
 
                 if (status === 'running' && prevStatus !== 'running') {
                     stepEl.className = 'pw-step running';
-                    stepEl.style = `--pw-timeout: ${timeoutVal}s`;
-                    if (bar) { bar.className = 'pw-bar pw-bar-running'; bar.style.width = '100%'; bar.style.transition = ''; }
-                    if (iconEl) iconEl.innerHTML = '<span class="pw-spinner">' + _pwIcons.running + '</span>';
+                    if (!_isReplay) stepEl.style = `--pw-timeout: ${timeoutVal}s`;
+                    if (bar) { bar.className = _isReplay ? 'pw-bar' : 'pw-bar pw-bar-running'; bar.style.width = '100%'; bar.style.transition = ''; }
+                    if (iconEl) iconEl.innerHTML = _isReplay ? _pwIcons.running : '<span class="pw-spinner">' + _pwIcons.running + '</span>';
                     if (durationEl) durationEl.textContent = '';
                 } else if ((status === 'succeeded' || status === 'failed') && prevStatus === 'running') {
                     stepEl.className = 'pw-step ' + status;
@@ -910,7 +919,7 @@
                     if (iconEl) iconEl.innerHTML = _pwIcons[status] || _pwIcons.pending;
                     if (durationEl && r && r.duration != null) durationEl.textContent = r.duration + 's';
                     const fromPct = justCompletedIdx === i ? completedFromPct : 0;
-                    if (bar && !_isReplay && fromPct < 90) {
+                    if (!_isReplay && bar?.classList.contains('pw-bar-running') && fromPct < 90) {
                         bar.className = 'pw-bar';
                         bar.style.width = fromPct + '%';
                         requestAnimationFrame(() => {
@@ -939,28 +948,6 @@
                     }
                 }
             }
-            const cancelBtn = widget.querySelector('.pw-cancel');
-            const isRunning = running >= 0 && results.length < steps.length;
-            if (!isRunning && cancelBtn) {
-                const prevH = widget.offsetHeight;
-                cancelBtn.remove();
-                const newH = widget.offsetHeight;
-                if (prevH !== newH) {
-                    widget.style.height = prevH + 'px';
-                    widget.style.transition = 'height 0.3s ease-out';
-                    requestAnimationFrame(() => {
-                        widget.style.height = newH + 'px';
-                        setTimeout(() => { widget.style.height = ''; widget.style.transition = ''; }, 320);
-                    });
-                }
-            }
-            if (isRunning && !cancelBtn) {
-                const btn = document.createElement('button');
-                btn.className = 'pw-cancel ui-action danger';
-                btn.textContent = 'Cancel';
-                btn.onclick = () => cancelPipeline(pid);
-                widget.appendChild(btn);
-            }
         } else {
             let html = '';
             for (let i = 0; i < steps.length; i++) {
@@ -975,13 +962,14 @@
                     icon = _pwIcons.running;
                 }
                 const timeoutVal = timeouts[i] || 30;
-                let styleAttr = status === 'running' ? ` style="--pw-timeout: ${timeoutVal}s"` : '';
-                const iconWrap = status === 'running' ? '<span class="pw-spinner">' + icon + '</span>' : icon;
+                const animate = status === 'running' && !_isReplay;
+                const styleAttr = animate ? ` style="--pw-timeout: ${timeoutVal}s"` : '';
+                const iconWrap = animate ? '<span class="pw-spinner">' + icon + '</span>' : icon;
                 const expanded = widget._expanded[i];
                 const arrowCls = expanded ? 'pw-arrow open' : 'pw-arrow';
                 let barWidth = '0%';
-                if (status === 'succeeded' || status === 'failed') barWidth = '100%';
-                const barClass = status === 'running' ? 'pw-bar pw-bar-running' : 'pw-bar';
+                if (status === 'succeeded' || status === 'failed' || (_isReplay && status === 'running')) barWidth = '100%';
+                const barClass = animate ? 'pw-bar pw-bar-running' : 'pw-bar';
                 let barStyle = `width:${barWidth}`;
                 if (status === 'failed') barStyle += ';background:#552929d1';
                 html += `<div class="pw-step ${status}" data-status="${status}"${styleAttr}><button type="button" class="pw-step-header" aria-expanded="${Boolean(expanded)}" onclick="togglePwStep('${pid}',${i})"><span class="${barClass}" style="${barStyle}"></span><span class="${arrowCls}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span><span class="pw-icon">${iconWrap}</span><span class="pw-label">${DOMPurify.sanitize(steps[i])}</span><span class="pw-duration">${duration}</span></button>`;
@@ -992,10 +980,6 @@
                     html += `<div class="pw-detail"><div class="pw-tabs"><button type="button" class="sa-tab pw-tab active" onclick="event.stopPropagation();pwTabSwitch(this,0)">Input</button><button type="button" class="sa-tab pw-tab" onclick="event.stopPropagation();pwTabSwitch(this,1)">Output</button></div><div class="pw-panel active">${DOMPurify.sanitize(commands[i])}</div><div class="pw-panel">${DOMPurify.sanitize(output)}</div></div>`;
                 }
                 html += `</div>`;
-            }
-            const isRunning = running >= 0 && results.length < steps.length;
-            if (isRunning) {
-                html += `<button class="pw-cancel ui-action danger" onclick="cancelPipeline('${pid}')">Cancel</button>`;
             }
             const prevHeight = _isReplay ? 0 : widget.offsetHeight;
             widget.innerHTML = html;
@@ -1013,7 +997,7 @@
                 });
             }
         }
-        const runningBar = widget.querySelector('.pw-bar-running');
+        const runningBar = !_isReplay && widget.querySelector('.pw-bar-running');
         if (runningBar && widget._runStartTime && !runningBar.style.animationDelay) {
             const elapsed = Math.max(0, (Date.now() - widget._runStartTime) / 1000);
             runningBar.style.animationDelay = `-${elapsed}s`;
@@ -1033,7 +1017,7 @@
             widget._skipReveal = null;
         }
         if (results.some(r => r && r.status === 'skipped')) widget._hadSkipped = true;
-        scrollToBottom();
+        if (!historyTarget) scrollToBottom();
     }
 
     function pwTabSwitch(tabEl, panelIndex) {
@@ -1093,16 +1077,11 @@
     }
 
     function cancelPipeline(pipelineId) {
-        const widget = _pipelines[pipelineId];
-        const button = widget?.querySelector('.pw-cancel');
-        if (button) button.disabled = true;
         fetch('/api/cancel_pipeline', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
             body: JSON.stringify({ pipeline_id: pipelineId, session_id: sessionId }),
-        }).then(response => {
-            if (!response.ok && button) button.disabled = false;
-        }).catch(() => { if (button) button.disabled = false; });
+        });
     }
 
     function forceUnstick() {
@@ -1512,6 +1491,11 @@
     function _renderCurrentChunk() {
         _chunkRenderPending = false;
         if (!currentContentDiv) return;
+        renderMarkdown(currentContentDiv, currentText);
+        scrollToBottom();
+    }
+
+    function renderMarkdown(currentContentDiv, currentText) {
         const preprocessed = currentText.replace(/\n{3,}/g, (lines, offset) => {
             if (window._sessionBackend === 'bedrock' && (offset === 0 || offset + lines.length === currentText.length)) return '';
             return '\n\n' + '<br>'.repeat(lines.length - 2) + '\n';
@@ -1532,7 +1516,6 @@
             chatImages.set(image, image.getAttribute('src'));
         }
         currentContentDiv.replaceChildren(fragment.content);
-        scrollToBottom();
     }
     let _chunkDebugLog = [];
     function appendChunk(text) {
@@ -1546,26 +1529,34 @@
         if (_modelListPending) return;
         if (!_chunkRenderPending) {
             _chunkRenderPending = true;
-            requestAnimationFrame(_renderCurrentChunk);
+            if (!_replayingHistory) requestAnimationFrame(_renderCurrentChunk);
             if (!_replayingHistory && !_suppressScroll) window.chatPower?.(currentContentDiv);
         }
-        _scheduleCanvasActivation();
+        if (!_replayingHistory) _scheduleCanvasActivation();
     }
     window._getChunkLog = () => _chunkDebugLog;
 
-    function appendImage(data, mimeType, path) {
-        ensureContentDiv();
+    function appendImage(image, target) {
+        const {data, mimeType, path} = image;
+        if (!target) ensureContentDiv();
         const img = document.createElement('img');
-        chatImages.set(img, path ? fileUrl(path) : 'data:' + (mimeType || 'image/png') + ';base64,' + data);
         img.style.cssText = 'width:100%;border-radius:4px;margin:6px 0';
-        currentContentDiv.appendChild(img);
-        scrollToBottom();
+        chatImages.set(img, path ? fileUrl(path) : 'data:' + (mimeType || 'image/png') + ';base64,' + data, image);
+        (target || currentContentDiv).appendChild(img);
+        if (!target) scrollToBottom();
     }
 
     function ensureThoughtBlock() {
         if (currentThoughtBody) return currentThoughtBody;
         ensureAssistantMsg();
         currentContentDiv = null;
+        currentThoughtBody = createThoughtBlock(currentAssistantMsg);
+        currentThoughtArrow = currentThoughtBody.previousElementSibling.firstElementChild;
+        currentThoughtText = '';
+        return currentThoughtBody;
+    }
+
+    function createThoughtBlock(target) {
         const wrap = document.createElement('div');
         wrap.className = 'thinking-block';
         const header = document.createElement('button');
@@ -1589,10 +1580,7 @@
         });
         wrap.appendChild(header);
         wrap.appendChild(body);
-        currentAssistantMsg.appendChild(wrap);
-        currentThoughtBody = body;
-        currentThoughtArrow = arrow;
-        currentThoughtText = '';
+        target.appendChild(wrap);
         return body;
     }
 
@@ -1600,6 +1588,7 @@
         const body = ensureThoughtBlock();
         currentThoughtText += text;
         body.textContent = currentThoughtText;
+        chatReferences.enhance(body);
         scrollToBottom();
     }
 
@@ -1685,16 +1674,18 @@
         return btn;
     }
 
-    function addToolCall(toolCallId, title, status, rawInput, startedAt) {
+    function addToolCall(toolCallId, title, status, rawInput, startedAt, historyTarget) {
         const bridgeTitle = title;
         const bridgeInput = rawInput;
         const presentation = ToolPresentation.present(title, rawInput);
         title = presentation.title;
         rawInput = presentation.input;
-        ensureAssistantMsg();
-        if (_chunkRenderPending) _renderCurrentChunk();
-        currentContentDiv = null;
-        currentText = '';
+        if (!historyTarget) {
+            ensureAssistantMsg();
+            if (_chunkRenderPending) _renderCurrentChunk();
+            currentContentDiv = null;
+            currentText = '';
+        }
         const div = document.createElement('div');
         div.className = 'tool-call';
 
@@ -1828,15 +1819,13 @@
         div.appendChild(header);
         div.appendChild(body);
 
-        currentAssistantMsg.appendChild(div);
-
-        toolCalls[toolCallId] = { div, nameSpan, statusSpan, body, panelInPretty, panelInRaw, panelOutPretty, panelOutRaw, tcState, title: title || '', rawInput, status: status || 'pending' };
-        toolCalls[toolCallId].bridgeTitle = bridgeTitle;
-        toolCalls[toolCallId].bridgeInput = bridgeInput;
-        renderToolImages(toolCalls[toolCallId]);
-        startToolProgress(toolCalls[toolCallId], startedAt);
-
-        scrollToBottom();
+        (historyTarget || currentAssistantMsg).appendChild(div);
+        const tc = { div, nameSpan, statusSpan, body, panelInPretty, panelInRaw, panelOutPretty, panelOutRaw, tcState, title: title || '', rawInput, status: status || 'pending', bridgeTitle, bridgeInput, historyTarget };
+        if (!historyTarget) toolCalls[toolCallId] = tc;
+        renderToolImages(tc);
+        startToolProgress(tc, startedAt);
+        if (!historyTarget) scrollToBottom();
+        return tc;
     }
 
     function startToolProgress(tc, startedAt) {
@@ -1845,14 +1834,38 @@
         const timeout = Number(tc.rawInput?.timeout);
         if (!Number.isFinite(timeout) || timeout <= 0) return;
         const bar = document.createElement('span');
-        bar.className = 'tc-bar tc-bar-running';
-        bar.style.setProperty('--tc-timeout', timeout + 's');
         const barStart = startedAt ? startedAt * 1000 : Date.now();
-        bar.style.animationDelay = `-${Math.max(0, (Date.now() - barStart) / 1000)}s`;
+        if (_replayingHistory || tc.historyTarget) {
+            bar.className = 'tc-bar';
+            bar.style.width = 'calc(100% - 10px)';
+        } else {
+            bar.className = 'tc-bar tc-bar-running';
+            bar.style.setProperty('--tc-timeout', timeout + 's');
+            bar.style.animationDelay = `-${Math.max(0, (Date.now() - barStart) / 1000)}s`;
+        }
         tc.statusSpan.parentNode.appendChild(bar);
         tc._bar = bar;
         tc._barStart = barStart;
         tc._barTimeout = timeout;
+    }
+
+    function finishToolProgress(tc) {
+        const bar = tc._bar;
+        tc._bar = null;
+        const animate = !_replayingHistory && bar.classList.contains('tc-bar-running');
+        bar.className = 'tc-bar';
+        const fullWidth = 'calc(100% - 10px)';
+        const elapsed = (Date.now() - tc._barStart) / 1000;
+        const fromPct = Math.round(elapsed / tc._barTimeout * 100);
+        if (!animate || fromPct >= 90) {
+            bar.style.width = fullWidth;
+            return;
+        }
+        bar.style.width = fromPct + '%';
+        requestAnimationFrame(() => {
+            bar.style.transition = 'width 0.25s ease-out';
+            bar.style.width = fullWidth;
+        });
     }
 
     const IMAGE_EXTS = /\.(png|jpg|jpeg|gif|webp|svg|bmp)$/i;
@@ -1873,8 +1886,8 @@
             .filter(item => item.type === 'image');
         const images = [...acpImages, ...mcpImages]
             .filter(image => (typeof image.path === 'string' || typeof image.data === 'string') && /^image\/(png|jpeg|gif|webp|svg\+xml|bmp)$/i.test(image.mimeType));
-        if (images.length) tc.imageSources = [...new Set(images.map(image => image.path ? fileUrl(image.path) : 'data:' + image.mimeType + ';base64,' + image.data))];
-        const sources = tc.imageSources || (tc.status === 'completed' ? extractFilePaths(tc.rawInput) : [])
+        if (images.length) tc.imageSources = new Map(images.map(image => [image.path ? fileUrl(image.path) : 'data:' + image.mimeType + ';base64,' + image.data, image]));
+        const sources = tc.imageSources ? [...tc.imageSources.keys()] : (tc.status === 'completed' ? extractFilePaths(tc.rawInput) : [])
             .filter(path => typeof path === 'string' && IMAGE_EXTS.test(path))
             .map(fileUrl);
         if (!sources.length) return;
@@ -1887,9 +1900,9 @@
         tc.imagePreview.replaceChildren();
         for (const src of sources) {
             const img = document.createElement('img');
-            chatImages.set(img, src);
             img.alt = 'Tool image';
             img.style.cssText = 'width:100%;border-radius:4px;display:block';
+            chatImages.set(img, src, tc.imageSources?.get(src));
             tc.imagePreview.appendChild(img);
         }
         tc.renderedImageSources = sources;
@@ -1929,8 +1942,8 @@
                     for (const c of contentArr) {
                         if (c.type === 'image' && (c.path || c.data)) {
                             const img = document.createElement('img');
-                            chatImages.set(img, c.path ? fileUrl(c.path) : 'data:' + (c.mimeType || 'image/png') + ';base64,' + c.data);
                             img.style.cssText = 'max-width:100%;border-radius:3px;margin:4px 0';
+                            chatImages.set(img, c.path ? fileUrl(c.path) : 'data:' + (c.mimeType || 'image/png') + ';base64,' + c.data, c);
                             container.appendChild(img);
                         } else {
                             const txt = c.text || c.Text || '';
@@ -2006,14 +2019,13 @@
         }
     }
 
-    function updateToolCall(toolCallId, status, content, rawOutput, rawInput, reportedTitle, updatedAt) {
-        const tc = toolCalls[toolCallId];
+    function updateToolCall(toolCallId, status, content, rawOutput, rawInput, reportedTitle, updatedAt, tc = toolCalls[toolCallId]) {
         if (!tc) return;
         if (rawInput && Object.keys(rawInput).length) tc.bridgeInput = rawInput;
         const presentation = ToolPresentation.present(tc.bridgeTitle, tc.bridgeInput);
         tc.title = presentation.title;
         if (rawInput) rawInput = presentation.input;
-        const finishing = status === 'completed' && tc.status !== status && !_replayingHistory && !_suppressScroll;
+        const finishing = !tc.historyTarget && status === 'completed' && tc.status !== status && !_replayingHistory && !_suppressScroll;
         const finishBar = tc._bar;
         if (status) {
             tc.status = status;
@@ -2021,23 +2033,8 @@
             tc.statusSpan.textContent = status;
         }
         if ((status === 'completed' || status === 'failed') && tc._bar) {
-            const bar = tc._bar;
-            const elapsed = (Date.now() - tc._barStart) / 1000;
-            const fromPct = Math.min(Math.round((elapsed / tc._barTimeout) * 100), 95);
-            const fullWidth = 'calc(100% - 10px)';
-            bar.className = 'tc-bar';
-            if (fromPct >= 90) {
-                bar.style.width = fullWidth;
-            } else {
-                const fromWidth = `calc(${fromPct}% * (100% - 10px) / 100%)`;
-                bar.style.width = ((fromPct / 100) * 100).toFixed(1) + '%';
-                requestAnimationFrame(() => {
-                    bar.style.transition = 'width 0.25s ease-out';
-                    bar.style.width = fullWidth;
-                });
-            }
-            if (status === 'failed') bar.style.background = '#552929d1';
-            tc._bar = null;
+            if (status === 'failed') tc._bar.style.background = '#552929d1';
+            finishToolProgress(tc);
         }
         if (finishing) window.chatToolFinish?.(finishBar || tc.statusSpan, !!finishBar);
         if ((status === 'completed' || status === 'failed') && tc._barStart) {
@@ -2107,16 +2104,18 @@
                     if (typeof out.path === 'string' && out.path.startsWith('/')) FernandoFileDrag.bindSource(a, () => [{name:out.name || 'file', path:out.path}], 'references', showFileDropError);
                     a.onclick = (e) => { e.preventDefault(); downloadFile(url, out.name || 'file', a); };
                     chipWrap.appendChild(a);
-                    ensureAssistantMsg();
-                    if (_chunkRenderPending) _renderCurrentChunk();
-                    currentContentDiv = null;
-                    currentText = '';
-                    currentAssistantMsg.appendChild(chipWrap);
+                    if (!tc.historyTarget) {
+                        ensureAssistantMsg();
+                        if (_chunkRenderPending) _renderCurrentChunk();
+                        currentContentDiv = null;
+                        currentText = '';
+                    }
+                    (tc.historyTarget || currentAssistantMsg).appendChild(chipWrap);
                     tc.attachmentRendered = true;
                 }
             } catch(e) {}
         }
-        scrollToBottom();
+        if (!tc.historyTarget) scrollToBottom();
     }
 
     let _canvasTimer = null;
@@ -2231,8 +2230,6 @@
                 const iconEl = stepEl.querySelector('.pw-icon');
                 if (iconEl) iconEl.innerHTML = _pwIcons.cancelled;
             }
-            const cancelBtn = widget.querySelector('.pw-cancel');
-            if (cancelBtn) cancelBtn.remove();
         }
         currentTurnTs = null;
         currentTurnModel = null;
@@ -2258,23 +2255,7 @@
         }
         for (const tc of Object.values(toolCalls)) {
             if (tc.statusSpan && tc.statusSpan.textContent !== 'completed') {
-                if (tc._bar) {
-                    const bar = tc._bar;
-                    const elapsed = (Date.now() - tc._barStart) / 1000;
-                    const timeout = tc._barTimeout || 30;
-                    const fromPct = Math.min(Math.round((elapsed / timeout) * 100), 95);
-                    bar.className = 'tc-bar';
-                    if (fromPct >= 90) {
-                        bar.style.width = 'calc(100% - 10px)';
-                    } else {
-                        bar.style.width = ((fromPct / 100) * 100).toFixed(1) + '%';
-                        requestAnimationFrame(() => {
-                            bar.style.transition = 'width 0.25s ease-out';
-                            bar.style.width = 'calc(100% - 10px)';
-                        });
-                    }
-                    tc._bar = null;
-                }
+                if (tc._bar) finishToolProgress(tc);
                 if (tc._barStart) {
                     const dur = ((Date.now() - tc._barStart) / 1000).toFixed(1);
                     const durSpan = document.createElement('span');
@@ -2362,6 +2343,10 @@
         _lastScrollBottom = bottom;
     }
     _messagesEl.addEventListener('scroll', updateChatScrollPosition);
+    _messagesEl.addEventListener('history-prepended', () => {
+        _lastScrollTop = _messagesEl.scrollTop;
+        _lastScrollBottom = Math.max(0, _messagesEl.scrollHeight - _messagesEl.clientHeight);
+    });
 
     function chatScrollInput(direction, destination) {
         if (!direction) return;
@@ -2424,7 +2409,9 @@
     });
 
     let _suppressScroll = false;
+    const historyWindow = new ChatHistoryWindow(_messagesEl, renderHistoryBlock);
     const searchNavigation = new ChatSearchNavigation({
+        historyWindow,
         messages: _messagesEl,
         pauseFollowing: () => { _userScrolledUp = true; },
         failed: message => showAlert(message),
@@ -2433,6 +2420,7 @@
     });
     socket.on('acp_conversation_search_results', data => searchNavigation.receive(data));
     const messagePins = new ChatPins({
+        historyWindow,
         messages: _messagesEl,
         navigation: document.getElementById('pinNavigation'),
         pauseFollowing: () => { _userScrolledUp = true; },
@@ -2684,6 +2672,7 @@
                 content.className = 'msg-content';
                 content.style.whiteSpace = 'pre-wrap';
                 content.innerHTML = renderUserText(cleaned);
+                chatReferences.enhance(content);
                 collapseCodeBlocks(content, 30);
                 highlightDiffs(content);
                 _activateCanvases(content);
@@ -2733,6 +2722,15 @@
         if (ts) label.dataset.sentAt = ts;
         addMsgContextMenu(label, currentTurnIndex, 'user');
         messagePins.register(el, 'user', currentTurnIndex);
+        const renderBody = () => renderUserBody(el, text, collapsed);
+        if (_indexingHistory) el.renderHistoryBody = renderBody;
+        else renderBody();
+        document.getElementById('messages').appendChild(el);
+        scrollToBottom();
+        return el;
+    }
+
+    function renderUserBody(el, text, collapsed) {
         if (collapsed) {
             const preview = document.createElement('button');
             preview.className = 'ui-action';
@@ -2742,6 +2740,7 @@
             const full = document.createElement('div');
             full.style.display = 'none';
             full.textContent = text;
+            chatReferences.enhance(full);
             preview.onclick = () => {
                 preview.setAttribute('aria-expanded', String(full.style.display === 'none'));
                 if (full.style.display === 'none') {
@@ -2765,9 +2764,6 @@
                 _renderUserBody(el, text);
             }
         }
-        document.getElementById('messages').appendChild(el);
-        scrollToBottom();
-        return el;
     }
 
     function splitAssistantSegment() {
@@ -2797,6 +2793,7 @@
         else if (text.startsWith('✓') || text.startsWith('✗')) prefix = '';
         const display = text;
         el.textContent = prefix + display;
+        chatReferences.enhance(el);
         if (extraClass === 'continuation') {
             el.dataset.fullText = text;
             el.addEventListener('click', () => showContinuationModal(text));
@@ -2907,6 +2904,7 @@
         element.dataset.resumeId = row.id;
         element.resumeSchedule = row;
         element.textContent = resumeStatus(row) + ' · ' + resumeTime(row) + ' · ' + row.reason;
+        chatReferences.enhance(element);
         element.onclick = () => showResumeModal(element);
         if (!existing) {
             splitAssistantSegment();
@@ -2988,6 +2986,7 @@
         el.textContent = '⬡ Agent ' + fromSession + ': ' + text;
         el.dataset.fullText = text;
         el.dataset.fromSession = fromSession;
+        chatReferences.enhance(el);
         el.addEventListener('click', () => showAgentMessageModal(fromSession, text));
         document.getElementById('messages').appendChild(el);
         scrollToBottom();
@@ -3091,6 +3090,7 @@
         }
     });
 
+    let _indexingHistory = false;
     socket.on('acp_history_batch', (data) => {
         if (data.session_id !== sessionId) return;
         renderMcpAlert(data.mcp_status);
@@ -3101,7 +3101,8 @@
         
         window._waitingForLoad = false;
         
-        if (!window._historyLoadedOnce) {
+        const initial = !window._historyLoadedOnce;
+        if (initial) {
             window._historyLoadedOnce = true;
             const messagesContainer = document.getElementById('messages');
             messagesContainer.innerHTML = '';
@@ -3117,27 +3118,46 @@
         }
         
         const events = data.events || [];
+        const groups = initial ? historyWindow.index(events) : null;
         if (events.length === 0) {
             setStatus('connecting', 'Starting...');
         } else {
             setStatus('connecting', 'Loading ' + events.length + ' events...');
         }
 
-        requestAnimationFrame(() => {
         _replayingHistory = true;
 
         if (data.backend) window._sessionBackend = data.backend;
         _suppressScroll = true;
 
-        for (let i = 0; i < events.length; i++) {
-            processEvent({ session_id: data.session_id, event: events[i] });
-        }
-
         const stepProgress = data.step_progress || [];
-        for (let i = 0; i < stepProgress.length; i++) {
-            processEvent({ session_id: data.session_id, event: stepProgress[i] });
+        const total = events.length + stepProgress.length;
+        let cursor = 0;
+        function replayFrame() {
+            const deadline = performance.now() + 6;
+            while (cursor < total) {
+                const event = cursor < events.length ? events[cursor] : stepProgress[cursor - events.length];
+                if (groups && event === groups.end) {
+                    groups.finished = true;
+                    if (currentAssistantMsg?.historyHidden) {
+                        currentAssistantMsg.style.display = '';
+                        delete currentAssistantMsg.historyHidden;
+                    }
+                }
+                if (groups && cursor < events.length && (!groups.finished || groups.has(event))) indexHistoryEvent(event, groups.get(event));
+                else processEvent({ session_id: data.session_id, event });
+                cursor++;
+                if (cursor < total && performance.now() >= deadline) {
+                    requestAnimationFrame(replayFrame);
+                    return;
+                }
+            }
+            finishHistoryReplay(data);
         }
+        requestAnimationFrame(replayFrame);
+    });
 
+    function finishHistoryReplay(data) {
         _suppressScroll = false;
         scrollToBottom();
 
@@ -3197,14 +3217,18 @@
         _historyReplayEvents = [];
         deferredEvents.forEach(handleAcpEvent);
 
+        if (window._subscribeAfterReplay) {
+            window._subscribeAfterReplay = false;
+            if (socket.connected) subscribeHistory();
+        }
         requestAnimationFrame(() => {
+            if (_historyReplayPending) return;
             scrollToBottom();
             searchNavigation.loaded();
             chatImages.resume();
+            historyWindow.start();
         });
-
-        });
-    });
+    }
 
     let sequenceGapTimer = null;
 
@@ -3436,6 +3460,66 @@
         if (values.length === 1) return toolResultText(values[0]);
     }
 
+    function indexHistoryEvent(event, block) {
+        const update = event.params?.update;
+        if (block) {
+            if (event === block.events[0]) {
+                if (!currentTurnTs && event.ts) currentTurnTs = event.ts;
+                if (!currentTurnModel && event.model) currentTurnModel = event.model;
+                historyWindow.queue(ensureAssistantMsg(), block);
+            }
+            if (update && (block.kind === 'tool_call') && isTaskToolCall(update) && !todoToolIds.has(update.toolCallId)) {
+                handleTodoCall(update.toolCallId, update.rawInput);
+            }
+            searchNavigation.register(event, block, event.history_start, event.history_end ?? event.history_start);
+            return;
+        }
+        const previous = _messagesEl.lastElementChild;
+        _indexingHistory = true;
+        processEvent({ session_id: sessionId, event });
+        _indexingHistory = false;
+        const message = _messagesEl.lastElementChild;
+        if (message && previous !== message && message !== currentAssistantMsg) {
+            historyWindow.queue(message);
+        }
+    }
+
+    function renderHistoryBlock(block, fragment) {
+        const first = block.events[0];
+        const update = first.params?.update;
+        let element;
+        if (block.kind === 'tool_call') {
+            const tc = addToolCall(update.toolCallId, update.title, update.status, update.rawInput, first.ts, fragment);
+            for (const event of block.events.slice(1)) {
+                const u = event.params.update;
+                updateToolCall(u.toolCallId, u.status, u.content, u.rawOutput, u.rawInput, u.title, event.ts, tc);
+            }
+            element = tc.div;
+        } else if (block.kind === 'step_progress') {
+            for (const event of block.events) handleStepProgress(event.data || event, fragment);
+            element = fragment.firstElementChild;
+        } else if (block.kind === 'agent_thought_chunk') {
+            element = createThoughtBlock(fragment);
+            element.textContent = update.content.text;
+            chatReferences.enhance(element);
+            element.previousElementSibling.click();
+        } else {
+            element = document.createElement('div');
+            element.className = 'msg-content';
+            fragment.appendChild(element);
+            if (update.content.type === 'image') appendImage(update.content, element);
+            if (update.content.type === 'text') {
+                element._rawMarkdown = update.content.text;
+                renderMarkdown(element, update.content.text);
+                _activateCanvases(element);
+                collapseCodeBlocks(element, 30);
+                highlightDiffs(element);
+            }
+        }
+        for (const event of block.events) registerEditFields(event, element, block.message);
+        return element;
+    }
+
     function processEvent(data) {
         const event = data.event;
         const start = event.history_start;
@@ -3457,6 +3541,14 @@
             element = toolCalls[update.toolCallId]?.div;
         }
         searchNavigation.register(event, element, start, end);
+        registerEditFields(event, element);
+    }
+
+    function registerEditFields(event, element, message) {
+        const start = event.history_start;
+        const end = event.history_end ?? start;
+        const update = event.params?.update;
+        const kind = update?.sessionUpdate;
         if (element && Number.isSafeInteger(start)) {
             if (event.type === 'user_prompt') {
                 element.promptText = event.text;
@@ -3481,7 +3573,7 @@
             }
             if (event.revisions?.length) {
                 element.revisions = event.revisions;
-                const label = element.closest('.msg').querySelector('.msg-label');
+                const label = (message || element.closest('.msg')).querySelector('.msg-label');
                 if (!label.querySelector('[data-edited]')) {
                     const marker = document.createElement('span');
                     marker.className = 'msg-ts';
@@ -3549,7 +3641,6 @@
                 const icon = step.querySelector('.pw-icon');
                 if (icon) icon.innerHTML = _pwIcons.cancelled;
             }
-            widget.querySelector('.pw-cancel')?.remove();
             return;
         }
 
@@ -3681,7 +3772,7 @@
             if (!_replayingHistory) setStatus('working', 'Responding...');
             const c = update.content;
             if (c && c.type === 'text') appendChunk(c.text);
-            else if (c && c.type === 'image') appendImage(c.data, c.mimeType, c.path);
+            else if (c && c.type === 'image') appendImage(c);
         } else if (su === 'tool_call') {
             isWorking = true;
             closeThought();
@@ -3930,6 +4021,9 @@
         const msgs = document.querySelector('.messages');
         if (!msgs || !('ontouchstart' in window)) return;
         let selActive = false, lastScrollTop = 0, rafId = null;
+        msgs.addEventListener('history-prepended', event => {
+            if (selActive) lastScrollTop += event.detail.delta;
+        });
         const MAX_SCROLL_PER_FRAME = 8;
         function clampScroll() {
             if (!selActive) return;

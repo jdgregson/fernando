@@ -20,7 +20,7 @@
     let timer = null;
     let hovered = false;
     let dragging = false;
-    let dragStartY, dragStartScroll;
+    let dragStartY, dragStartScroll, lastDragY;
 
     function update() {
       if (
@@ -65,10 +65,19 @@
     function startDrag(startY) {
       dragging = true;
       pill.classList.add("dragging");
-      dragStartY = startY;
+      dragStartY = lastDragY = startY;
       dragStartScroll = el.scrollTop;
+      el.dispatchEvent(
+        new CustomEvent("scroll-pill-drag", { detail: { active: true } }),
+      );
     }
+    el.addEventListener("history-prepended", () => {
+      if (!dragging) return;
+      dragStartY = lastDragY;
+      dragStartScroll = el.scrollTop;
+    });
     function moveDrag(currentY) {
+      lastDragY = currentY;
       const dy = currentY - dragStartY;
       const scrollRange = el.scrollHeight - el.clientHeight;
       const trackRange = el.clientHeight - pill.offsetHeight;
@@ -87,6 +96,9 @@
     function endDrag() {
       dragging = false;
       pill.classList.remove("dragging");
+      el.dispatchEvent(
+        new CustomEvent("scroll-pill-drag", { detail: { active: false } }),
+      );
       if (!hovered)
         timer = setTimeout(() => pill.classList.remove("visible"), 600);
     }
@@ -136,9 +148,11 @@
     update();
   }
 
-  function scanScrollables() {
-    document.querySelectorAll("*").forEach((el) => {
+  function scanScrollables(elements) {
+    elements.forEach((el) => {
       if (
+        pillMap.has(el) ||
+        !el.isConnected ||
         el.tagName === "TEXTAREA" ||
         el.tagName === "INPUT" ||
         el.closest(".textarea-wrap")
@@ -154,8 +168,24 @@
     });
   }
 
-  scanScrollables();
-  new MutationObserver(scanScrollables).observe(document.body, {
+  scanScrollables(document.querySelectorAll("*"));
+  new MutationObserver((records) => {
+    const candidates = new Set();
+    const ancestors = new Set();
+    for (const { target, addedNodes } of records) {
+      for (let el = target; el && !ancestors.has(el); el = el.parentElement) {
+        ancestors.add(el);
+        candidates.add(el);
+      }
+      for (const node of addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+        if (candidates.has(node) && !ancestors.has(node)) continue;
+        candidates.add(node);
+        node.querySelectorAll("*").forEach((el) => candidates.add(el));
+      }
+    }
+    scanScrollables(candidates);
+  }).observe(document.body, {
     childList: true,
     subtree: true,
   });
