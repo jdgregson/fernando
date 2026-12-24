@@ -29,7 +29,6 @@
 .scroll-pill.visible { opacity: 1; }
 .scroll-pill.dragging { opacity: 1; background: rgba(255,255,255,0.5); }
 @media (hover: hover) { .scroll-pill:hover { opacity: 1; background: rgba(255,255,255,0.5); } }
-:where([data-ui="shell"]) .scroll-pill:hover { opacity: 1; background: rgba(255,255,255,0.5); }
 
 .modal {
     display: none;
@@ -84,7 +83,9 @@
     font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     color-scheme: dark;
     transition: border-color 0.15s, box-shadow 0.15s;
-    &:enabled:hover { border-color: #466486; }
+    @media (hover: hover) {
+        &:enabled:hover { border-color: #466486; }
+    }
 }
 :is(.settings-select, .settings-input, .auth-card-input, .steering-inline-input):enabled:focus {
     border-color: var(--ui-focus);
@@ -135,9 +136,15 @@
     transition: color 0.15s, border-color 0.15s;
 }
 @media (hover: hover) and (pointer: fine) {
-    :where(body:not(.ios)) .sa-tab:enabled:hover { color: #e5edf5; background: #ffffff05; }
+    .sa-tab:where(:enabled):hover { color: #e5edf5; background: #ffffff05; }
 }
 .sa-tab:is(.active, [aria-selected="true"]) { color: var(--ui-link); border-bottom-color: var(--ui-focus); }
+.sa-tab.compact { padding: 6px 14px; font-size: 11px; min-height: 0; }
+.sa-tab.compact.step { padding: 5px 12px; }
+.sa-tab.compact.tab-json { padding: 6px 10px; font-size: 10px; }
+.sa-tab.compact.active { color: #7aa2f7; border-bottom-color: currentColor; }
+.sa-tab.compact.tab-output.active { color: #bb9af7; }
+.sa-tab.compact.tab-json.active { color: #e5c07b; }
 :is(.sa-tab-content, .auto-tab-content, .settings-tab-content) { display: none; }
 :is(.sa-tab-content, .auto-tab-content, .settings-tab-content).active { display: block; }
 
@@ -722,7 +729,7 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 .sa-panel-close {
     background: none; border: none; color: #888; font-size: 18px; cursor: pointer; padding: 4px 8px;
 }
-.sa-panel-close:hover { color: #fff; }
+@media (hover: hover) { .sa-panel-close:hover { color: #fff; } }
 :is(#settingsModal, #healthModal) .sa-panel-tabs { overflow-x: auto; position: relative; }
 :is(#settingsModal, #automationPanel) .modal-content { width: 96vw; max-width: 1280px; box-sizing: border-box; height: 80vh; display: flex; flex-direction: column; background: var(--ui-surface); border-color: var(--ui-divider); box-shadow: 0 24px 80px #0006; color: var(--ui-text); }
 :is(#settingsModal, #automationPanel) .modal-header { color: #e5edf5; font-weight: 600; letter-spacing: -0.3px; }
@@ -812,7 +819,7 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 }
 .context-list-header > span { font: inherit; color: inherit; }
 .context-list-row { padding: 14px 12px; border-bottom: 1px solid var(--ui-divider); }
-.context-list-row:hover { background: var(--ui-highlight); }
+@media (hover: hover) { .context-list-row:hover { background: var(--ui-highlight); } }
 .context-col-name { flex: 1; min-width: 0; cursor: pointer; }
 .context-col-meta { color: var(--ui-secondary); font-size: 12px; }
 .context-col-actions { align-self: center; flex: 0 0 50px; width: 50px; text-align: right; display: flex; gap: 6px; justify-content: flex-end; }
@@ -830,7 +837,7 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
     #settingsModal .settings-table :is(.context-col-enable, .context-col-meta) { flex-basis: 96px; width: 96px; }
 }
 .steering-inline-input { background: transparent; border: 1px solid transparent; color: var(--ui-text); font-size: 13px; padding: 4px 6px; border-radius: 4px; width: 100%; font-family: inherit; }
-.steering-inline-input:hover { border-color: #2a3a4a; }
+@media (hover: hover) { .steering-inline-input:hover { border-color: #2a3a4a; } }
 .steering-inline-input:focus { border-color: var(--ui-accent); outline: none; background: var(--ui-field); }
 .steering-inline-input.path { color: var(--ui-secondary); font-size: 12px; margin-top: 2px; }
 .steering-row .context-col-name { display: flex; flex-direction: column; }
@@ -962,10 +969,10 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 .wf-panel.open { right: 0; }
 .wf-panel-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--ui-divider); font-size: 16px; font-weight: 600; color: var(--ui-text); }
 .wf-panel-close { background: none; border: none; color: #888; font-size: 18px; cursor: pointer; padding: 4px 8px; }
-.wf-panel-close:hover { color: #fff; }
+@media (hover: hover) { .wf-panel-close:hover { color: #fff; } }
 .wf-panel-tabs { display: flex; border-bottom: 1px solid var(--ui-divider); padding: 0 16px; }
 .wf-tab { background: none; border: none; border-bottom: 2px solid transparent; color: #888; padding: 10px 14px; cursor: pointer; font-size: 13px; transition: color 0.2s; }
-.wf-tab:hover { color: var(--ui-text); }
+@media (hover: hover) { .wf-tab:hover { color: var(--ui-text); } }
 .wf-tab.active { color: var(--ui-accent); border-bottom-color: var(--ui-accent); }
 .wf-panel-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
 .wf-tab-content { display: none; }
@@ -1391,8 +1398,10 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
     -webkit-user-select: none;
     border-bottom: 1px solid color-mix(in srgb, var(--group-color, #36495e) 40%, transparent);
 }
-.group-header:hover {
-    background: color-mix(in srgb, var(--group-color, var(--ui-accent)) 10%, var(--ui-raised));
+@media (hover: hover) {
+    .group-header:hover {
+        background: color-mix(in srgb, var(--group-color, var(--ui-accent)) 10%, var(--ui-raised));
+    }
 }
 .group-header.active {
     background: var(--group-color, var(--ui-accent));
@@ -1442,8 +1451,8 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
     box-sizing: border-box;
     border: 1px solid #000;
 }
-.group-color-dot:hover {
-    transform: scale(1.2);
+@media (hover: hover) and (width > 500px) and (pointer: fine) {
+    .group-color-dot:hover { transform: scale(1.2); }
 }
 @media (max-width: 500px), (pointer: coarse) {
     .group-color-dot {
@@ -1455,7 +1464,6 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
         position: absolute;
         inset: -17px -10px;
     }
-    .group-color-dot:hover { transform: none; }
 }
 .group-name {
     flex: 1;
@@ -1900,7 +1908,7 @@ html:where([data-ui="shell"]), :where([data-ui="shell"]) body { height: 100%; ov
 .template-card-actions { display: flex; gap: 8px; margin-top: 10px; }
 .template-checklist { max-height: 150px; overflow-y: auto; border: 1px solid var(--ui-divider); border-radius: 4px; padding: 8px; background: var(--ui-surface); }
 .template-check-item { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 4px; color: var(--ui-secondary); font-size: 13px; cursor: pointer; }
-.template-check-item:hover { background: var(--ui-highlight); }
+@media (hover: hover) { .template-check-item:hover { background: var(--ui-highlight); } }
 .template-submenu .template-item label { cursor: pointer; flex: 1; }
 #settingsTabConnectors [hidden] { display: none !important; }
 #msIdentity dd { user-select: text; }
@@ -2296,6 +2304,7 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
 
 .input-area {
     --composer-gap: 8px;
+    --composer-height: 40px;
     background: var(--ui-surface);
     padding: 10px;
     display: flex;
@@ -2332,7 +2341,6 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     display: flex;
     gap: var(--composer-gap);
     align-items: flex-end;
-    margin-bottom: -3px;
 }
 .textarea-wrap {
     --composer-border-width: 1px;
@@ -2348,6 +2356,7 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
 }
 .chat-composer {
     --chat-activity-base: var(--group-border-color, var(--ui-border));
+    display: block;
     width: 100%;
     background:
         linear-gradient(var(--ui-field), var(--ui-field)) padding-box,
@@ -2361,7 +2370,7 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     font-family: inherit;
     resize: none;
     outline: none;
-    min-height: 40px;
+    min-height: var(--composer-height);
     max-height: 120px;
     line-height: 22px;
 }
@@ -2375,7 +2384,7 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     transition: opacity 1.2s ease-in-out, visibility 0s 1.2s;
     pointer-events: none;
     position: absolute;
-    inset: 0 0 auto;
+    inset: 0;
     overflow: clip;
     padding: var(--composer-border-width);
     mask: linear-gradient(black, black) content-box, linear-gradient(black, black);
@@ -2385,6 +2394,11 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     visibility: visible;
     opacity: 1;
     transition: none;
+}
+@property --chat-activity-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
 }
 @keyframes chat-activity-border {
     to { transform: rotate(1turn); }
@@ -2397,12 +2411,23 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     translate: -50% -50%;
     width: hypot(100%, 120px);
     aspect-ratio: 1;
-    background: conic-gradient(
+    background: conic-gradient(from var(--chat-activity-angle),
             transparent 0deg 240deg,
             color-mix(in srgb, var(--chat-activity-color) 15%, transparent) 280deg,
             color-mix(in srgb, var(--chat-activity-color) 55%, white) 330deg,
             transparent 360deg);
     animation: chat-activity-border 4.8s linear infinite;
+}
+@supports (-webkit-touch-callout: none) {
+    @keyframes chat-activity-border {
+        to { --chat-activity-angle: 360deg; }
+    }
+    #response-border::before {
+        inset: 0;
+        translate: none;
+        width: auto;
+        aspect-ratio: auto;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     #response-border {
@@ -2415,7 +2440,7 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
 .attachment-menu {
     position: absolute;
     right: 8px;
-    bottom: 14px;
+    bottom: calc((var(--composer-height) - 20px) / 2);
     line-height: 0;
 }
 .attach-btn {
@@ -2427,7 +2452,10 @@ html:where([data-ui="chat"]), :where([data-ui="chat"]) body { height: 100%; back
     line-height: 0;
 }
 @media (hover: hover) { .attach-btn:hover { color: #aaa; } }
-[data-ui] button.ui-action.send-action, [data-ui] button.ui-action.queue-action { height: 41px; margin-bottom: 3px; }
+[data-ui] button.ui-action.send-action, [data-ui] button.ui-action.queue-action {
+    height: var(--composer-height);
+    min-height: var(--composer-height);
+}
 [data-ui] button.ui-action.send-action:has(.stop-label) {
     display: grid;
     justify-items: center;
@@ -2942,7 +2970,7 @@ img.chat-image-pending {
     background: var(--ui-divider);
     touch-action: none;
 }
-.pane-divider:hover,
+@media (hover: hover) { .pane-divider:hover { background: var(--ui-focus); } }
 .pane-divider:focus-visible {
     background: var(--ui-focus);
 }
@@ -3081,8 +3109,13 @@ img.chat-image-pending {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
-.code-copy-container.code-copy-visible:hover > .code-copy-button,
-.markdown-table-copy.code-copy-visible:hover > .code-copy-button,
+@media (hover: hover) {
+    .code-copy-container.code-copy-visible:hover > .code-copy-button,
+    .markdown-table-copy.code-copy-visible:hover > .code-copy-button {
+        visibility: visible;
+        opacity: 0.7;
+    }
+}
 .code-copy-button:focus-visible {
     visibility: visible;
     opacity: 0.7;
@@ -3215,13 +3248,13 @@ select:where(:not([multiple], [size])) option:disabled { color: var(--ui-seconda
 .messages-viewport > .messages { min-width: 0; min-height: 0; }
 .msg.pinned { background: color-mix(in srgb, var(--pinned-message-color, var(--ui-accent)) 50%, transparent); }
 .message-unpin { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 2px; border: 0; border-radius: 3px; background: transparent; color: inherit; cursor: pointer; height: 10px; margin-top: -3px; }
-.message-unpin:hover { background: #ffffff20; }
+@media (hover: hover) { .message-unpin:hover { background: #ffffff20; } }
 .pin-navigation { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .pin-nav-top { position: absolute; top: 16px; left: 16px; }
 .pin-nav-end { position: absolute; bottom: 16px; right: 16px; }
 .pin-nav-bottom { position: absolute; bottom: 16px; left: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .pin-nav-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 5px 9px; border: 1px solid #283d5b; border-radius: 4px; background: var(--ui-surface); color: #b8cfe5; cursor: pointer; pointer-events: auto; box-shadow: 0 2px 8px #0005; }
-.pin-nav-button:hover { background: #163859; color: #e1effa; }
+@media (hover: hover) { .pin-nav-button:hover { background: #163859; color: #e1effa; } }
 .pin-nav-button[hidden] { display: none; }
 
 :where([data-ui="files"]):root {
@@ -3296,7 +3329,9 @@ html:where([data-ui="files"]), :where([data-ui="files"]) body { height: 100%; ma
 :where([data-ui="files"]) td { padding: 9px 12px; border-bottom: 1px solid var(--ui-divider); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 :where([data-ui="files"]) td:not(:first-child) { font-size: 12px; color: var(--ui-secondary); }
 :where([data-ui="files"]) tr.selected td { background: var(--ui-highlight); color: #dfedfa; }
-:where([data-ui="files"]) tbody tr:hover td { background: var(--ui-highlight); }
+@media (hover: hover) {
+    :where([data-ui="files"]) tbody tr:hover td { background: var(--ui-highlight); }
+}
 :where([data-ui="files"]) .file-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
 :where([data-ui="files"]) .file-name span { overflow: hidden; text-overflow: ellipsis; }
 :where([data-ui="files"]) .folder-icon { color: #77b3e0; }
@@ -3526,7 +3561,9 @@ svg.submenu-arrow {
 }
 .group-dashboard [data-done] > div { gap:8px; }
 .task-title { flex:1; min-width:0; padding:5px 0 5px 8px; background:none; border:0; color:inherit; font:inherit; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
-.group-dashboard [data-active] > div:hover, .group-dashboard [data-done] > div:hover { background: var(--ui-highlight); }
+@media (hover: hover) {
+    .group-dashboard [data-active] > div:hover, .group-dashboard [data-done] > div:hover { background: var(--ui-highlight); }
+}
 #alertButtons:has(.item-action) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .group-dashboard [data-done] label { flex:1; text-decoration: line-through; }
 .group-dashboard output { color: #ffa795; display: block; }
@@ -3741,7 +3778,7 @@ svg.submenu-arrow {
 :where([data-catalog]) nav strong { width: 100%; color: #dce8f5; font-size: 13px; }
 :where([data-catalog]) a { color: var(--ui-link); text-underline-offset: 3px; }
 :where([data-catalog]) h2 a { text-decoration: none; }
-:where([data-catalog]) h2 a:hover { text-decoration: underline; }
+@media (hover: hover) { :where([data-catalog]) h2 a:hover { text-decoration: underline; } }
 :where([data-catalog]) section { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: center; padding: 24px 0; border-top: 1px solid var(--ui-divider); }
 :where([data-catalog]) section:target { border-color: var(--ui-link); }
 :where([data-catalog]) section > div:first-child > code, :where([data-catalog]) #copy-action code { font-size: 12px; color: var(--ui-secondary); overflow-wrap: anywhere; }

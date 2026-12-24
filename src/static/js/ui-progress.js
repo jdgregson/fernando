@@ -20,16 +20,7 @@ function disclosure(title, arrow, body, prefix) {
     if (prefix === "pw") body.hidden = !open;
     else body.classList.toggle("open", open);
   };
-  const tabs = body.querySelectorAll(`.${prefix}-tab`);
-  const panels = body.querySelectorAll(`.${prefix}-panel`);
-  tabs.forEach((tab, index) => {
-    tab.onclick = () => {
-      tabs.forEach((item, i) => {
-        item.classList.toggle("active", i === index);
-        panels[i].classList.toggle("active", i === index);
-      });
-    };
-  });
+  return setupToolTabs(body, prefix);
 }
 
 document.onkeydown = (event) => {
@@ -41,7 +32,7 @@ document.onkeydown = (event) => {
     event.target.click();
   }
 };
-disclosure(
+const setToolJson = disclosure(
   header,
   header.querySelector(".arrow"),
   document.querySelector(".tool-call-body"),
@@ -53,6 +44,12 @@ header.querySelector(".tool-name").textContent = pipeline
 input.textContent = pipeline
   ? steps.map(([, command]) => command).join("\n")
   : "npm test\nTimeout: 6s";
+setToolJson(
+  0,
+  pipeline
+    ? { steps: steps.map(([label, command]) => ({ label, command })) }
+    : { command: "npm test", timeout: 6 },
+);
 widget.hidden = !pipeline;
 if (pipeline) {
   for (const [label, command, , timeout] of steps) {
@@ -99,6 +96,7 @@ function setStatus(status, result) {
   statusLabel.className = `tool-status ${status}`;
   statusLabel.textContent = status;
   output.textContent = result;
+  setToolJson(1, { status, output: result });
 }
 
 function play() {

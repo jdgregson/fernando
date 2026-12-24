@@ -8,6 +8,7 @@
   <script defer src="js/chat-header.js"></script>
   <script defer src="js/copy-controls.js"></script>
   <script defer src="js/chat-pins.js"></script>
+  <script defer src="js/ui-tool-tabs.js"></script>
   <script defer src="js/ui-chat.js"></script>
 </head>
 <body>
@@ -22,7 +23,7 @@
         <div class="tool-call">
           <button type="button" class="tool-call-header" aria-expanded="false"><span class="arrow"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2l4 3-4 3"/></svg></span><span class="tool-name">Read file</span><span class="tool-duration">0.2s</span><span class="tool-status completed">Completed</span></button>
           <div class="tool-call-body">
-            <div class="tc-tabs"><button type="button" class="sa-tab tc-tab active">Input</button><button type="button" class="sa-tab tc-tab">Output</button></div>
+            <div class="tc-tabs"><button type="button" class="sa-tab compact tc-tab active">Input</button><button type="button" class="sa-tab compact tab-output tc-tab">Output</button><button type="button" class="sa-tab compact tab-json tc-json-toggle" title="Toggle raw JSON view">JSON</button></div>
             <div class="tc-panel active">Notes.md</div>
             <div class="tc-panel">Review the new layout.</div>
           </div>

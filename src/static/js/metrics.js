@@ -207,6 +207,7 @@ const metricsDashboard = (() => {
     status,
     editor,
     controls,
+    filterSummary,
     filters,
     info,
     tooltip,
@@ -349,6 +350,9 @@ const metricsDashboard = (() => {
   function icon(parent, title, path, fn) {
     const b = button(parent, "", fn, title);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("stroke", "currentColor");
     svg.setAttribute("stroke-width", "1.7");
@@ -982,6 +986,10 @@ const metricsDashboard = (() => {
     };
   }
   function draw() {
+    const activeFilters = Object.values(selection).filter(Boolean).length;
+    filterSummary.textContent = activeFilters
+      ? `Filters (${activeFilters}) & comparison`
+      : "Filters & comparison";
     if (!snapshot) return;
     hideHover();
     observer.disconnect();
@@ -1123,6 +1131,8 @@ const metricsDashboard = (() => {
   }
   function timeline() {
     controls.replaceChildren();
+    const presets = el(controls, "div", null, "mx-periods");
+    const nav = el(controls, "div", null, "mx-row mx-navigation");
     for (const [name, span] of Object.entries({
       "1h": hour,
       "6h": 6 * hour,
@@ -1131,7 +1141,7 @@ const metricsDashboard = (() => {
       "7d": 7 * day,
       "30d": 30 * day,
     })) {
-      const b = button(controls, name, () => {
+      const b = button(presets, name, () => {
         const now = Date.now();
         range(now - span, now, span);
       });
@@ -1139,17 +1149,18 @@ const metricsDashboard = (() => {
       b.classList.toggle("active", span === relative);
       b.setAttribute("aria-pressed", span === relative);
     }
-    icon(controls, "Previous period", "M15 5l-7 7 7 7", () =>
+    icon(nav, "Previous period", "M15 5l-7 7 7 7", () =>
       range(start - (end - start), start),
     );
-    icon(controls, "Next period", "M9 5l7 7-7 7", () =>
+    icon(nav, "Next period", "M9 5l7 7-7 7", () =>
       range(end, end + end - start),
     ).disabled = end >= Date.now() - 1000;
-    button(controls, "Now", () => {
+    button(nav, "Now", () => {
       const now = Date.now();
       range(now - (end - start), now, end - start);
     });
-    button(controls, "Custom", () => {
+    button(nav, "Custom", () => {
+      controls.replaceChildren();
       const form = el(controls, "form", null, "mx-row");
       const inputs = [start, end].map((ts, i) => {
         const input = el(form, "input", null, "auth-card-input");
@@ -1167,17 +1178,13 @@ const metricsDashboard = (() => {
         e.preventDefault();
         range(...inputs.map((i) => new Date(i.value).getTime()));
       };
-      controls
-        .querySelectorAll(":scope > button")
-        .forEach((b) => (b.hidden = true));
     });
     if (previous.length)
-      button(controls, "Back", () => {
+      button(nav, "Back", () => {
         const args = previous.pop();
         range(...args, false);
       });
-    icon(controls, "Refresh", "M20 4v6h-6M20 10a8 8 0 1 0 0 5", open);
-    button(controls, "+ Add graph", () => edit(-1)).classList.add("mx-primary");
+    icon(nav, "Refresh", "M20 4v6h-6M20 10a8 8 0 1 0 0 5", open);
   }
   function populate() {
     filters.replaceChildren();
@@ -1300,9 +1307,27 @@ const metricsDashboard = (() => {
   function open() {
     if (!root) {
       root = document.getElementById("settingsTabMetrics");
-      controls = el(root, "div", null, "mx-row mx-controls");
-      filters = el(root, "div", null, "mx-row mx-filters");
-      comparisonControls = el(root, "div", null, "mx-row mx-calculations");
+      const toolbar = el(root, "div", null, "mx-row mx-controls");
+      controls = el(toolbar, "div", null, "mx-timeline");
+      button(toolbar, "+ Add graph", () => edit(-1)).classList.add(
+        "mx-primary",
+      );
+      const options = el(toolbar, "details", null, "mx-options");
+      filterSummary = el(
+        options,
+        "summary",
+        "Filters & comparison",
+        "ui-summary",
+      );
+      const mobile = matchMedia("(max-width: 700px)");
+      const layout = () => {
+        options.open = !mobile.matches;
+        filterSummary.hidden = !mobile.matches;
+      };
+      mobile.addEventListener("change", layout);
+      layout();
+      filters = el(options, "div", null, "mx-row mx-filters");
+      comparisonControls = el(options, "div", null, "mx-row mx-calculations");
       const meta = el(root, "div", null, "mx-row mx-meta");
       info = el(meta, "span");
       status = el(meta, "span");

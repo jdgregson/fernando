@@ -97,6 +97,16 @@ async function test() {
     await page.addScriptTag({ path: "src/static/js/metrics.js" });
     await page.getByRole("button", { name: "Metrics", exact: true }).click();
     await page.waitForSelector(".mx-plot svg");
+    const icons = page.locator("#settingsTabMetrics .icon-btn");
+    assert.ok((await icons.count()) > 0);
+    for (const button of await icons.all()) {
+      const svg = button.locator("svg");
+      assert.equal(await svg.getAttribute("width"), "16");
+      assert.equal(await svg.getAttribute("height"), "16");
+      const { width, height } = await svg.boundingBox();
+      assert.equal(width, 14);
+      assert.equal(height, 14);
+    }
     assert.equal(await page.locator(".mx-card").count(), 11);
     const weekly = page
       .locator(".mx-card")
@@ -125,6 +135,25 @@ async function test() {
       true,
     );
     const plot = page.locator(".mx-plot").first();
+    if (width === 390) {
+      const body = await page
+        .locator("#settingsModal .modal-body")
+        .boundingBox();
+      const first = await plot.boundingBox();
+      assert.ok(first.y + first.height <= body.y + body.height);
+      assert.equal(await page.locator("#mxCompare").isVisible(), false);
+      for (const group of [".mx-periods", ".mx-navigation"]) {
+        const centers = await page
+          .locator(`${group} button`)
+          .evaluateAll((buttons) =>
+            buttons.map((button) => {
+              const box = button.getBoundingClientRect();
+              return box.y + box.height / 2;
+            }),
+          );
+        assert.ok(Math.max(...centers) - Math.min(...centers) < 1);
+      }
+    }
     await plot.scrollIntoViewIfNeeded();
     const box = await plot.boundingBox();
     await page.mouse.move(box.x + 70, box.y + 30);
@@ -133,7 +162,7 @@ async function test() {
     assert.equal(await page.locator(".mx-cursor:not([hidden])").count(), 11);
     await page.mouse.up();
     await page.locator(".mx-controls").getByText("Back").click();
-    await page.locator(".mx-controls").getByText("Custom").click();
+    await page.locator(".mx-navigation").getByText("Custom").click();
     await page
       .locator(".mx-controls [aria-label=Start]")
       .fill("2026-12-21T09:00");
@@ -145,6 +174,7 @@ async function test() {
       .locator(".mx-meta")
       .getByText(/09:00 to .*12:00/)
       .waitFor();
+    if (width === 390) await page.locator(".mx-options summary").tap();
     await page
       .locator(".mx-filters [aria-label=Resolution]")
       .selectOption("300000");
@@ -152,6 +182,10 @@ async function test() {
       .locator(".mx-filters [aria-label=Model]")
       .selectOption("provider/model");
     assert.match(await page.locator(".mx-meta").innerText(), /5m intervals/);
+    assert.match(
+      await page.locator(".mx-options summary").textContent(),
+      /Filters \(1\)/,
+    );
     await page.locator("#mxCompare").selectOption("week");
     await page
       .locator(".mx-meta")

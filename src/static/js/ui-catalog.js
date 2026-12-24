@@ -130,10 +130,6 @@ function setCatalogView() {
 }
 controlsOnly.onchange = setCatalogView;
 setCatalogView();
-const ios =
-  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-document.body.classList.toggle("ios", ios);
 for (const heading of catalog.querySelectorAll(
   ".catalog-group, section h2 a",
 )) {

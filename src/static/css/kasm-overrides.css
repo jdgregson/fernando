@@ -12,7 +12,8 @@
 #noVNC_control_bar .noVNC_scroll { padding: 0 !important; }
 
 .noVNC_button_div { padding: 0 10px !important; }
-.noVNC_button_div:hover, .noVNC_button_div:focus { background: #0b233f !important; }
+.noVNC_button_div:focus { background: #0b233f !important; }
+@media (hover: hover) { .noVNC_button_div:hover { background: #0b233f !important; } }
 .noVNC_button.noVNC_selected { background: transparent !important; border-color: transparent !important; }
 .noVNC_button_div:has(.noVNC_selected) { background: #3465a3 !important; }
 
@@ -30,8 +31,10 @@
     color: #fff !important;
     border-radius: 5px !important;
 }
-.noVNC_panel input[type="button"]:hover, .noVNC_panel .noVNC_submit:hover {
-    background: #3465a3 !important;
+@media (hover: hover) {
+    .noVNC_panel input[type="button"]:hover, .noVNC_panel .noVNC_submit:hover {
+        background: #3465a3 !important;
+    }
 }
 .noVNC_panel a { color: #1a77ec !important; }
 

@@ -55,12 +55,18 @@ body > #header .header-bar {
     color: #3465a3 !important;
 }
 
-#menubar .navbar-nav > li > a:hover {
-    color: #5a9fd4 !important;
-    background-color: #143151 !important;
+@media (hover: hover) {
+    #menubar .navbar-nav > li > a:hover {
+        color: #5a9fd4 !important;
+        background-color: #143151 !important;
+    }
+    #menubar-container .navbar-default .navbar-nav > .open > a:hover {
+        background-color: #3465a3 !important;
+        color: #fff !important;
+    }
 }
 
-#menubar-container .navbar-default .navbar-nav > .open > a, #menubar-container .navbar-default .navbar-nav > .open > a:hover, #menubar-container .navbar-default .navbar-nav > .open > a:focus {
+#menubar-container .navbar-default .navbar-nav > .open > a, #menubar-container .navbar-default .navbar-nav > .open > a:focus {
     background-color: #3465a3 !important;
     color: #fff !important;
 }
@@ -74,9 +80,11 @@ body > #header .header-bar {
     color: #d4d4d4 !important;
 }
 
-.dropdown-menu > li > a:hover {
-    background-color: #143151 !important;
-    color: #5a9fd4 !important;
+@media (hover: hover) {
+    .dropdown-menu > li > a:hover {
+        background-color: #143151 !important;
+        color: #5a9fd4 !important;
+    }
 }
 
 .dropdown-menu .divider {
@@ -183,9 +191,11 @@ div.cell {
     color: #d4d4d4 !important;
 }
 
-.btn-default:hover {
-    background-color: #1e4a6e !important;
-    color: #5a9fd4 !important;
+@media (hover: hover) {
+    .btn-default:hover {
+        background-color: #1e4a6e !important;
+        color: #5a9fd4 !important;
+    }
 }
 
 .modal-content {
@@ -215,8 +225,8 @@ div.cell {
     border-bottom: 1px solid #143151 !important;
 }
 
-.list_item:hover {
-    background-color: #143151 !important;
+@media (hover: hover) {
+    .list_item:hover { background-color: #143151 !important; }
 }
 
 .item_link {
@@ -244,10 +254,12 @@ div.cell {
     color: #6a7a8a !important;
 }
 
-.nav-tabs > li > a:hover {
-    background-color: #143151 !important;
-    border-color: #143151 !important;
-    color: #d4d4d4 !important;
+@media (hover: hover) {
+    .nav-tabs > li > a:hover {
+        background-color: #143151 !important;
+        border-color: #143151 !important;
+        color: #d4d4d4 !important;
+    }
 }
 
 .nav-tabs > li.active > a {
@@ -271,8 +283,8 @@ div.cell {
     border-radius: 4px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-    background: #0c2848;
+@media (hover: hover) {
+    ::-webkit-scrollbar-thumb:hover { background: #0c2848; }
 }
 
 #kernel_indicator {
@@ -297,8 +309,8 @@ div.cell {
     color: #fff !important;
 }
 
-#new-buttons .btn:hover {
-    background-color: #4a7ab8 !important;
+@media (hover: hover) {
+    #new-buttons .btn:hover { background-color: #4a7ab8 !important; }
 }
 
 .form-control {
@@ -338,8 +350,8 @@ div.cell {
     color: #6a7a8a !important;
 }
 
-span.save_widget span.filename:hover {
-    background-color: #3465a3;
+@media (hover: hover) {
+    span.save_widget span.filename:hover { background-color: #3465a3; }
 }
 
 .typeahead__dropdown, .typeahead__list {
@@ -355,7 +367,13 @@ span.save_widget span.filename:hover {
     border-top: solid 1px #143151 !important;
 }
 
-.typeahead__dropdown .typeahead__dropdown-item:not([disabled]).active>a, .typeahead__dropdown .typeahead__dropdown-item:not([disabled])>a:focus, .typeahead__dropdown .typeahead__dropdown-item:not([disabled])>a:hover, .typeahead__list .typeahead__item:not([disabled]).active>a, .typeahead__list .typeahead__item:not([disabled])>a:focus, .typeahead__list .typeahead__item:not([disabled])>a:hover {
+@media (hover: hover) {
+    .typeahead__dropdown .typeahead__dropdown-item:not([disabled])>a:hover, .typeahead__list .typeahead__item:not([disabled])>a:hover {
+        background-color: #3465a3 !important;
+        color: #d4d4d4 !important;
+    }
+}
+.typeahead__dropdown .typeahead__dropdown-item:not([disabled]).active>a, .typeahead__dropdown .typeahead__dropdown-item:not([disabled])>a:focus, .typeahead__list .typeahead__item:not([disabled]).active>a, .typeahead__list .typeahead__item:not([disabled])>a:focus {
     background-color: #3465a3 !important;
     color: #d4d4d4 !important;
 }
@@ -376,7 +394,10 @@ span.save_widget span.filename:hover {
     border-color: #3465a3;
 }
 
-.typeahead__list>.typeahead__group.active>a, .typeahead__list>.typeahead__group>a, .typeahead__list>.typeahead__group>a:focus, .typeahead__list>.typeahead__group>a:hover {
+@media (hover: hover) {
+    .typeahead__list>.typeahead__group>a:hover { background: #25364b !important; }
+}
+.typeahead__list>.typeahead__group.active>a, .typeahead__list>.typeahead__group>a, .typeahead__list>.typeahead__group>a:focus {
     background: #25364b !important;
 }
 

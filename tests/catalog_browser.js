@@ -64,6 +64,13 @@ async function run(browser, width) {
   });
   const sample = await context.newPage();
   await sample.goto(base + "/static/ui.html");
+  const row = sample.locator("#settings-table .context-list-row").first();
+  const background = () =>
+    row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const idle = await background();
+  if (width === 390) await row.tap();
+  else await row.hover();
+  assert.equal(await background(), width === 390 ? idle : "rgb(23, 60, 96)");
   for (const selector of [".new-group-btn", ".conversation-search-preview"]) {
     const action = sample.locator(`#sidebar-items ${selector}`);
     if (width === 390) await action.tap();
@@ -241,9 +248,46 @@ async function run(browser, width) {
   await chat.locator(".msg-context-item").click();
   await chat.locator(".message-unpin").click();
   assert.equal(await chat.locator(".pinned").count(), 0);
+  const composer = chat.locator("#chat-message");
+  const aligned = async (selector) => {
+    const input = await composer.boundingBox();
+    const control = await chat.locator(selector).boundingBox();
+    assert.equal(input.height, 40);
+    assert.equal(control.height, input.height);
+    assert.equal(control.y, input.y);
+  };
+  await aligned("#sendBtn");
   await chat.locator("#chat-message").fill("Sample request");
   await chat.locator("#sendBtn").click();
-  await chat.locator("#chat-message").fill("Sample follow-up");
+  await composer.fill("Sample follow-up");
+  await chat
+    .locator("#queueSendBtn")
+    .evaluate((button) =>
+      Promise.all(
+        button.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+  await aligned("#queueSendBtn");
+  await aligned("#sendBtn");
+  const activity = await composer.evaluate((field) => {
+    const border = field.nextElementSibling;
+    const animations = () => border.getAnimations({ subtree: true });
+    const [before] = animations();
+    field.blur();
+    const after = animations();
+    return [
+      after.length,
+      after[0] === before,
+      before.animationName,
+      getComputedStyle(border, "::before").backgroundImage.startsWith(
+        "conic-gradient(",
+      ),
+    ];
+  });
+  assert.deepEqual(activity, [1, true, "chat-activity-border", true]);
+  await aligned("#response-border");
+  await aligned("#queueSendBtn");
+  await aligned("#sendBtn");
   await chat.locator("#queueSendBtn").click();
   await chat.locator(".queued-agent-edit").click();
   assert.equal(

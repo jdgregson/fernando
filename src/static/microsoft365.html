@@ -11,13 +11,13 @@ h1, h2, legend { color: white; }
 h1 { font-size: 22px; }
 h2 { font-size: 17px; margin: 1.6rem 0 .4rem; }
 a, #permissions strong { color: #8fc1ff; }
-a:hover { color: white; }
+@media (hover: hover) { a:hover { color: white; } }
 li { margin-bottom: 1rem; }
 fieldset, details { min-width: 0; border: 1px solid #283d5b; background: #091d35; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
 legend { font-weight: 600; }
 button { margin: .4rem .3rem .4rem 0; }
 label { cursor: pointer; display: block; padding: .25rem; border-radius: 4px; }
-label:hover { background: #143151; color: white; }
+@media (hover: hover) { label:hover { background: #143151; color: white; } }
 #permissions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15.5rem),1fr)); gap: .7rem; margin-bottom: .75rem; font-size: 13px; }
 #error { color: #ff9999; }
 </style>

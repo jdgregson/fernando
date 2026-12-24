@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tool progress | Fernando</title>
   <link rel="stylesheet" href="css/ui.css">
+  <script defer src="js/ui-tool-tabs.js"></script>
   <script defer src="js/ui-progress.js"></script>
 </head>
 <body>
@@ -18,7 +19,7 @@
           <span class="tool-status"></span>
         </button>
         <div class="tool-call-body">
-          <div class="tc-tabs"><button type="button" class="sa-tab tc-tab active">Input</button><button type="button" class="sa-tab tc-tab">Output</button></div>
+          <div class="tc-tabs"><button type="button" class="sa-tab compact tc-tab active">Input</button><button type="button" class="sa-tab compact tab-output tc-tab">Output</button><button type="button" class="sa-tab compact tab-json tc-json-toggle" title="Toggle raw JSON view">JSON</button></div>
           <div class="tc-panel active"><div class="tc-raw"></div></div>
           <div class="tc-panel"><div class="tc-raw"></div></div>
         </div>
@@ -37,7 +38,7 @@
         <span class="pw-duration"></span>
       </button>
       <div class="pw-detail" hidden>
-        <div class="pw-tabs"><button type="button" class="sa-tab pw-tab active">Input</button><button type="button" class="sa-tab pw-tab">Output</button></div>
+        <div class="pw-tabs"><button type="button" class="sa-tab compact step pw-tab active">Input</button><button type="button" class="sa-tab compact step tab-output pw-tab">Output</button></div>
         <div class="pw-panel active"></div><div class="pw-panel"></div>
       </div>
     </div>

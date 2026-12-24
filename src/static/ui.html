@@ -699,7 +699,8 @@
       <div>
         <h2><a href="#tool-progress">Run tool loading bar</a></h2>
         <p>For run_command and run_daemon, the bar shows elapsed time against the timeout. Expand the header to inspect the sample input and output.</p>
-        <code>chat.html · startToolProgress() · ui.css · .tc-bar.tc-bar-running · --tc-timeout</code>
+        <p id="tool-tabs"><a href="#tool-tabs">Compact tool tabs</a> · Use inside tool details. Select Input (blue) or Output (purple). Toggle JSON (amber) independently for each view.</p>
+        <code>chat.html · startToolProgress() · ui.css · .tc-bar.tc-bar-running · --tc-timeout · .sa-tab.compact · .tab-output · .tab-json</code>
       </div>
       <iframe title="Run tool loading bar" src="ui-progress.html?tool" height="178"></iframe>
     </section>
@@ -707,7 +708,7 @@
       <div>
         <h2><a href="#step-progress">Run steps loading bars</a></h2>
         <p>Each step has its own timeout. Expand a row for Input and Output or replay all four steps. No commands run.</p>
-        <code>chat.html · handleStepProgress() · ui.css · .pipeline-widget · .pw-step · .pw-bar-running · --pw-timeout</code>
+        <code>chat.html · handleStepProgress() · ui.css · .pipeline-widget · .pw-step · .pw-bar-running · --pw-timeout · .sa-tab.compact.step</code>
       </div>
       <iframe title="Run steps loading bars" src="ui-progress.html?steps" height="348"></iframe>
     </section>

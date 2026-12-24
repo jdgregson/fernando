@@ -32,6 +32,35 @@ const scripts = files("src/static/js", /\.js$/).filter(
   (file) => !file.endsWith("-bundle.js"),
 );
 const read = (file) => fs.readFileSync(file, "utf8");
+test("hover styles require a hover-capable primary input", () => {
+  function check(file, source) {
+    function visit(node, guarded) {
+      if (node.type === "css-atrule" && node.name === "media") {
+        guarded ||= /^\(hover:\s*hover\)(?:\s+and\s+\([^()]+\))*$/i.test(
+          node.params.value,
+        );
+      }
+      if (node.type === "css-rule" && !guarded)
+        assert.doesNotMatch(
+          node.selector.toString(),
+          /:hover\b/i,
+          `${file}:${node.source.start.line} requires @media (hover: hover)`,
+        );
+      for (const child of node.nodes || []) visit(child, guarded);
+    }
+    visit(css.parse(source), false);
+  }
+  for (const file of [
+    ...files("src/static/css", /\.css$/),
+    ...files("jupyter/custom", /\.css$/),
+  ])
+    check(file, read(file));
+  for (const file of html)
+    for (const [, style] of read(file).matchAll(
+      /<style\b[^>]*>([\s\S]*?)<\/style>/gi,
+    ))
+      if (/:hover\b/i.test(style)) check(file, style);
+});
 const appearance =
   /^(?:background|border|font|padding|color|opacity|cursor|line-height|box-shadow|letter-spacing|text-align|outline)(?:-|$)/;
 

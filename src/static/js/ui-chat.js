@@ -33,15 +33,12 @@ tool.onclick = () => {
   tool.querySelector(".arrow").classList.toggle("open", expanded);
   tool.setAttribute("aria-expanded", String(expanded));
 };
-const tabs = document.querySelectorAll(".tc-tab");
-const panels = document.querySelectorAll(".tc-panel");
-tabs.forEach((tab, index) => {
-  tab.onclick = () =>
-    tabs.forEach((item, i) => {
-      item.classList.toggle("active", index === i);
-      panels[i].classList.toggle("active", index === i);
-    });
-});
+const setToolJson = setupToolTabs(
+  document.querySelector(".tool-call-body"),
+  "tc",
+);
+setToolJson(0, { path: "Notes.md" });
+setToolJson(1, { content: "Review the new layout." });
 const attach = document.querySelector("#attachBtn");
 const menu = document.querySelector(".plus-menu");
 const statusLabel = document.querySelector(".status-text");
@@ -69,7 +66,6 @@ document.onkeydown = (event) => {
   }
 };
 const field = document.querySelector("textarea");
-observeResponseBorder();
 const send = document.querySelector("#sendBtn");
 const queue = document.querySelector("#queueSendBtn");
 let running = false;

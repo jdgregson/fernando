@@ -48,8 +48,10 @@
     cursor: default;
 }
 
-.chat-reference:not([data-request-chat]):hover {
-    background: var(--chat-reference-hover, #303d50);
+@media (hover: hover) {
+    .chat-reference:not([data-request-chat]):hover {
+        background: var(--chat-reference-hover, #303d50);
+    }
 }
 
 #sessionList .session-item.chat-reference-target {

@@ -445,8 +445,6 @@
         }, 1000);
     }
 
-    observeResponseBorder();
-
     function updateQueueSendButton() {
         const working = document.getElementById('status').classList.contains('working');
         const hasText = document.getElementById('chat-message').value.trim().length > 0;
@@ -1050,10 +1048,10 @@
             const tabs = document.createElement('div');
             tabs.className = 'pw-tabs';
             const tabIn = document.createElement('button');
-            tabIn.className = 'sa-tab pw-tab active';
+            tabIn.className = 'sa-tab compact step pw-tab active';
             tabIn.textContent = 'Input';
             const tabOut = document.createElement('button');
-            tabOut.className = 'sa-tab pw-tab';
+            tabOut.className = 'sa-tab compact step tab-output pw-tab';
             tabOut.textContent = 'Output';
             tabs.appendChild(tabIn);
             tabs.appendChild(tabOut);
@@ -1716,13 +1714,13 @@
         const tabs = document.createElement('div');
         tabs.className = 'tc-tabs';
         const tabIn = document.createElement('button');
-        tabIn.className = 'sa-tab tc-tab active';
+        tabIn.className = 'sa-tab compact tc-tab active';
         tabIn.textContent = 'Input';
         const tabOut = document.createElement('button');
-        tabOut.className = 'sa-tab tc-tab';
+        tabOut.className = 'sa-tab compact tab-output tc-tab';
         tabOut.textContent = 'Output';
         const jsonToggle = document.createElement('button');
-        jsonToggle.className = 'sa-tab tc-json-toggle';
+        jsonToggle.className = 'sa-tab compact tab-json tc-json-toggle';
         jsonToggle.textContent = 'JSON';
         jsonToggle.title = 'Toggle raw JSON view';
         tabs.appendChild(tabIn);
@@ -2590,13 +2588,13 @@
                 const tabs = document.createElement('div');
                 tabs.className = 'tc-tabs';
                 const tabIn = document.createElement('button');
-                tabIn.className = 'sa-tab tc-tab' + (inputText ? ' active' : '');
+                tabIn.className = 'sa-tab compact tc-tab' + (inputText ? ' active' : '');
                 tabIn.textContent = 'Input';
                 const tabOut = document.createElement('button');
-                tabOut.className = 'sa-tab tc-tab' + (inputText ? '' : ' active');
+                tabOut.className = 'sa-tab compact tab-output tc-tab' + (inputText ? '' : ' active');
                 tabOut.textContent = 'Output';
                 const jsonToggle = document.createElement('button');
-                jsonToggle.className = 'sa-tab tc-json-toggle';
+                jsonToggle.className = 'sa-tab compact tab-json tc-json-toggle';
                 jsonToggle.textContent = 'JSON';
                 tabs.appendChild(tabIn);
                 tabs.appendChild(tabOut);

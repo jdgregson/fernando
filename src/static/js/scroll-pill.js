@@ -53,6 +53,7 @@
 
     el.addEventListener("scroll", showOnScroll);
     pill.addEventListener("mouseenter", () => {
+      if (!window.matchMedia("(hover: hover)").matches) return;
       hovered = true;
       clearTimeout(timer);
       pill.classList.add("visible");

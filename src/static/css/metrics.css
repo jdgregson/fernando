@@ -4,6 +4,8 @@
 .mx-calculations { margin-top: 10px; align-items: baseline; }
 .mx-calculations .settings-select { flex: 0 1 250px; max-width: 100%; }
 .mx-controls .mx-primary { margin-left: auto; }
+.mx-timeline, .mx-periods { display: contents; }
+.mx-options { flex-basis: 100%; min-width: 0; }
 .mx-filters { margin: 10px 0; }
 .mx-filters select { flex: 1 1 120px; text-overflow: ellipsis; }
 .mx-meta { justify-content: space-between; margin: 14px 0; color: #a2bad0; font-size: 12px; }
@@ -35,4 +37,24 @@
     .mx-grid { grid-template-columns: minmax(0,1fr); }
     .mx-card { padding: 9px; }
     .mx-controls .mx-primary { margin-left: 0; }
+}
+@media(max-width: 700px) {
+    .mx-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+    .mx-periods, .mx-navigation, .mx-timeline form { grid-column: 1/-1; }
+    .mx-periods { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); }
+    .mx-navigation { justify-content: space-around; }
+    .mx-timeline input { flex: 1 1 100%; min-width: 0; }
+    .mx-options { grid-column: 1; }
+    .mx-options[open] { grid-column: 1/-1; }
+    .mx-controls .mx-primary { order: 1; grid-column: 2; }
+    .mx-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .mx-calculations .settings-select { flex: 1 1 55%; }
+    .mx-meta { margin: 6px 0 10px; }
+}
+@media(max-width: 359px) {
+    .mx-navigation:has(> :nth-child(6)) {
+        display: grid;
+        grid-template-columns: repeat(3,1fr);
+        justify-items: center;
+    }
 }
