@@ -102,6 +102,42 @@ class MCPStartupTests(unittest.TestCase):
         self.assertEqual(event["failures"][0]["name"], "desktop")
         self.assertEqual(session.history, [])
 
+    def test_opencode_waits_for_configured_servers_to_appear(self):
+        session = ACPSession("aaaaaaaa", on_event=Mock(), backend="opencode")
+        session.mcp_startup.begin(["fernando-tools"])
+        with (
+            patch.object(
+                session.provider,
+                "mcp_status",
+                side_effect=[
+                    {},
+                    {"fernando-tools": {"status": "pending"}},
+                    {"fernando-tools": {"status": "connected"}},
+                ],
+            ),
+            patch("src.services.providers.opencode.time.sleep") as sleep,
+        ):
+            session._check_mcp_startup()
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(session.mcp_startup.snapshot()["failures"], [])
+        self.assertEqual(
+            session.mcp_startup.servers["fernando-tools"]["status"], "connected"
+        )
+
+    def test_opencode_missing_server_still_warns_at_deadline(self):
+        session = ACPSession("aaaaaaaa", on_event=Mock(), backend="opencode")
+        session.mcp_startup.begin(["fernando-tools"])
+        with (
+            patch.object(session.provider, "mcp_status", return_value={}),
+            patch(
+                "src.services.providers.opencode.time.monotonic", side_effect=[0, 20]
+            ),
+        ):
+            session._check_mcp_startup()
+        (failure,) = session.mcp_startup.snapshot()["failures"]
+        self.assertEqual(failure["status"], "unconfirmed")
+        self.assertEqual(failure["name"], "fernando-tools")
+
     def test_opencode_status_query_failure_is_not_silent(self):
         session = ACPSession("aaaaaaaa", on_event=Mock(), backend="opencode")
         session.mcp_startup.begin(["desktop"])

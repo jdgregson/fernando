@@ -722,6 +722,11 @@ def wait_for_catalog(current, resource):
         time.sleep(0.25)
 
 
+def integrations(current):
+    wait_for_catalog(current, "plugin")
+    return wait_for_catalog(current, "integration")
+
+
 def supported_methods(integration):
     return [
         method
@@ -811,7 +816,7 @@ def catalog(profile_id):
             ]
         }
     current = server(profile_id)
-    items = wait_for_catalog(current, "integration")
+    items = integrations(current)
     available = current.request("GET", "/api/model")["data"]
     return {
         "providers": [
@@ -850,7 +855,7 @@ def providers():
                 if profile["backend"] == backend
             )
             current = server(account["id"])
-            available = wait_for_catalog(current, "integration")
+            available = integrations(current)
             result.append(
                 {
                     "backend": backend,

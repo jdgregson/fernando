@@ -906,7 +906,9 @@ window.providerProfiles = (() => {
       method.replaceChildren(
         ...methods.map((m, index) => new Option(m.label, String(index))),
       );
-      const headless = methods.findIndex((m) => /headless/i.test(m.label));
+      const headless = methods.findIndex(
+        (m) => m.id === "chatgpt-headless" || /headless/i.test(m.label),
+      );
       if (headless >= 0) method.value = String(headless);
       renderPrompts();
     }

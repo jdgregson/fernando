@@ -10,10 +10,8 @@ from src.services import desktop_update
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("action", choices=("start", "cancel", "stop", "prepare", "run"))
+parser.add_argument("action", choices=("start", "cancel", "stop", "run"))
 parser.add_argument("generation", nargs="?")
-parser.add_argument("--nginx-port", type=int, default=8080)
-parser.add_argument("--flask-port", type=int, default=5000)
 parser.add_argument("--no-cache", action="store_true")
 parser.add_argument("--wait", action="store_true")
 args = parser.parse_args()
@@ -38,8 +36,6 @@ if args.action == "start":
             time.sleep(0.5)
         else:
             raise TimeoutError("Desktop update did not finish within 75 minutes")
-elif args.action == "prepare":
-    desktop_update.prepare(args.nginx_port, args.flask_port)
 elif args.action == "run":
     if not args.generation:
         parser.error("run requires a generation")

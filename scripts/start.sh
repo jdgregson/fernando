@@ -54,7 +54,7 @@ echo "$VNC_PASSWORD" > /tmp/fernando-vnc-password
 chmod 600 /tmp/fernando-vnc-password
 export VNC_PW="$VNC_PASSWORD"
 
-python "$REPO_DIR/scripts/desktop-update.py" prepare --nginx-port "$NGINX_PORT" --flask-port "$FLASK_PORT" || exit 1
+python "$REPO_DIR/scripts/desktop-update.py" stop || exit 1
 echo "Generating nginx configuration..."
 VNC_AUTH=$(echo -n "kasm_user:$VNC_PASSWORD" | base64)
 
@@ -91,7 +91,7 @@ pkill nginx 2>/dev/null
 sleep 1
 "$NGINX_BIN" -c "$REPO_DIR/nginx.conf" || exit 1
 
-FERNANDO_NGINX_BIN="$NGINX_BIN" python "$REPO_DIR/scripts/desktop-update.py" start || exit 1
+python "$REPO_DIR/scripts/desktop-update.py" start || exit 1
 
 if [[ "${1:-}" == "--infrastructure" ]]; then
     : > /tmp/fernando-flask.log

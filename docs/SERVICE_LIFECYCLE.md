@@ -56,11 +56,6 @@ or a replacement update. Retry is a runtime-owned operation, so a web-only
 restart does not terminate its worker. An unexpectedly lost worker is reported
 as failed rather than remaining indefinitely in Updating.
 
-Linux's desktop-bridge OAuth callback listener is included in nginx only after
-the desktop network exists and readiness checks pass. This keeps a missing
-Docker bridge from blocking a fresh infrastructure start. macOS does not use
-that listener. API-key and VNC authentication remain in place throughout.
-
 `scripts/update-desktop.sh` uses the same coordinator, retains its explicit
 uncached rebuild, and waits for completion. The sidebar restart uses the existing
 image when Ready, or retries an update when the desktop is stopped or failed.

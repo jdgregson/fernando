@@ -274,7 +274,9 @@ class OpenCodeProvider(Provider):
                 time.sleep(1)
 
     def check_mcp_startup(self, session):
-        generation = session.mcp_startup.generation
+        with session.mcp_startup.lock:
+            generation = session.mcp_startup.generation
+            configured = tuple(session.mcp_startup.servers)
         if session.proc is not None:
             threading.Thread(
                 target=self._stream_usage,
@@ -284,7 +286,10 @@ class OpenCodeProvider(Provider):
         try:
             deadline = time.monotonic() + 20
             statuses = self.mcp_status(session)
-            while any(state["status"] == "pending" for state in statuses.values()):
+            while any(
+                name not in statuses or statuses[name]["status"] == "pending"
+                for name in configured
+            ):
                 if (
                     time.monotonic() >= deadline
                     or generation != session.mcp_startup.generation

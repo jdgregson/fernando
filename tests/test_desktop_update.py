@@ -1,7 +1,5 @@
 from contextlib import ExitStack
-import ast
 import asyncio
-import __future__
 import json
 import os
 import signal
@@ -12,10 +10,11 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import AsyncMock, Mock, mock_open, patch
+from unittest.mock import Mock, mock_open, patch
 
 from flask import Flask, request
 
+from mcp_servers import desktop_mcp
 from src.services import desktop_update as desktop
 
 
@@ -33,7 +32,6 @@ class DesktopUpdateTests(unittest.TestCase):
         for name, value in (
             ("ROOT", self.root),
             ("DIRECTORY", self.directory),
-            ("CALLBACK_FILE", self.root / "callback.conf"),
             ("PASSWORD_FILE", self.root / "password"),
         ):
             self.stack.enter_context(patch.object(desktop, name, value))
@@ -47,7 +45,6 @@ class DesktopUpdateTests(unittest.TestCase):
             "message": "Queued",
             "action": "update",
             "compose_file": "docker-compose.mac.yml",
-            "nginx_bin": "/fixture/nginx",
             **values,
         }
         desktop.write_private(self.directory / "state.json", json.dumps(state))
@@ -106,38 +103,18 @@ class DesktopUpdateTests(unittest.TestCase):
         self.assertIn("--no-cache", execute.call_args_list[1].args[0])
 
     def test_mcp_gate_does_not_dispatch_tools_while_unavailable(self):
-        source = Path(__file__).parents[1] / "mcp_servers/desktop_mcp.py"
-        tree = ast.parse(source.read_text())
-        (function,) = [
-            node
-            for node in tree.body
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "call_tool"
-        ]
-        function.decorator_list = []
-        dispatch = AsyncMock(return_value=[])
-        namespace = {
-            "require_ready": desktop.require_ready,
-            "dispatch_tool": dispatch,
-            "OBSERVED_ACTIONS": set(),
-        }
-        exec(
-            compile(
-                ast.Module(body=[function], type_ignores=[]),
-                str(source),
-                "exec",
-                flags=__future__.annotations.compiler_flag,
-            ),
-            namespace,
-        )
-        self.state(phase="failed", message="Fixture failure")
-        with self.assertRaisesRegex(RuntimeError, "Desktop unavailable"):
-            asyncio.run(
-                namespace["call_tool"]("desktop_exec", {"command": "must not execute"})
-            )
-        dispatch.assert_not_called()
-        self.state(phase="ready")
-        asyncio.run(namespace["call_tool"]("desktop_exec", {"command": "fixture"}))
-        dispatch.assert_awaited_once()
+        with patch.object(desktop_mcp, "dispatch_tool", return_value=[]) as dispatch:
+            self.state(phase="failed", message="Fixture failure")
+            with self.assertRaisesRegex(RuntimeError, "Desktop unavailable"):
+                asyncio.run(
+                    desktop_mcp.call_tool(
+                        "desktop_exec", {"command": "must not execute"}
+                    )
+                )
+            dispatch.assert_not_called()
+            self.state(phase="ready")
+            asyncio.run(desktop_mcp.call_tool("desktop_exec", {"command": "fixture"}))
+            dispatch.assert_awaited_once()
 
     def test_missing_password_records_failure(self):
         self.state()
@@ -159,27 +136,8 @@ class DesktopUpdateTests(unittest.TestCase):
         self.assertFalse(result["ready"])
         self.assertIn("stopped before completing", result["message"])
 
-    def test_prepare_defers_linux_bridge_listener_and_omits_it_on_mac(self):
-        (self.root / "nginx.desktop-callback.conf.template").write_text(
-            "listen 172.25.0.1:{{NGINX_PORT}}; upstream {{FLASK_PORT}};"
-        )
-        for platform, expected in (
-            ("linux", "listen 172.25.0.1:8088; upstream 5008;"),
-            ("darwin", ""),
-        ):
-            with (
-                self.subTest(platform=platform),
-                patch.object(desktop.sys, "platform", platform),
-            ):
-                desktop.prepare(8088, 5008)
-            self.assertEqual(desktop.CALLBACK_FILE.read_text(), "")
-            self.assertEqual(
-                (self.directory / "callback-ready.conf").read_text(), expected
-            )
-
-    def test_callback_activated_only_after_authenticated_readiness(self):
+    def test_desktop_update_finishes_at_authenticated_readiness(self):
         self.state()
-        (self.directory / "callback-ready.conf").write_text("fixture callback")
         events = []
         with (
             patch.object(
@@ -190,10 +148,8 @@ class DesktopUpdateTests(unittest.TestCase):
             ),
         ):
             desktop.run("fixture")
-        self.assertEqual(events[3], "ready")
-        self.assertEqual(events[4][1], "-t")
-        self.assertEqual(events[5][-2:], ["-s", "reload"])
-        self.assertEqual(desktop.CALLBACK_FILE.read_text(), "fixture callback")
+        self.assertEqual(events[3:], ["ready"])
+        self.assertTrue(desktop.status()["ready"])
 
     def test_readiness_requires_authenticated_200_and_x_server(self):
         with (
@@ -274,16 +230,12 @@ from src.services import desktop_update as d
 d.ROOT = Path({str(self.root)!r})
 d.DIRECTORY = Path({str(self.directory)!r})
 d.PASSWORD_FILE = Path({str(desktop.PASSWORD_FILE)!r})
-d.CALLBACK_FILE = Path({str(desktop.CALLBACK_FILE)!r})
 d.wait_ready = lambda env: None
 d.run(sys.argv[1])
 """
             return original([sys.executable, "-c", code, argv[-1]], **kwargs)
 
-        with (
-            patch.object(desktop.subprocess, "Popen", side_effect=spawn),
-            patch.dict(os.environ, {"FERNANDO_NGINX_BIN": "/fixture/nginx"}),
-        ):
+        with patch.object(desktop.subprocess, "Popen", side_effect=spawn):
             started = time.monotonic()
             state = desktop.launch()
             self.addCleanup(desktop.cancel)

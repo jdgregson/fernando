@@ -15,15 +15,9 @@ http {
     scgi_temp_path /tmp/nginx-fernando-scgi;
     client_max_body_size 50m;
 
-    include /tmp/fernando-desktop-callback.conf;
-
     server {
         listen {{NGINX_HOST}}:{{NGINX_PORT}};
         server_name _;
-
-        location = /auth/callback {
-            return 404;
-        }
 
         location / {
             proxy_pass http://localhost:{{FLASK_PORT}};

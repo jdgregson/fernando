@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 
-from mcp_servers import _mcp_common
-
 import asyncio
 import json
 import os
@@ -921,9 +919,9 @@ async def list_tools() -> list[Tool]:
     return tools
 
 
-@_mcp_common.concurrent_tool(app)
+@app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent | ImageContent]:
-    require_ready()
+    await asyncio.to_thread(require_ready)
     result = await dispatch_tool(name, arguments)
     if name in OBSERVED_ACTIONS and arguments.get("observe", False):
         result.extend(await screenshot_content())

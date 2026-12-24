@@ -166,6 +166,7 @@ class ProfileTests(unittest.TestCase):
         profiles.set_default("existing-kiro")
         current = Mock()
         current.request.side_effect = [
+            {"data": [{"id": "opencode.provider.openai"}]},
             {
                 "data": [
                     {"id": "openai", "name": "OpenAI", "methods": [{"type": "key"}]}
@@ -515,9 +516,70 @@ class ProfileTests(unittest.TestCase):
             session.publish_update({"type": "profile_changed", "profile_id": "other"})
         self.assertEqual(session.history, [])
 
+    def test_openai_device_login_uses_native_headless_method(self):
+        integration = {
+            "id": "openai",
+            "name": "OpenAI",
+            "connections": [],
+            "methods": [
+                {"type": "key"},
+                {"type": "env", "names": ["OPENAI_API_KEY"]},
+                {
+                    "type": "oauth",
+                    "id": "chatgpt-token-sharing",
+                    "label": "Sign in with ChatGPT",
+                },
+                {
+                    "type": "oauth",
+                    "id": "chatgpt-browser",
+                    "label": "Codex browser (legacy)",
+                },
+                {
+                    "type": "oauth",
+                    "id": "chatgpt-headless",
+                    "label": "Codex device code (legacy)",
+                },
+            ],
+        }
+        current = Mock(lock=threading.RLock(), flow=None)
+        catalog = [
+            {"data": [{"id": "opencode.provider.openai"}]},
+            {"data": [integration]},
+            {"data": []},
+        ]
+        current.request.side_effect = catalog * 2 + [
+            {
+                "data": {
+                    "mode": "auto",
+                    "url": "https://example.test/device",
+                    "instructions": "Enter code: TEST",
+                    "attemptID": "attempt",
+                }
+            },
+        ]
+        with patch.object(profiles, "server", return_value=current):
+            methods = profiles.catalog("existing")["providers"][0]["methods"]
+            self.assertEqual(
+                [m["id"] for m in methods],
+                [None, "chatgpt-token-sharing", "chatgpt-browser", "chatgpt-headless"],
+            )
+            flow = profiles.authenticate("existing", "openai", 3, {})
+        self.assertEqual(
+            [call.args[1] for call in current.request.call_args_list[:-1]],
+            ["/api/plugin", "/api/integration", "/api/model"] * 2,
+        )
+        current.request.assert_called_with(
+            "POST",
+            "/api/integration/openai/connect/oauth",
+            {"methodID": "chatgpt-headless"},
+        )
+        self.assertEqual(flow["method"], "auto")
+        self.assertEqual(flow["instructions"], "Enter code: TEST")
+
     def test_catalog_redacts_runtime_provider_options(self):
         current = Mock()
         current.request.side_effect = [
+            {"data": [{"id": "opencode.provider.openai"}]},
             {
                 "data": [
                     {

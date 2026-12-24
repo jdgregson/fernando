@@ -3,7 +3,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
 import subprocess
 import sys
@@ -18,7 +17,6 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[2]
 DIRECTORY = ROOT / "data/desktop-update"
-CALLBACK_FILE = Path("/tmp/fernando-desktop-callback.conf")
 PASSWORD_FILE = Path("/tmp/fernando-vnc-password")
 ACTIVE = frozenset(("queued", "stopping", "building", "starting", "checking"))
 
@@ -145,20 +143,6 @@ def stop():
             write_private(DIRECTORY / "state.json", json.dumps(state))
 
 
-def prepare(nginx_port, flask_port):
-    stop()
-    write_private(CALLBACK_FILE, "")
-    template = ROOT / "nginx.desktop-callback.conf.template"
-    content = (
-        ""
-        if sys.platform == "darwin"
-        else template.read_text()
-        .replace("{{NGINX_PORT}}", str(nginx_port))
-        .replace("{{FLASK_PORT}}", str(flask_port))
-    )
-    write_private(DIRECTORY / "callback-ready.conf", content)
-
-
 def launch(action="update", replace=False, no_cache=False):
     with lock("manager.lock"):
         previous = read_state()
@@ -174,13 +158,6 @@ def launch(action="update", replace=False, no_cache=False):
             or previous.get("compose_file")
             or "docker-compose.yml"
         )
-        nginx = (
-            os.environ.get("FERNANDO_NGINX_BIN")
-            or previous.get("nginx_bin")
-            or shutil.which("nginx", path=os.environ.get("PATH", "") + ":/usr/sbin")
-        )
-        if not nginx:
-            raise ValueError("nginx executable was not found")
         now = time.time()
         with lock("state.lock"):
             write_private(DIRECTORY / "build.log", "")
@@ -207,7 +184,6 @@ def launch(action="update", replace=False, no_cache=False):
                 "pid": process.pid,
                 "process_started": psutil.Process(process.pid).create_time(),
                 "compose_file": compose,
-                "nginx_bin": nginx,
                 "action": action,
                 "no_cache": no_cache,
             }
@@ -364,23 +340,6 @@ def run(generation):
                 )
             change(generation, "checking", "Waiting for the desktop to become ready.")
             wait_ready(env)
-            callback = DIRECTORY / "callback-ready.conf"
-            if callback.exists() and callback.read_text():
-                write_private(CALLBACK_FILE, callback.read_text())
-                execute(
-                    [state["nginx_bin"], "-t", "-c", str(ROOT / "nginx.conf")], env, 15
-                )
-                execute(
-                    [
-                        state["nginx_bin"],
-                        "-c",
-                        str(ROOT / "nginx.conf"),
-                        "-s",
-                        "reload",
-                    ],
-                    env,
-                    15,
-                )
             change(generation, "ready", "Desktop ready.")
         except InterruptedError as error:
             change(generation, "stopped", str(error))
