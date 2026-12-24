@@ -547,6 +547,111 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(result))
         self.assertEqual(result["providers"][0]["models"][0]["id"], "openai/test")
 
+    def test_native_tools_reload_only_changed_opencode_account(self):
+        app = Flask(__name__)
+        app.register_blueprint(bp)
+        client = app.test_client()
+        self.enterContext(patch("src.routes.web._check_api_key", return_value=True))
+        self.enterContext(patch.object(profiles, "account_status", return_value={}))
+        reload = self.enterContext(patch.object(acp.acp_manager, "reload_provider"))
+        other = profiles.create("Other OpenCode")
+        url = "/api/provider-profiles/existing/native-tool"
+        data = {"name": "shell", "enabled": True}
+        for invalid in (
+            {"name": "execute", "enabled": True},
+            {"name": "shell", "enabled": "true"},
+        ):
+            self.assertEqual(client.post(url, json=invalid).status_code, 400)
+        self.assertEqual(
+            client.post(
+                url.replace("existing", "existing-kiro"), json=data
+            ).status_code,
+            400,
+        )
+        for _ in range(2):
+            self.assertEqual(client.post(url, json=data).status_code, 200)
+        reload.assert_called_once_with("existing")
+        accounts = {a["id"]: a for a in profiles.public_profiles()["accounts"]}
+        self.assertEqual(
+            [t["name"] for t in accounts["existing"]["native_tools"] if t["enabled"]],
+            ["shell"],
+        )
+        self.assertFalse(
+            any(t["enabled"] for t in accounts[other["id"]]["native_tools"])
+        )
+        self.assertNotIn("native_tools", accounts["existing-kiro"])
+        self.assertEqual(
+            client.post(url, json={**data, "enabled": False}).status_code, 200
+        )
+        self.assertEqual(profiles.get("existing")["native_tools"], [])
+        self.assertEqual(reload.call_count, 2)
+
+    def test_compaction_is_scoped_to_opencode_account_launch(self):
+        app = Flask(__name__)
+        app.register_blueprint(bp)
+        client = app.test_client()
+        self.enterContext(patch("src.routes.web._check_api_key", return_value=True))
+        url = "/api/provider-profiles/existing/compaction"
+        session = acp.ACPSession("d1234567", backend="opencode")
+        session.profile_id = "existing"
+        session.model = "openai/test"
+
+        def config():
+            launch = session.provider.launch(session, {}, [])
+            return json.loads(launch.environment["OPENCODE_CONFIG_CONTENT"])
+
+        self.assertNotIn("compaction", config())
+        models = [
+            {
+                "providerID": "openai",
+                "id": "test",
+                "limit": {"context": 400000, "input": 272000},
+            },
+            {"providerID": "openai", "id": "other", "limit": {"context": 1000000}},
+        ]
+        current = self.enterContext(patch.object(profiles, "server")).return_value
+        plugins = [[], [{"id": "opencode.models.dev"}]]
+
+        def snapshot(method, path):
+            if path == "/api/plugin":
+                return {"data": plugins.pop(0) if len(plugins) > 1 else plugins[0]}
+            self.assertEqual(path, "/api/model")
+            self.assertEqual(len(plugins), 1)
+            return {"data": models}
+
+        current.request.side_effect = snapshot
+        reload_provider = self.enterContext(
+            patch.object(acp.acp_manager, "reload_provider")
+        )
+        self.assertEqual(client.post(url, json={"compact_at": 230000}).status_code, 200)
+        reload_provider.assert_called_once_with("existing")
+        self.assertEqual(client.post(url, json={"compact_at": 230000}).status_code, 200)
+        with patch.object(profiles, "account_status", return_value={}):
+            accounts = profiles.public_profiles()["accounts"]
+            self.assertEqual(
+                [a["id"] for a in accounts if a.get("compact_at") == 230000],
+                ["existing"],
+            )
+        for invalid in (0, 272000, 400000, 1.5, True, "230000"):
+            self.assertEqual(
+                client.post(url, json={"compact_at": invalid}).status_code, 400
+            )
+        self.assertEqual(client.post(url, json={}).status_code, 400)
+        self.assertEqual(
+            client.post(
+                url.replace("existing", "existing-kiro"), json={"compact_at": 230000}
+            ).status_code,
+            400,
+        )
+        self.assertEqual(config()["compaction"], {"buffer": 42000})
+        session.model = "openai/other"
+        self.assertEqual(config()["compaction"], {"buffer": 770000})
+        reload_provider.assert_called_once_with("existing")
+        reload_provider.reset_mock()
+        self.assertEqual(client.post(url, json={"compact_at": None}).status_code, 200)
+        reload_provider.assert_called_once_with("existing")
+        self.assertNotIn("compaction", config())
+
     def test_profile_endpoints_require_authentication(self):
         app = Flask(__name__)
         app.register_blueprint(bp)
@@ -558,6 +663,8 @@ class ProfileTests(unittest.TestCase):
             ("GET", "/existing/catalog"),
             ("GET", "/existing/models"),
             ("POST", "/existing/default-model"),
+            ("POST", "/existing/compaction"),
+            ("POST", "/existing/native-tool"),
             ("POST", "/existing/authenticate"),
             ("GET", "/existing/authentication/test"),
             ("POST", "/existing/authentication/test"),

@@ -280,6 +280,7 @@ for (const initialState of ["connecting", "sleeping"]) {
       socket: { emit: (...args) => emitted.push(args) },
       scrollToBottom: () => {},
       stopGeneration: () => {},
+      updateTurnActions: () => {},
       resetStallTimer: () =>
         assert.fail("Must not reset the active turn timer"),
     });
@@ -341,6 +342,7 @@ for (const text of [
       sessionId: "recipient",
       socket: { connected: true, emit: (...args) => emitted.push(args) },
       scrollToBottom: () => {},
+      updateTurnActions: () => {},
     });
     const source = fs.readFileSync("src/templates/chat.html", "utf8");
     win.ResizeObserver = class {

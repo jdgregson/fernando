@@ -104,6 +104,7 @@ class Login:
             if self.flow["status"] == "pending":
                 if result == 0 and accounts.account_status(self.account)["connected"]:
                     self.flow["status"] = "complete"
+                    accounts.reload_agents(self.account["id"])
                 else:
                     self.flow.update(
                         status="failed",

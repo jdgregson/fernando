@@ -1,8 +1,11 @@
 import copy
 import json
+import logging
 import os
 import subprocess
+import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import quote
 
 import psutil
@@ -15,6 +18,24 @@ from src.services.providers.base import (
     Provider,
     configured_environment,
 )
+
+
+OPENCODE_TOOLS = {
+    "question": "Question",
+    "shell": "Shell",
+    "skill": "Skill",
+    "subagent": "Subagent",
+    "webfetch": "Web fetch",
+    "websearch": "Web search",
+}
+
+
+def native_tool_denials(enabled):
+    return [
+        {"action": name, "resource": "*", "effect": "deny"}
+        for name in OPENCODE_TOOLS
+        if name not in enabled
+    ]
 
 
 class OpenCodeProvider(Provider):
@@ -42,6 +63,7 @@ class OpenCodeProvider(Provider):
         env = configured_environment()
         env.update(context_env)
         from src.services.provider_profiles import (
+            compaction_buffer,
             current_account,
             environment,
             selected_model,
@@ -52,7 +74,13 @@ class OpenCodeProvider(Provider):
         session.model = selected_model(account["id"], session.model)
         env.pop("OPENCODE_AUTH_CONTENT", None)
         env.update(environment(session.profile_id))
-        config = {"permission": "allow", "enabled_providers": [account["provider"]]}
+        config = {"enabled_providers": [account["provider"]]}
+        if "compact_at" in account:
+            config["compaction"] = {
+                "buffer": compaction_buffer(
+                    account, session.model, account["compact_at"]
+                )
+            }
         if account["provider"] == inference.ID:
             config["provider"] = {
                 inference.ID: inference.provider(account, session.model)
@@ -65,9 +93,17 @@ class OpenCodeProvider(Provider):
 
     def prepare_context(self, context, directory, instructions, snapshot):
         config = context.opencode_base()
-        config["permission"] = "allow"
-        for agent in config.get("agent", {}).values():
-            agent["permission"] = "allow"
+        denials = native_tool_denials(snapshot.get("native_tools", []))
+        config.pop("permission", None)
+        config["permissions"] = [
+            {"action": "*", "resource": "*", "effect": "allow"},
+            *config.get("permissions", []),
+            *denials,
+        ]
+        for section in ("agent", "agents"):
+            for agent in config.get(section, {}).values():
+                agent.pop("permission", None)
+                agent["permissions"] = [*agent.get("permissions", []), *denials]
         config["mcp"] = copy.deepcopy(snapshot["servers"])
         for server in config["mcp"].values():
             server["codemode"] = False
@@ -142,8 +178,8 @@ class OpenCodeProvider(Provider):
     def matches_native_id(self, native_id):
         return native_id.startswith("ses_")
 
-    def mcp_status(self, session):
-        process = session.proc
+    @contextmanager
+    def _server_get(self, process, path, *, stream=False, **params):
         if process is None or process.poll() is not None:
             raise RuntimeError("OpenCode session is not loaded")
         parent = psutil.Process(process.pid)
@@ -164,21 +200,87 @@ class OpenCodeProvider(Provider):
             raise RuntimeError("Expected one OpenCode loopback HTTP listener")
         with requests.Session() as client:
             client.trust_env = False
-            response = client.get(
-                f"http://127.0.0.1:{listeners[0]}/api/mcp",
+            with client.get(
+                f"http://127.0.0.1:{listeners[0]}/api/{path}",
                 auth=("opencode", server.environ()["OPENCODE_PASSWORD"]),
-                params={"directory": os.path.expanduser("~/fernando")},
+                params=params,
                 timeout=(5, 60),
                 allow_redirects=False,
-            )
-            if not 200 <= response.status_code < 300:
-                raise RuntimeError(
-                    f"OpenCode HTTP request failed ({response.status_code})"
-                )
+                stream=stream,
+            ) as response:
+                if not 200 <= response.status_code < 300:
+                    raise RuntimeError(
+                        f"OpenCode HTTP request failed ({response.status_code})"
+                    )
+                yield response
+
+    def mcp_status(self, session):
+        with self._server_get(
+            session.proc, "mcp", directory=os.path.expanduser("~/fernando")
+        ) as response:
             return {item["name"]: item["status"] for item in response.json()["data"]}
+
+    def _watch_usage(self, session, process, sid):
+        with self._server_get(
+            process, "event", stream=True, types="session.step.ended"
+        ) as response:
+            for line in response.iter_lines():
+                if session.proc is not process:
+                    return
+                if not line.startswith(b"data:"):
+                    continue
+                event = json.loads(line[5:])
+                if event["type"] != "session.step.ended":
+                    continue
+                step = event["data"]
+                if step["sessionID"] != sid or step["finish"] != "tool-calls":
+                    continue
+                tokens = step["tokens"]
+                used = (
+                    tokens["input"]
+                    + tokens["output"]
+                    + tokens["reasoning"]
+                    + tokens["cache"]["read"]
+                    + tokens["cache"]["write"]
+                )
+                with session._lock:
+                    if session.proc is not process or session.acp_session_id != sid:
+                        return
+                    if used <= 0 or not session._is_prompting:
+                        continue
+                    update = {"sessionUpdate": "usage_update", "used": used}
+                    session.publish_update(
+                        {
+                            "method": "session/update",
+                            "params": {"sessionId": sid, "update": update},
+                        }
+                    )
+
+    def _stream_usage(self, session, process, sid):
+        while session.proc is process and process.poll() is None:
+            try:
+                self._watch_usage(session, process, sid)
+            except (
+                requests.RequestException,
+                psutil.Error,
+                RuntimeError,
+                ValueError,
+            ) as error:
+                if session.proc is process and process.poll() is None:
+                    logging.getLogger(__name__).warning(
+                        "[%s] OpenCode usage stream interrupted: %s", session.id, error
+                    )
+            if session.proc is process and process.poll() is None:
+                time.sleep(1)
 
     def check_mcp_startup(self, session):
         generation = session.mcp_startup.generation
+        if session.proc is not None:
+            threading.Thread(
+                target=self._stream_usage,
+                args=(session, session.proc, session.acp_session_id),
+                daemon=True,
+            ).start()
         try:
             deadline = time.monotonic() + 20
             statuses = self.mcp_status(session)

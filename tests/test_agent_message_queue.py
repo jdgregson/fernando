@@ -168,6 +168,130 @@ class AgentMessageQueueTests(unittest.TestCase):
     def finish_turn(self):
         self.session._dispatch({"id": 42, "result": {"stopReason": "end_turn"}})
 
+    def provider_manager(self):
+        manager = acp.ACPManager.__new__(acp.ACPManager)
+        manager._lock = threading.RLock()
+        manager._save = Mock()
+        manager._save_pid_map = Mock()
+        manager._broadcast_sessions_list = Mock()
+        self.session.profile_id = "account"
+        manager.sessions = {self.session.id: self.session}
+        return manager
+
+    def test_manual_restart_and_provider_save_share_one_pending_launch(self):
+        manager = self.provider_manager()
+        session = self.session
+        with patch.object(acp.threading, "Thread") as thread:
+            self.assertTrue(manager.restart_session(session.id))
+            manager.reload_provider("account")
+            self.assertFalse(manager.restart_session(session.id))
+            session.queue_user_message("during restart")
+            thread.return_value.start.assert_called_once()
+            self.assertEqual(thread.call_args.kwargs["target"], manager._load_existing)
+            self.assertTrue(thread.call_args.kwargs["kwargs"]["restart"])
+            session._send.assert_not_called()
+            self.assertEqual(session._agent_message_queue[0]["text"], "during restart")
+
+    def test_provider_reload_only_targets_awake_matching_sessions(self):
+        manager = self.provider_manager()
+        sleeping = acp.ACPSession("bbbbbbbb")
+        sleeping.profile_id = "account"
+        sleeping.acp_session_id = "sleeping"
+        other = acp.ACPSession("cccccccc")
+        other.profile_id = "other"
+        other.acp_session_id = "unrelated"
+        other._alive = other.ready = True
+        manager.sessions.update({s.id: s for s in (sleeping, other)})
+        with patch.object(acp.threading, "Thread") as thread:
+            manager.reload_provider("account")
+            manager.reload_provider("account")
+            thread.return_value.start.assert_called_once()
+            self.assertTrue(self.session._reloading)
+            self.assertFalse(self.session.ready)
+            self.assertFalse(sleeping._reloading)
+            self.assertIsNone(sleeping._provider_reload)
+            self.assertIsNone(other._provider_reload)
+            self.assertTrue(other.ready)
+
+    def test_provider_reload_precedes_queue_and_rechecks_changes_during_launch(self):
+        manager = self.provider_manager()
+        session = self.session
+        session._is_prompting = True
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(acp, "HISTORY_DIR", directory))
+        self.enterContext(
+            patch.object(acp.chat_history, "HISTORY_DIR", Path(directory))
+        )
+        self.enterContext(patch.object(acp, "_restart_sessions", return_value=[]))
+        self.enterContext(
+            patch(
+                "src.services.job_sessions.session_service.agent_owners",
+                return_value={},
+            )
+        )
+        session._save_history = acp.ACPSession._save_history.__get__(session)
+        session._index_rag_background = Mock()
+        session._check_mcp_startup = Mock()
+        session._request = Mock(return_value={"ok": True})
+        session._patch_our_incomplete_mutate = Mock()
+        self.enterContext(patch.object(session.provider, "prepare_resume"))
+        self.enterContext(patch.object(session.provider, "validate_start"))
+        self.enterContext(
+            patch("src.services.groups.get_session_groups", return_value={})
+        )
+        self.enterContext(
+            patch(
+                "src.services.context_templates.resolve",
+                return_value={"servers": {}, "mcp_server_names": []},
+            )
+        )
+        self.enterContext(
+            patch("src.services.context_templates.prepare", return_value=({}, []))
+        )
+        self.enterContext(patch.object(acp.subprocess, "Popen"))
+        self.enterContext(patch.object(acp.threading, "Timer"))
+        thread = self.enterContext(patch.object(acp.threading, "Thread"))
+        launch = self.enterContext(patch.object(session.provider, "launch"))
+
+        def configure(*args):
+            if launch.call_count == 1:
+                manager.reload_provider("account")
+                session.queue_user_message("during launch")
+            return Mock()
+
+        launch.side_effect = configure
+        manager.reload_provider("account")
+        session.queue_user_message("while busy")
+        thread.assert_not_called()
+        self.finish_turn()
+        self.assertTrue(session._reloading)
+        session.queue_user_message("during reload")
+        for _ in range(2):
+            session._send.assert_not_called()
+            worker = thread.call_args.kwargs
+            self.assertEqual(worker["target"], manager._load_existing)
+            worker["target"](*worker["args"], **worker["kwargs"])
+        self.assertEqual(launch.call_count, 2)
+        session._send.assert_called_once()
+        self.assertTrue(
+            session.history[-1]["text"].endswith(
+                "while busy\n\nduring reload\n\nduring launch"
+            )
+        )
+        session._load_history()
+        self.assertEqual(session._agent_message_queue, [])
+
+    def test_provider_reload_waits_for_retry_and_terminal_error(self):
+        manager = self.provider_manager()
+        self.session._is_prompting = True
+        self.session.backend = "opencode"
+        with patch.object(acp.threading, "Thread") as thread:
+            manager.reload_provider("account")
+            self.session._dispatch({"id": 1, "error": {"message": "Response failed"}})
+            thread.assert_not_called()
+            self.session._dispatch({"id": 2, "error": {"message": "Response failed"}})
+            thread.return_value.start.assert_called_once()
+
     def test_user_edit_cannot_consume_agent_messages(self):
         self.session._is_prompting = True
         self.session.send_agent_message("parent", "instructions")

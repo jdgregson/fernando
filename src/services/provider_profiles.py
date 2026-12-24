@@ -203,6 +203,37 @@ def create(name, backend="opencode", provider_id="openai", *, setup=None):
         return profile
 
 
+def set_native_tool(profile_id, name, enabled):
+    from src.services.providers.opencode import OPENCODE_TOOLS
+
+    if (
+        not isinstance(name, str)
+        or name not in OPENCODE_TOOLS
+        or type(enabled) is not bool
+    ):
+        raise ValueError("Invalid OpenCode tool setting")
+    with _lock:
+        require(profile_id, "opencode")
+        value = registry()
+        profile = next(p for p in value["profiles"] if p["id"] == profile_id)
+        tools = set(profile.get("native_tools", []))
+        if (name in tools) == enabled:
+            return
+        if enabled:
+            tools.add(name)
+        else:
+            tools.remove(name)
+        profile["native_tools"] = sorted(tools)
+        _write(ROOT / "profiles.json", value)
+    reload_agents(profile_id)
+
+
+def reload_agents(profile_id):
+    from src.services.acp import acp_manager
+
+    acp_manager.reload_provider(profile_id)
+
+
 def update_bedrock(profile_id, data):
     from src.services import bedrock_accounts
 
@@ -211,9 +242,12 @@ def update_bedrock(profile_id, data):
         require(profile_id, "bedrock")
         value = registry()
         profile = next(p for p in value["profiles"] if p["id"] == profile_id)
+        if all(profile.get(key) == value for key, value in aws.items()):
+            return
         profile.update(aws)
         profile["default_model"] = None
         _write(ROOT / "profiles.json", value)
+    reload_agents(profile_id)
 
 
 def update_inference(profile_id, data):
@@ -226,7 +260,10 @@ def update_inference(profile_id, data):
         require(profile_id)
         if previous != inference.load(profile):
             raise ValueError("Account changed. Reopen settings.")
+        if previous == updated:
+            return
         _write(inference.path(profile), updated)
+    reload_agents(profile_id)
 
 
 def current_account(profile_id=None, backend="opencode", model=None):
@@ -302,6 +339,47 @@ def set_default_model(profile_id, model):
         profile = next(item for item in value["profiles"] if item["id"] == profile_id)
         profile["default_model"] = model
         _write(ROOT / "profiles.json", value)
+
+
+def compaction_buffer(account, model, tokens):
+    if account["provider"] == inference.ID:
+        window = inference.load(account)["context"]
+    else:
+        current = server(account["id"])
+        wait_for_catalog(current, "plugin")
+        available = current.request("GET", "/api/model")["data"]
+        limits = next(
+            (m["limit"] for m in available if f"{m['providerID']}/{m['id']}" == model),
+            {},
+        )
+        sizes = [limits[k] for k in ("input", "context") if limits.get(k)]
+        if not sizes:
+            raise ValueError(f"OpenCode reported no input or context limit for {model}")
+        window = min(sizes)
+    if tokens >= window:
+        raise ValueError(f"Compact at must be below {window:,} tokens for {model}")
+    return window - tokens
+
+
+def set_compaction(profile_id, tokens):
+    if tokens is not None:
+        if type(tokens) is not int or tokens < 1:
+            raise ValueError("Enter a positive whole number of tokens")
+        account = require(profile_id, "opencode")
+        if account["default_model"]:
+            compaction_buffer(account, account["default_model"], tokens)
+    with _lock:
+        require(profile_id, "opencode")
+        value = registry()
+        profile = next(p for p in value["profiles"] if p["id"] == profile_id)
+        if profile.get("compact_at") == tokens:
+            return
+        if tokens is None:
+            profile.pop("compact_at", None)
+        else:
+            profile["compact_at"] = tokens
+        _write(ROOT / "profiles.json", value)
+    reload_agents(profile_id)
 
 
 def launch_selection(profile_id=None, model=None, backend=None, purpose="chat"):
@@ -443,15 +521,30 @@ def account_status(profile):
 
 
 def public_profiles():
+    from src.services.providers.opencode import OPENCODE_TOOLS
+
     value = registry()
     profiles = []
     for profile in value["profiles"]:
         status = account_status(profile)
+        if profile["backend"] == "opencode":
+            status = {
+                **status,
+                "native_tools": [
+                    {
+                        "name": name,
+                        "label": label,
+                        "enabled": name in profile.get("native_tools", []),
+                    }
+                    for name, label in OPENCODE_TOOLS.items()
+                ],
+            }
         profiles.append(
             {
                 key: profile[key]
                 for key in ("id", "name", "backend", "provider", "default_model")
             }
+            | ({"compact_at": profile["compact_at"]} if "compact_at" in profile else {})
             | status
         )
     return {"defaults": value["launch_defaults"], "accounts": profiles}
@@ -618,14 +711,14 @@ def copy_session_tree(source, target, sid):
     return tree
 
 
-def integrations(current):
+def wait_for_catalog(current, resource):
     deadline = time.monotonic() + 20
     while True:
-        items = current.request("GET", "/api/integration")["data"]
+        items = current.request("GET", f"/api/{resource}")["data"]
         if items:
             return items
         if time.monotonic() >= deadline:
-            raise RuntimeError("OpenCode integration catalog did not load")
+            raise RuntimeError(f"OpenCode {resource} catalog did not load")
         time.sleep(0.25)
 
 
@@ -718,7 +811,7 @@ def catalog(profile_id):
             ]
         }
     current = server(profile_id)
-    items = integrations(current)
+    items = wait_for_catalog(current, "integration")
     available = current.request("GET", "/api/model")["data"]
     return {
         "providers": [
@@ -757,7 +850,7 @@ def providers():
                 if profile["backend"] == backend
             )
             current = server(account["id"])
-            available = integrations(current)
+            available = wait_for_catalog(current, "integration")
             result.append(
                 {
                     "backend": backend,
@@ -848,6 +941,7 @@ def authenticate(profile_id, provider_id, method, inputs, key=None):
             if not isinstance(key, str) or not key.strip():
                 raise ValueError("API key is required")
             current.request("POST", path + "key", body | {"key": key})
+            reload_agents(profile_id)
             return {"status": "complete"}
         result = current.request(
             "POST", path + "oauth", body | {"methodID": selected["id"]}
@@ -918,6 +1012,7 @@ def flow_status(profile_id, flow_id):
             status = current.request("GET", flow["attempt"])["data"]["status"]
             if status == "complete":
                 flow["status"] = "complete"
+                reload_agents(profile_id)
             elif status != "pending":
                 flow.update(
                     status="failed",

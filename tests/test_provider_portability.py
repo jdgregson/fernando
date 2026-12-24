@@ -140,6 +140,15 @@ class PortabilityTests(unittest.TestCase):
             self.assertNotIn("disabled", attributes[0])
             self.assertEqual(attributes[0]["data-setting"], "providers_kiro")
             client = app.test_client()
+            self.assertNotIn("data-opencode-tool", page)
+            self.assertEqual(
+                client.post(
+                    "/api/settings",
+                    json={"key": "opencode_tool_shell", "value": True},
+                    headers={"X-API-Key": "fixture"},
+                ).status_code,
+                400,
+            )
             self.assertEqual(
                 client.post(
                     "/api/settings", json={"key": "providers_kiro", "value": False}

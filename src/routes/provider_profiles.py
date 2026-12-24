@@ -91,6 +91,24 @@ def set_default_model(profile_id):
     return {"ok": True}
 
 
+@bp.post("/<profile_id>/native-tool")
+def set_native_tool(profile_id):
+    data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValueError("Invalid OpenCode tool setting")
+    profiles.set_native_tool(profile_id, data.get("name"), data.get("enabled"))
+    return {"ok": True}
+
+
+@bp.post("/<profile_id>/compaction")
+def set_compaction(profile_id):
+    data = request.get_json()
+    if not isinstance(data, dict) or "compact_at" not in data:
+        raise ValueError("Missing compact_at")
+    profiles.set_compaction(profile_id, data["compact_at"])
+    return {"ok": True}
+
+
 @bp.get("/<profile_id>/catalog")
 def catalog(profile_id):
     return profiles.catalog(profile_id)

@@ -148,14 +148,51 @@ class ProviderTests(unittest.TestCase):
                 context_templates, self.root, self.root / "steering.md", snapshot
             )
         config = json.loads(Path(env["OPENCODE_CONFIG"]).read_text())
-        self.assertEqual(config["permission"], "allow")
-        self.assertEqual(config["agent"]["build"]["permission"], "allow")
+        self.assertNotIn("permission", config)
+        self.assertNotIn("permission", config["agent"]["build"])
+        self.assertEqual(
+            config["permissions"][0],
+            {"action": "*", "resource": "*", "effect": "allow"},
+        )
+        denied = config["permissions"][1:]
+        self.assertEqual(config["agent"]["build"]["permissions"], denied)
+        self.assertEqual(
+            {rule["action"] for rule in denied},
+            {"question", "shell", "skill", "subagent", "webfetch", "websearch"},
+        )
+        self.assertTrue(
+            all(rule["resource"] == "*" and rule["effect"] == "deny" for rule in denied)
+        )
         session = acp.ACPSession("allowall", backend="opencode")
         for model in ("", "provider/model"):
             session.model = model
             launch = provider.launch(session, env, args)
             inline = json.loads(launch.environment["OPENCODE_CONFIG_CONTENT"])
-            self.assertEqual(inline["permission"], "allow")
+            self.assertNotIn("permission", inline)
+            self.assertNotIn("permissions", inline)
+
+    def test_opencode_native_tool_opt_ins_are_independent(self):
+        from src.services.providers.opencode import OPENCODE_TOOLS
+
+        provider = providers.get_provider("opencode")
+        for tool in OPENCODE_TOOLS:
+            with self.subTest(tool=tool):
+                with patch.object(context_templates, "opencode_base", return_value={}):
+                    env, _ = provider.prepare_context(
+                        context_templates,
+                        self.root,
+                        self.root / "steering.md",
+                        {"servers": {}, "native_tools": [tool]},
+                    )
+                config = json.loads(Path(env["OPENCODE_CONFIG"]).read_text())
+                self.assertEqual(
+                    {
+                        r["action"]
+                        for r in config["permissions"]
+                        if r["effect"] == "deny"
+                    },
+                    OPENCODE_TOOLS.keys() - {tool},
+                )
 
     def test_kiro_launch_trusts_all_tools(self):
         session = acp.ACPSession("allowall", backend="kiro")

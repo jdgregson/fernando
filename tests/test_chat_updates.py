@@ -20,6 +20,55 @@ class ChatUpdateTests(unittest.TestCase):
             "abcd1234", on_event=lambda sid, event: self.events.append(event)
         )
 
+    def test_opencode_steps_publish_context_during_prompt(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+
+        session = self.session
+        session.backend = "opencode"
+        session.acp_session_id = "ses_active"
+        session.proc = Mock()
+        session._is_prompting = True
+
+        def step(count, sid="ses_active", finish="tool-calls"):
+            data = {
+                "sessionID": sid,
+                "finish": finish,
+                "tokens": {
+                    "input": count,
+                    "output": 20,
+                    "reasoning": 5,
+                    "cache": {"read": 100, "write": 10},
+                },
+            }
+            event = {"type": "session.step.ended", "data": data}
+            return b"data: " + json.dumps(event).encode()
+
+        def lines():
+            yield b'data: {"type":"server.connected"}'
+            yield step(100000)
+            yield step(777, sid="ses_child")
+            yield step(12000)
+            yield step(12001, finish="stop")
+            session._is_prompting = False
+            yield step(12002)
+            session._is_prompting = True
+            session.proc = Mock()
+            yield step(12003)
+
+        response = Mock()
+        response.iter_lines.return_value = lines()
+        with patch.object(
+            session.provider, "_server_get", return_value=nullcontext(response)
+        ):
+            session.provider._watch_usage(session, session.proc, session.acp_session_id)
+        self.assertEqual(
+            [event["params"]["update"]["used"] for event in self.events],
+            [100135, 12135],
+        )
+        self.assertEqual(session._context_used, 12135)
+        self.assertEqual(len(session.history), 2)
+
     def test_cancelled_usage_does_not_signal_compaction(self):
         from src.services.chat_cache import forecast
 

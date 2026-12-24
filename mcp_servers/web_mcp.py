@@ -17,6 +17,7 @@ from mcp.server import Server
 from mcp.types import Tool, TextContent
 
 _FETCH_NONCE = secrets.token_urlsafe(16)
+_FETCH_DEFAULT_MODE = "selective"
 
 app = Server("web")
 
@@ -171,7 +172,7 @@ def _bing_search(query, max_results=10):
     return results
 
 
-def _web_fetch(url, mode="truncated", search_terms=None, max_chars=8000):
+def _web_fetch(url, mode=_FETCH_DEFAULT_MODE, search_terms=None, max_chars=8000):
     url = re.sub(r"https?://(www\.)?reddit\.com/", "https://old.reddit.com/", url)
     req = urllib.request.Request(url, headers=_BING_HEADERS)
     raw = urllib.request.urlopen(req, timeout=15).read().decode(errors="replace")
@@ -212,11 +213,12 @@ async def list_tools() -> list[Tool]:
                     "mode": {
                         "type": "string",
                         "enum": ["selective", "truncated", "full"],
-                        "description": "Extraction mode: 'selective' for smart extraction (default), 'truncated' for first 8000 chars, 'full' for complete content",
+                        "default": _FETCH_DEFAULT_MODE,
+                        "description": "Selective returns matching passages or the first 8000 characters if terms are absent or unmatched. Truncated returns the first 8000 characters. Full returns all text.",
                     },
                     "search_terms": {
                         "type": "string",
-                        "description": "Optional: Keywords to find in selective mode. Returns ~10 lines before and after matches.",
+                        "description": "Comma-separated terms or phrases. Selective mode matches any term case-insensitively.",
                     },
                 },
                 "required": ["url"],
@@ -299,7 +301,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         try:
             text = _web_fetch(
                 arguments["url"],
-                arguments.get("mode", "truncated"),
+                arguments.get("mode", _FETCH_DEFAULT_MODE),
                 arguments.get("search_terms"),
             )
             tag = f"web_content_{_FETCH_NONCE}"

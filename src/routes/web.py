@@ -1132,6 +1132,8 @@ def api_settings_set():
         )
     from agent_backends import PROVIDERS
 
+    if key.startswith("opencode_tool_"):
+        return {"error": "Edit native tools on the OpenCode account"}, 400
     if key == "default_backend":
         return {
             "error": "Select default accounts for ACP chats, Subagents and Jobs in Settings > Providers"

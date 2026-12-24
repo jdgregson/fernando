@@ -622,7 +622,7 @@ class ContextTests(ContextFixture, unittest.TestCase):
         self.assertEqual(set(config_a["mcp"]), {"fernando-tools"})
         self.assertEqual(set(config_b["mcp"]), {"fernando-tools"})
         self.assertNotIn("/unwanted.md", config_a["instructions"])
-        self.assertEqual(config_a["permission"], "allow")
+        self.assertEqual(config_a["permissions"][0]["effect"], "allow")
         self.assertEqual(shared.read_bytes(), original)
         env_k, args = context.prepare("cccccccc", context.resolve(None, "kiro"), "kiro")
         home = Path(env_k["KIRO_HOME"])

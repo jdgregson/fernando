@@ -17,15 +17,56 @@ from src.services.providers.opencode import OpenCodeProvider
 class ContextTests(unittest.TestCase):
     def test_first_prompt(self):
         bodies = []
+        received = threading.Event()
+        before_final = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                bodies.append(
-                    json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                )
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                bodies.append(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
+                if body.get("tools"):
+                    if any(m["role"] == "tool" for m in body["messages"]):
+                        before_final.append(received.wait(5))
+                    else:
+                        name = next(
+                            t["function"]["name"]
+                            for t in body["tools"]
+                            if label in t["function"]["name"]
+                        )
+                        tool = {
+                            "index": 0,
+                            "id": "call_test",
+                            "type": "function",
+                            "function": {"name": name, "arguments": "{}"},
+                        }
+                        chunk = {
+                            "id": "abc",
+                            "object": "chat.completion.chunk",
+                            "created": 123,
+                            "model": "fixture",
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "delta": {
+                                        "role": "assistant",
+                                        "tool_calls": [tool],
+                                    },
+                                    "finish_reason": "tool_calls",
+                                }
+                            ],
+                            "usage": {
+                                "prompt_tokens": 100,
+                                "completion_tokens": 12,
+                                "total_tokens": 112,
+                            },
+                        }
+                        self.wfile.write(
+                            f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
+                        )
+                        return
                 self.wfile.write(
                     b'data: {"id":"abc","object":"chat.completion.chunk","created":123,"model":"fixture","choices":[{"index":0,"delta":{"role":"assistant","content":"demo"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
                 )
@@ -36,11 +77,11 @@ class ContextTests(unittest.TestCase):
         threading.Thread(target=http.serve_forever, daemon=True).start()
         self.addCleanup(http.shutdown)
         provider = OpenCodeProvider()
+        self.enterContext(patch("src.services.settings.get_all", return_value={}))
         self.enterContext(
             patch.object(context_templates, "opencode_base", return_value={})
         )
         config = {
-            "permission": "allow",
             "enabled_providers": ["fixture"],
             "model": "fixture/fixture",
             "small_model": "fixture/fixture",
@@ -62,6 +103,8 @@ class ContextTests(unittest.TestCase):
         }
         for label in ("alpha", "beta"):
             bodies.clear()
+            received.clear()
+            before_final.clear()
             directory = root / label
             directory.mkdir()
             instructions = directory / "steering.md"
@@ -97,7 +140,8 @@ class ContextTests(unittest.TestCase):
                 stderr=subprocess.DEVNULL,
                 text=True,
             ) as proc:
-                session = Mock(proc=proc)
+                session = Mock(proc=proc, _lock=threading.RLock(), _is_prompting=True)
+                session.publish_update.side_effect = lambda event: received.set()
 
                 def call(i, method, params):
                     proc.stdin.write(
@@ -120,6 +164,7 @@ class ContextTests(unittest.TestCase):
                     sid = call(2, "session/new", {"cwd": str(root), "mcpServers": []})[
                         "sessionId"
                     ]
+                    session.acp_session_id = sid
                     provider.check_mcp_startup(session)
                     session.mcp_startup.opencode.assert_called_with(
                         session.mcp_startup.generation, {label: {"status": "connected"}}
@@ -132,8 +177,34 @@ class ContextTests(unittest.TestCase):
                             "prompt": [{"type": "text", "text": "fixture"}],
                         },
                     )
-                    (body,) = [b for b in bodies if b.get("tools")]
+                    self.assertEqual(before_final, [True])
+                    session.publish_update.assert_called_once_with(
+                        {
+                            "method": "session/update",
+                            "params": {
+                                "sessionId": sid,
+                                "update": {
+                                    "sessionUpdate": "usage_update",
+                                    "used": 112,
+                                },
+                            },
+                        }
+                    )
+                    body, _ = [b for b in bodies if b.get("tools")]
                     self.assertEqual(json.dumps(body).count("EXACT_STEER_"), 1)
                     self.assertIn("EXACT_STEER_" + label, json.dumps(body))
                     names = [t["function"]["name"] for t in body["tools"]]
+                    self.assertIn("execute", names)
+                    self.assertFalse(
+                        set(names)
+                        & {
+                            "shell",
+                            "question",
+                            "skill",
+                            "subagent",
+                            "webfetch",
+                            "websearch",
+                        },
+                        names,
+                    )
                     self.assertTrue(any(label in n for n in names), names)

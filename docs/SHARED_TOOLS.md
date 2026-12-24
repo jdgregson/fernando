@@ -27,6 +27,18 @@ Provider namespaces can remain in the native protocol; Fernando renders the four
 bridge names without that namespace. System command and step invocations appear
 as `run_command` and `run_steps`, with their existing progress displays.
 
+The bridge emits compact JSON for discovery and status responses. It also
+compacts complete JSON objects and arrays in text blocks from any backend.
+Whitespace inside strings, numeric literals, and duplicate keys are preserved.
+Other text and non-text content pass through unchanged.
+
+`system.run_command` returns the exit code and nonempty stdout and stderr.
+`system.run_steps` returns those results in input order under `steps` in one
+response. A nonzero exit stops the pipeline; unexecuted steps have a null
+exit code and a skipped or cancelled status. Set `output_on_error: true`
+on a command or individual step to omit both streams from successful model
+results. Pipeline progress retains full output, labels, status, and timing.
+
 ## Configuration and lifecycle
 
 Settings > MCP controls availability in the shared service. Configuration is

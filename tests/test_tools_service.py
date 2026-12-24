@@ -146,6 +146,9 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                         "search_tools", {"query": "rename"}
                     )
                     self.assertFalse(search.isError)
+                    self.assertTrue(
+                        search.content[0].text.startswith('{"tools":[{"name":')
+                    )
                     self.assertEqual(
                         json.loads(search.content[0].text)["tools"][0]["name"],
                         "chat.set_chat_name",
@@ -218,7 +221,8 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                                     "steps": [
                                         {
                                             "label": "Wait",
-                                            "command": "sleep 2",
+                                            "command": "printf retained; sleep 2",
+                                            "output_on_error": True,
                                             "timeout": 5,
                                         },
                                         {
@@ -247,7 +251,8 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                         },
                     )
                     self.assertEqual(
-                        json.loads(command.content[0].text)["stdout"], "concurrent"
+                        json.loads(command.content[0].text),
+                        {"exit_code": 0, "stdout": "concurrent"},
                     )
                     self.assertFalse(
                         pipeline.done(),
@@ -256,9 +261,18 @@ class ToolsServiceTests(unittest.IsolatedAsyncioTestCase):
                     result = await pipeline
                     self.assertFalse(result.isError)
                     self.assertEqual(
-                        json.loads(result.content[0].text)["steps"][-1]["stdout"],
-                        "finished",
+                        json.loads(result.content[0].text),
+                        {
+                            "steps": [
+                                {"exit_code": 0},
+                                {"exit_code": 0, "stdout": "finished"},
+                            ]
+                        },
                     )
+                    progress = sessions["alice"].history[-1]["data"]
+                    self.assertEqual(progress["results"][0]["stdout"], "retained")
+                    self.assertEqual(progress["results"][0]["label"], "Wait")
+                    self.assertIn("duration", progress["results"][0])
                     self.assertTrue(
                         all(
                             event["data"]["session_id"] == "alice"

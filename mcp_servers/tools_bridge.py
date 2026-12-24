@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import re
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -97,12 +98,52 @@ async def list_tools():
     return TOOLS
 
 
+JSON_TOKENS = re.compile(r'"(?:[^"\\]++|\\.)*+"|[ \t\r\n]++')
+
+
+def _compact_token(match):
+    token = match[0]
+    if token[0] != '"':
+        return ""
+    if "\\u" not in token:
+        return token
+    value = json.loads(token)
+    if re.search(r"[\ud800-\udfff]", value):
+        return token
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _invalid_constant(token):
+    raise json.JSONDecodeError("Invalid JSON constant", token, 0)
+
+
+def _compact_text(text):
+    if not text.strip(" \t\r\n").startswith(("{", "[")):
+        return text
+    try:
+        json.loads(
+            text, parse_int=str, parse_float=str, parse_constant=_invalid_constant
+        )
+    except (json.JSONDecodeError, RecursionError):
+        return text
+    return JSON_TOKENS.sub(_compact_token, text)
+
+
 @app.call_tool()
 async def call_tool(name, arguments):
     result = await request_service(name, arguments)
     if name == "call_tool":
-        return CallToolResult.model_validate(result)
-    return [TextContent(type="text", text=json.dumps(result))]
+        response = CallToolResult.model_validate(result)
+        for part in response.content:
+            if isinstance(part, TextContent):
+                part.text = _compact_text(part.text)
+        return response
+    return [
+        TextContent(
+            type="text",
+            text=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+        )
+    ]
 
 
 async def main():

@@ -24,6 +24,23 @@ from src.services.service_boundary import runtime_url
 
 app = Server("system")
 
+OUTPUT_ON_ERROR = {
+    "type": "boolean",
+    "description": "Omit stdout and stderr on exit 0. Use only when success needs no inspection.",
+}
+
+
+def _command_result(execution, options):
+    code = execution["exit_code"]
+    result = {"exit_code": code}
+    if execution.get("status") in {"timeout", "cancelled", "skipped"}:
+        result["status"] = execution["status"]
+    if code != 0 or not options.get("output_on_error"):
+        for stream in ("stdout", "stderr"):
+            if execution[stream]:
+                result[stream] = execution[stream]
+    return result
+
 
 def _step_progress_emit(
     api_key, session_id, pipeline_id, steps, results, running_index
@@ -160,6 +177,7 @@ async def list_tools() -> list[Tool]:
                         "type": "string",
                         "description": "Working directory (optional, defaults to project root)",
                     },
+                    "output_on_error": OUTPUT_ON_ERROR,
                 },
                 "required": ["command", "timeout"],
             },
@@ -205,6 +223,7 @@ async def list_tools() -> list[Tool]:
                                     "type": "integer",
                                     "description": "Optional timeout in seconds for this step (default: 30). Set higher for long-running commands.",
                                 },
+                                "output_on_error": OUTPUT_ON_ERROR,
                             },
                             "required": ["label", "command"],
                         },
@@ -283,6 +302,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         cmd_pid_path = f"/tmp/fernando-cmd-{session_id}-{secrets.token_hex(8)}.pid"
         result = await asyncio.to_thread(execute, cmd, timeout_secs, cwd, cmd_pid_path)
+        result = _command_result(result, arguments)
     elif name == "run_daemon":
         cmd = arguments["command"]
         cwd = arguments.get("working_dir", PROJECT_ROOT)
@@ -376,9 +396,9 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             pass
         _step_progress_emit(api_key, session_id, pipeline_id, steps, results, -2)
         result = {
-            "pipeline_id": pipeline_id,
-            "cancelled": cancelled,
-            "steps": results,
+            "steps": [
+                _command_result(r, s) for r, s in zip(results, steps, strict=True)
+            ]
         }
     elif name == "mutate":
         if type(arguments.get("force", False)) is not bool:

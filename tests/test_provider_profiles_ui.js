@@ -98,6 +98,7 @@ function page(methodLabel = "Builder ID") {
             {
               id: "primary",
               name: "Primary",
+              native_tools: [{ name: "shell", label: "Shell", enabled: false }],
               backend: "opencode",
               provider: "openai",
               type: "oauth",
@@ -108,6 +109,7 @@ function page(methodLabel = "Builder ID") {
             {
               id: "secondary",
               name: "Secondary",
+              native_tools: [{ name: "shell", label: "Shell", enabled: true }],
               backend: "opencode",
               provider: "openai",
               type: "oauth",
@@ -158,7 +160,11 @@ function page(methodLabel = "Builder ID") {
       };
     if (url.endsWith("/default"))
       return { ok: true, json: async () => ({ ok: true }) };
-    if (url.endsWith("/default-model"))
+    if (
+      url.endsWith("/default-model") ||
+      url.endsWith("/compaction") ||
+      url.endsWith("/native-tool")
+    )
       return { ok: true, json: async () => ({ ok: true }) };
     if (url.endsWith("/models"))
       return {
@@ -707,6 +713,62 @@ test("inline launcher uses the chat default and overrides do not save defaults",
     0,
   );
   assert.equal(p.win.document.querySelector('[role="dialog"]'), null);
+});
+
+test("native tool switches save on the edited OpenCode profile", async (t) => {
+  const p = page();
+  t.after(() => p.win.close());
+  await p.win.providerProfiles.render();
+  const doc = p.win.document;
+  const rows = doc.querySelectorAll("#authenticatedProfiles .context-list-row");
+  rows[1].querySelector("button").click();
+  const input = doc.querySelector(
+    '.provider-account-editor input[name="shell"]',
+  );
+  assert.equal(input.checked, true);
+  input.checked = false;
+  await input.onchange();
+  const post = p.requests.find((item) => item.options.method === "POST");
+  assert.equal(post.url, "/api/provider-profiles/secondary/native-tool");
+  assert.deepEqual(JSON.parse(post.options.body), {
+    name: "shell",
+    enabled: false,
+  });
+  doc.querySelector(".provider-account-editor .modal-actions button").click();
+  rows[2].querySelector("button").click();
+  assert.equal(
+    doc.querySelector('.provider-account-editor input[name="shell"]'),
+    null,
+  );
+});
+
+test("OpenCode accounts save and clear the compaction token count", async (t) => {
+  const p = page();
+  t.after(() => p.win.close());
+  await p.win.providerProfiles.render();
+  const doc = p.win.document;
+  const rows = doc.querySelectorAll("#authenticatedProfiles .context-list-row");
+  rows[0].querySelector("button").click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const input = doc.getElementById("providerCompactAt");
+  assert.equal(input.value, "");
+  assert.equal(input.labels[0].textContent, "Compact at (tokens)");
+  input.value = "0";
+  await input.onchange();
+  assert.equal(input.value, "");
+  input.value = "230000";
+  await input.onchange();
+  input.value = "";
+  await input.onchange();
+  const posts = p.requests.filter((item) => item.options.method === "POST");
+  assert.deepEqual(
+    posts.map((item) => JSON.parse(item.options.body)),
+    [{ compact_at: 230000 }, { compact_at: null }],
+  );
+  assert.equal(posts[0].url, "/api/provider-profiles/primary/compaction");
+  doc.querySelector(".provider-account-editor .modal-actions button").click();
+  rows[2].querySelector("button").click();
+  assert.equal(doc.getElementById("providerCompactAt"), null);
 });
 
 test("account details save on change and stay open without changing a purpose default", async (t) => {

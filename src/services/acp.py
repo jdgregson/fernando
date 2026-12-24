@@ -345,6 +345,7 @@ class ACPSession:
         self._retry_count = 0
         self._retry_pending = False
         self._reloading = False
+        self._provider_reload = None
         self._exit_recovery_used = False
         self._recovering_exit = False
         self._start_on_open = False
@@ -459,6 +460,12 @@ class ACPSession:
             self.provider.validate_start()
         group_id = groups.get_session_groups().get("chat:" + self.id)
         snapshot = context_templates.resolve(group_id, self.backend)
+        if self.backend == "opencode":
+            from src.services.provider_profiles import current_account
+
+            account = current_account(self.profile_id, self.backend, self.model)
+            self.profile_id = account["id"]
+            snapshot["native_tools"] = account.get("native_tools", [])
         context_env, context_args = context_templates.prepare(
             self.id, snapshot, self.backend
         )
@@ -480,6 +487,8 @@ class ACPSession:
         logger.info(
             f"[{self.id}] Resolved context for group={group_id}, servers={list(snapshot['servers'])}"
         )
+        with self._lock:
+            self._provider_reload = None
         launch = self.provider.launch(self, context_env, context_args)
         self.proc = subprocess.Popen(
             launch.command,
@@ -666,6 +675,7 @@ class ACPSession:
                 not self._is_prompting
                 and not self._turn_finishing
                 and not self._reloading
+                and not self._provider_reload
                 and not self._retry_pending
                 and self.ready
                 and self._alive
@@ -778,8 +788,12 @@ class ACPSession:
                 or not self.ready
                 or not self._alive
                 or not self.acp_session_id
-                or not self._agent_message_queue
             ):
+                return None
+            if self._provider_reload:
+                self._provider_reload(self)
+                return None
+            if not self._agent_message_queue:
                 return None
             unread_ids = None
             while self._agent_message_queue:
@@ -860,6 +874,7 @@ class ACPSession:
     def stop(self):
         self._alive = False
         self._is_prompting = False
+        self._turn_finishing = False
         self._save_history(index_rag=True)
         self._stop_process()
 
@@ -1245,10 +1260,15 @@ class ACPSession:
             self._broadcasting = True
             self._alive = True
             self.load(acp_id)
-            self.ready = True
-            self.publish_update({"type": "session_ready"})
-            self.publish_update({"type": "system_message", "text": "Session reloaded."})
-            self.send_prompt("Continue", error_retry=True)
+            with self._lock:
+                self._turn_finishing = False
+                self.ready = True
+                self.publish_update({"type": "session_ready"})
+                self.publish_update(
+                    {"type": "system_message", "text": "Session reloaded."}
+                )
+                self.send_prompt("Continue", error_retry=True)
+                self._drain_agent_messages()
         except Exception as e:
             logger.error(f"[{self.id}] Auto-reload failed: {e}")
             self.publish_update(
@@ -1303,7 +1323,9 @@ class ACPSession:
                     return
             err = msg.get("error", {})
             logger.warning(f"[{self.id}] ACP error: {err}")
-            self._is_prompting = False
+            with self._lock:
+                self._turn_finishing = True
+                self._is_prompting = False
             self._has_unread = True
             self.publish_update({"type": "session_status", "status": self.get_status()})
             err_data = err.get("data")
@@ -1320,19 +1342,22 @@ class ACPSession:
                 "ts": time.time(),
             }
             self.publish_update(error_evt)
-            if cyber_rejection or quota_exhausted or self.backend == "bedrock":
-                self._retry_pending = False
-                return
-            if is_policy_rejection(err_json):
-                self.send_prompt("Continue", error_retry=True)
-                return
-            if "Transport" in err_text and "closed" in err_text:
-                logger.error(
-                    f"[{self.id}] MCP transport crash detected via ACP error, scheduling auto-reload"
-                )
-                threading.Thread(target=self._auto_reload, daemon=True).start()
-            else:
-                self.send_prompt("Continue", error_retry=True)
+            with self._lock:
+                self._turn_finishing = False
+                if cyber_rejection or quota_exhausted or self.backend == "bedrock":
+                    self._retry_pending = False
+                elif (
+                    not is_policy_rejection(err_json)
+                    and "Transport" in err_text
+                    and "closed" in err_text
+                ):
+                    self._turn_finishing = True
+                    threading.Thread(target=self._auto_reload, daemon=True).start()
+                    return
+                else:
+                    self.send_prompt("Continue", error_retry=True)
+                if self._provider_reload:
+                    self._drain_agent_messages()
             return
 
         params = msg.get("params", {})
@@ -1490,7 +1515,7 @@ class ACPManager:
         for sid, session in sessions_snapshot:
             if sid in self._active_pane_sessions:
                 continue
-            if not session.is_loaded:
+            if session._reloading or session._provider_reload or not session.is_loaded:
                 continue
             idle_time = now - session._last_activity
             if idle_time > timeout:
@@ -1582,26 +1607,28 @@ class ACPManager:
         try:
             if self.get_session(session_id) is not session:
                 return
+            session._reloading = True
             session._load_history()
             session.start()
             if self.get_session(session_id) is not session:
                 session.stop()
                 return
-            session.ready = True
-            session._reloading = False
-            self._save()
-            self._save_pid_map()
-            if manager_ready:
-                manager_ready(session, initial_prompt)
-            session.publish_update({"type": "session_ready"})
-            if initial_prompt:
-                session.send_prompt(
-                    self._initial_prompt_context(session_id, session)
-                    + "\n"
-                    + initial_prompt,
-                    initial_only=True,
-                )
-            session._drain_agent_messages()
+            with session._lock:
+                session.ready = True
+                session._reloading = False
+                self._save()
+                self._save_pid_map()
+                if manager_ready:
+                    manager_ready(session, initial_prompt)
+                session.publish_update({"type": "session_ready"})
+                if initial_prompt:
+                    session.send_prompt(
+                        self._initial_prompt_context(session_id, session)
+                        + "\n"
+                        + initial_prompt,
+                        initial_only=True,
+                    )
+                session._drain_agent_messages()
         except Exception as e:
             logger.error(f"ACP session start failed: {e}")
             session.publish_update({"type": "session_error", "error": str(e)})
@@ -1731,6 +1758,7 @@ class ACPManager:
                 session._load_history()
             elif can_load:
                 session.acp_session_id = acp_id
+                session._reloading = True
                 logger.info(f"[restore] Loading session {fernando_id} (was loaded)")
                 threading.Thread(
                     target=self._load_existing,
@@ -1842,6 +1870,7 @@ class ACPManager:
         *,
         recover_interrupted=False,
         recover_exit=False,
+        restart=False,
     ):
         try:
             if self.get_session(session_id) is not session:
@@ -1849,6 +1878,10 @@ class ACPManager:
             logger.info(
                 f"_load_existing: starting for {session_id} acp={acp_session_id}"
             )
+            if restart:
+                session.stop()
+                if self.get_session(session_id) is not session:
+                    return
             if recover_exit:
                 session._save_history()
                 session._stop_process()
@@ -1909,17 +1942,21 @@ class ACPManager:
                 if continuation.get("message"):
                     session.send_continuation(continuation["message"])
                 _acknowledge_restart(session_id)
-            session.ready = True
-            session._reloading = False
+            with session._lock:
+                session.ready = True
+                session._reloading = False
+                if session._provider_reload and not session._is_prompting:
+                    session._drain_agent_messages()
+                    return
+                session.publish_update(
+                    {
+                        "type": "session_working"
+                        if session._is_prompting
+                        else "session_ready"
+                    }
+                )
+                session._drain_agent_messages()
             self._broadcast_sessions_list()
-            session.publish_update(
-                {
-                    "type": "session_working"
-                    if session._is_prompting
-                    else "session_ready"
-                }
-            )
-            session._drain_agent_messages()
         except Exception as e:
             session._recovering_exit = False
             session._reloading = False
@@ -2289,6 +2326,19 @@ class ACPManager:
                 daemon=True,
             ).start()
 
+    def reload_provider(self, profile_id):
+        with self._lock:
+            sessions = list(self.sessions.values())
+        for session in sessions:
+            if session.profile_id != profile_id:
+                continue
+            with session._lock:
+                if session.profile_id == profile_id and (
+                    session._reloading or session._alive
+                ):
+                    session._provider_reload = self._restart
+                    session._drain_agent_messages()
+
     def restart_session(self, session_id):
         session = self.get_session(session_id)
         if not session or not session.acp_session_id:
@@ -2296,20 +2346,22 @@ class ACPManager:
         with session._lock:
             if session._reloading:
                 return False
-            native_id = session.acp_session_id
-            session._reloading = True
-            session.ready = False
-        session.stop()
-        session.publish_update(
-            {"type": "system_message", "text": "Restarting agent session..."}
-        )
+            session.publish_update(
+                {"type": "system_message", "text": "Restarting agent session..."}
+            )
+            self._restart(session)
+        return True
+
+    def _restart(self, session):
+        session._reloading = True
+        session.ready = False
         session.publish_update({"type": "session_loading"})
         threading.Thread(
             target=self._load_existing,
-            args=(session_id, session, native_id),
+            args=(session.id, session, session.acp_session_id),
+            kwargs={"restart": True},
             daemon=True,
         ).start()
-        return True
 
     def _change_model_reload(self, session_id, session, acp_id):
         try:
@@ -2335,6 +2387,7 @@ class ACPManager:
         self._save()
         self._save_pid_map()
         session.publish_update({"type": "session_ready"})
+        session._drain_agent_messages()
 
     def destroy_session(self, session_id, delete_history=True):
         from src.services.subagent_core import cancel_origin_schedule

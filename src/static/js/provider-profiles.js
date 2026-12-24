@@ -385,6 +385,100 @@ window.providerProfiles = (() => {
       },
     };
   }
+  function accountNumber(view, title, id, value) {
+    const row = element("div", "", "modal-field");
+    const label = element("label", title, "modal-field-title");
+    const input = element("input", "", "settings-input");
+    input.type = "number";
+    input.id = label.htmlFor = id;
+    input.autocomplete = "off";
+    input.value = value ?? "";
+    input.min = "1";
+    input.step = "1";
+    row.append(label, input);
+    view.field(row);
+    bindNumberStepper(input);
+    return input;
+  }
+  function compactionField(view, account) {
+    const input = accountNumber(
+      view,
+      "Compact at (tokens)",
+      "providerCompactAt",
+      account.compact_at,
+    );
+    const hint = element(
+      "div",
+      "Leave blank for the OpenCode default. Idle agents reload immediately. Busy agents finish their turn first.",
+      "modal-input-hint",
+    );
+    hint.id = "providerCompactAtHint";
+    input.setAttribute("aria-describedby", hint.id);
+    input.closest(".modal-field").append(hint);
+    input.onchange = async () => {
+      if (!input.reportValidity()) {
+        input.value = account.compact_at ?? "";
+        bindNumberStepper(input);
+        return;
+      }
+      const tokens = input.value === "" ? null : input.valueAsNumber;
+      if (tokens === (account.compact_at ?? null)) return;
+      input.disabled = view.close.disabled = true;
+      view.status.classList.remove("repository-error");
+      view.status.textContent = "Saving...";
+      await request(`${base}/${account.id}/compaction`, { compact_at: tokens })
+        .then(() => {
+          account.compact_at = tokens;
+          view.status.textContent = "Saved";
+        })
+        .catch((error) => {
+          input.value = account.compact_at ?? "";
+          report(view, error);
+        })
+        .finally(() => {
+          input.disabled = view.close.disabled = false;
+          bindNumberStepper(input);
+        });
+    };
+  }
+  function nativeToolFields(view, account) {
+    const heading = element("div", "", "modal-heading");
+    heading.append(element("h3", "OpenCode native tools"));
+    const fields = element("div", "", "modal-fields");
+    for (const tool of account.native_tools) {
+      const row = element("div", "", "modal-check");
+      const label = element("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.name = tool.name;
+      input.checked = tool.enabled;
+      input.onchange = async () => {
+        input.disabled = true;
+        view.status.classList.remove("repository-error");
+        view.status.textContent = "Saving...";
+        await request(`${base}/${account.id}/native-tool`, {
+          name: tool.name,
+          enabled: input.checked,
+        })
+          .then(() => {
+            tool.enabled = input.checked;
+            view.status.textContent = "Saved";
+          })
+          .catch((error) => {
+            input.checked = tool.enabled;
+            report(view, error);
+          })
+          .finally(() => {
+            input.disabled = false;
+          });
+      };
+      label.append(input, tool.label);
+      row.append(label);
+      fields.append(row);
+    }
+    view.field(heading);
+    view.field(fields);
+  }
   async function editAccount(account, opener) {
     const view = accountForm("Edit account", "Done", opener);
     const { editor, settings } = view;
@@ -452,6 +546,10 @@ window.providerProfiles = (() => {
     model.append(new Option("Loading models...", ""));
     const modelField = field("Default model", model);
     view.field(modelField);
+    if (account.backend === "opencode") {
+      compactionField(view, account);
+      nativeToolFields(view, account);
+    }
     const result = await request(base + "/" + account.id + "/models").catch(
       (error) => report(view, error),
     );
@@ -556,21 +654,12 @@ window.providerProfiles = (() => {
     const url = input("API base URL", "url", account.url);
     url.placeholder = "https://example.com/v1";
     url.readOnly = editing;
-    const contextField = element("div", "", "modal-field");
-    const contextLabel = element(
-      "label",
+    const context = accountNumber(
+      view,
       "Context window (tokens)",
-      "modal-field-title",
+      "providerContextWindow",
+      account.context,
     );
-    const context = element("input", "", "settings-input");
-    context.type = "number";
-    context.id = contextLabel.htmlFor = "providerContextWindow";
-    context.autocomplete = "off";
-    context.value = account.context ?? "";
-    context.min = "1";
-    contextField.append(contextLabel, context);
-    view.field(contextField);
-    bindNumberStepper(context);
     const rows = new Map();
     const list = element("div");
     view.field(list);
