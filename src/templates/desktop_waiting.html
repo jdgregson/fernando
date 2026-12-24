@@ -14,7 +14,6 @@
         #phase { color:#aabbcc; font-size:13px; }
         #error { color:#f3a6a6; }
         details { margin-top:20px; }
-        summary { cursor:pointer; padding:10px 0; }
         pre { background:#091d34; border:1px solid #334b65; border-radius:5px; padding:12px; max-height:55vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; line-height:1.5; }
         @media(max-width:500px) { body { padding:16px; } main { margin:16px auto; } }
     </style>
@@ -26,7 +25,7 @@
         <p id="phase"></p>
         <p id="error" role="alert"></p>
         <button class="ui-action" id="retry" hidden>Retry desktop update</button>
-        <details open><summary>Build log</summary><pre id="log"></pre></details>
+        <details open><summary class="ui-summary">Build log</summary><pre id="log"></pre></details>
     </main>
     <script>
         const apiKey = {{ api_key | tojson }};

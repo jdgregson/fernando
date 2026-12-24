@@ -18,7 +18,14 @@ function extract(name) {
 
 for (const type of ["acp_error"]) {
   const messages = [];
-  const thought = { style: {} };
+  const thought = {
+    style: {},
+    previousElementSibling: {
+      setAttribute(key, value) {
+        this[key] = value;
+      },
+    },
+  };
   const timers = [];
   const context = vm.createContext({
     _pipelines: {},
@@ -63,6 +70,7 @@ for (const type of ["acp_error"]) {
     { text: "Error: Response failed", kind: "error" },
   ]);
   assert.equal(thought.style.display, "none");
+  assert.equal(thought.previousElementSibling["aria-expanded"], "false");
   assert.equal(context.status, "error");
   assert.equal(context.isWorking, false);
   assert.equal(timers[0].delay, 3000);

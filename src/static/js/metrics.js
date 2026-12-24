@@ -276,7 +276,7 @@ const metricsDashboard = (() => {
     return node;
   }
   function button(parent, text, fn, title = text) {
-    const b = el(parent, "button", text);
+    const b = el(parent, "button", text, text ? "ui-action" : "icon-btn");
     b.type = "button";
     b.title = title;
     b.setAttribute("aria-label", title);
@@ -284,7 +284,7 @@ const metricsDashboard = (() => {
     return b;
   }
   function select(parent, title, choices, value, fn) {
-    const s = el(parent, "select");
+    const s = el(parent, "select", null, "settings-select");
     s.title = title;
     s.setAttribute("aria-label", title);
     for (const [k, v] of Object.entries(choices)) s.add(new Option(v, k));
@@ -300,7 +300,6 @@ const metricsDashboard = (() => {
       parent.classList.contains("modal-field") ? "" : "settings-label",
     ).htmlFor = id;
     const control = select(parent, label, choices, value, fn);
-    control.className = "settings-select";
     control.id = id;
     return control;
   }
@@ -351,6 +350,9 @@ const metricsDashboard = (() => {
     const b = button(parent, "", fn, title);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.7");
+    svg.setAttribute("fill", "none");
     const p = document.createElementNS(svg.namespaceURI, "path");
     p.setAttribute("d", path);
     svg.append(p);
@@ -467,9 +469,9 @@ const metricsDashboard = (() => {
       else graphs[index] = graph;
       save();
     });
-    submit.className = "mx-primary";
+    submit.classList.add("mx-primary");
     const cancel = button(foot, "Cancel", () => (editor.hidden = true));
-    cancel.className = "cancel";
+    cancel.classList.add("cancel");
     if (index >= 0) {
       const duplicate = button(foot, "Duplicate", () => {
         graphs.splice(index + 1, 0, {
@@ -493,7 +495,7 @@ const metricsDashboard = (() => {
         graphs.splice(index, 1);
         save();
       });
-      remove.className = "danger";
+      remove.classList.add("danger");
       foot.prepend(remove);
     }
     foot.append(cancel, submit);
@@ -542,7 +544,7 @@ const metricsDashboard = (() => {
           continue;
         const row = el(list, "div", null, "mx-row"),
           label = el(row, "label"),
-          check = el(label, "input");
+          check = el(label, "input", null, "ui-checkbox");
         check.type = "checkbox";
         check.checked = graph.keys.includes(key);
         el(label, "span", `${m.category} / ${m.label}`);
@@ -1133,6 +1135,8 @@ const metricsDashboard = (() => {
         const now = Date.now();
         range(now - span, now, span);
       });
+      b.className = "sa-tab";
+      b.classList.toggle("active", span === relative);
       b.setAttribute("aria-pressed", span === relative);
     }
     icon(controls, "Previous period", "M15 5l-7 7 7 7", () =>
@@ -1148,7 +1152,7 @@ const metricsDashboard = (() => {
     button(controls, "Custom", () => {
       const form = el(controls, "form", null, "mx-row");
       const inputs = [start, end].map((ts, i) => {
-        const input = el(form, "input");
+        const input = el(form, "input", null, "auth-card-input");
         input.type = "datetime-local";
         input.required = true;
         input.setAttribute("aria-label", i ? "End" : "Start");
@@ -1157,8 +1161,8 @@ const metricsDashboard = (() => {
           .slice(0, 16);
         return input;
       });
-      el(form, "button", "Apply").type = "submit";
-      button(form, "Cancel", timeline).className = "cancel";
+      el(form, "button", "Apply", "ui-action").type = "submit";
+      button(form, "Cancel", timeline).classList.add("cancel");
       form.onsubmit = (e) => {
         e.preventDefault();
         range(...inputs.map((i) => new Date(i.value).getTime()));
@@ -1173,7 +1177,7 @@ const metricsDashboard = (() => {
         range(...args, false);
       });
     icon(controls, "Refresh", "M20 4v6h-6M20 10a8 8 0 1 0 0 5", open);
-    button(controls, "+ Add graph", () => edit(-1)).className = "mx-primary";
+    button(controls, "+ Add graph", () => edit(-1)).classList.add("mx-primary");
   }
   function populate() {
     filters.replaceChildren();

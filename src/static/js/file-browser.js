@@ -122,6 +122,7 @@
         crumbs.appendChild(separator);
       }
       const link = document.createElement("a");
+      link.className = "breadcrumb-link";
       const target = new URL(location.href);
       target.searchParams.set("path", current);
       link.href = target.href;
@@ -460,7 +461,7 @@
     if (!row) return;
     const label = row.querySelector(".entry-name");
     const input = document.createElement("input");
-    input.className = "file-rename";
+    input.className = "file-rename steering-inline-input";
     input.value = entry.name;
     input.setAttribute("aria-label", "Rename " + entry.name);
     input.autocomplete = "off";

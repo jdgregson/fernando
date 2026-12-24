@@ -1,12 +1,5 @@
 #settingsTabMetrics { font-size: 13px; color: #dae7f5; color-scheme: dark; }
 #settingsTabMetrics [hidden] { display: none; }
-#settingsTabMetrics :is(button:where([aria-pressed], :has(svg)):where(:not([data-step])), select:where(:not(.settings-select)), input:not([type=checkbox]):where(:not(.settings-input))) { box-sizing: border-box; background: #0a1e35; border: 1px solid #314f6e; border-radius: 4px; color: #d2e0ef; font: inherit; min-height: 32px; padding: 5px 9px; min-width: 0; max-width: 100%; }
-#settingsTabMetrics :is(button, select:where(:not(.settings-select))) { cursor: pointer; }
-#settingsTabMetrics button:disabled { opacity: .45; cursor: default; }
-#settingsTabMetrics :is(button:where([aria-pressed], :has(svg)):where(:not([data-step])), select:where(:not(.settings-select))):enabled:hover { background: #193d60; border-color: #5887af; }
-#settingsTabMetrics button[aria-pressed=true] { background: #16568b; color: white; border-color: #3a88bf; }
-#settingsTabMetrics button:where(:not([data-step])):has(svg) { padding: 5px; display: grid; place-items: center; width: 32px; }
-#settingsTabMetrics button:where(:not([data-step])) svg { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; width: 17px; height: 17px; }
 .mx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mx-calculations { margin-top: 10px; align-items: baseline; }
 .mx-calculations .settings-select { flex: 0 1 250px; max-width: 100%; }
@@ -24,7 +17,6 @@
 .mx-wide { grid-column: 1/-1; }
 .mx-card > .mx-row { flex-wrap: nowrap; }
 .mx-card strong { margin-right: auto; font-size: 14px; overflow-wrap: anywhere; }
-#settingsTabMetrics .mx-card button { background: transparent; border-color: transparent; color: #adc2d5; flex-shrink: 0; }
 .mx-plot { height: 190px; position: relative; margin: 4px 0 12px; user-select: none; cursor: crosshair; touch-action: pan-y; }
 .mx-wide .mx-plot { height: 44dvh; }
 .mx-plot svg { display: block; fill: #a0b8d1; font: 11px system-ui, sans-serif; }

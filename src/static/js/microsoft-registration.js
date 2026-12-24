@@ -37,6 +37,7 @@ for (const [group, permissions] of Object.entries(groups)) {
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.type = "checkbox";
+    input.className = "ui-checkbox";
     input.value = `${group}.${permission}`;
     label.append(input, " " + input.value);
     section.append(label);

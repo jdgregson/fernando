@@ -25,7 +25,7 @@
       header.appendChild(heading);
       const dismiss = document.createElement("button");
       dismiss.type = "button";
-      dismiss.className = "tool-modal-close mcp-alert-dismiss";
+      dismiss.className = "icon-btn tool-modal-close mcp-alert-dismiss";
       dismiss.setAttribute("aria-label", "Dismiss MCP load failure");
       dismiss.innerHTML =
         '<svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';

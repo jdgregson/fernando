@@ -11,33 +11,33 @@
   <div class="messages">
     <div class="msg assistant">
       <div class="tool-call">
-        <div class="tool-call-header" role="button" tabindex="0" aria-expanded="false">
+        <button type="button" class="tool-call-header" aria-expanded="false">
           <span class="arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span>
           <span class="tool-name"></span>
           <span class="tool-duration" hidden></span>
           <span class="tool-status"></span>
-        </div>
+        </button>
         <div class="tool-call-body">
-          <div class="tc-tabs"><div class="tc-tab active" role="button" tabindex="0">Input</div><div class="tc-tab" role="button" tabindex="0">Output</div></div>
+          <div class="tc-tabs"><button type="button" class="sa-tab tc-tab active">Input</button><button type="button" class="sa-tab tc-tab">Output</button></div>
           <div class="tc-panel active"><div class="tc-raw"></div></div>
           <div class="tc-panel"><div class="tc-raw"></div></div>
         </div>
       </div>
-      <div class="pipeline-widget" hidden><button class="pw-cancel">Cancel</button></div>
-      <div class="modal-body"><button id="replay">Replay</button></div>
+      <div class="pipeline-widget" hidden><button class="pw-cancel ui-action danger">Cancel</button></div>
+      <div class="modal-body"><button id="replay" class="ui-action">Replay</button></div>
     </div>
   </div>
   <template id="step">
     <div class="pw-step">
-      <div class="pw-step-header" role="button" tabindex="0" aria-expanded="false">
+      <button type="button" class="pw-step-header" aria-expanded="false">
         <span class="pw-bar"></span>
         <span class="pw-arrow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span>
         <span class="pw-icon"></span>
         <span class="pw-label"></span>
         <span class="pw-duration"></span>
-      </div>
+      </button>
       <div class="pw-detail" hidden>
-        <div class="pw-tabs"><div class="pw-tab active" role="button" tabindex="0">Input</div><div class="pw-tab" role="button" tabindex="0">Output</div></div>
+        <div class="pw-tabs"><button type="button" class="sa-tab pw-tab active">Input</button><button type="button" class="sa-tab pw-tab">Output</button></div>
         <div class="pw-panel active"></div><div class="pw-panel"></div>
       </div>
     </div>

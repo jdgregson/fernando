@@ -7,7 +7,7 @@ const html = read("src/templates/index.html")
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
   .replace(/\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}/g, "");
 async function test() {
-  const browser = await chromium.launch();
+  const browser = await chromium.connectOverCDP(process.env.CHROME_CDP_URL);
   const errors = [];
   for (const width of [1440, 390]) {
     const page = await browser.newPage({
@@ -217,6 +217,11 @@ async function test() {
                 s.boxShadow,
                 s.appearance,
                 s.content,
+                s.opacity,
+                s.cursor,
+                s.borderRadius,
+                s.fontWeight,
+                s.minHeight,
               ];
             }),
           ),
@@ -228,6 +233,11 @@ async function test() {
     for (const [actual, sample] of [
       ["#mxCompare", "#settings-select select"],
       ["#mxDays", "#settings-number input"],
+      [
+        ".mx-controls .ui-action.mx-primary",
+        "#modal-action .ui-action:first-child",
+      ],
+      [".mx-controls [title='Previous period']", "#reveal"],
     ]) {
       assert.deepEqual(
         await styles(page.locator(actual)),

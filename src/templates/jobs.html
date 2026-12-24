@@ -15,25 +15,25 @@
         <p id="jobError" class="sa-task" role="alert"></p>
         <form id="jobCreate" class="subagent-card" {% if job_id != 'new' and (not job or job.state != 'draft') %}hidden{% endif %}>
             <label class="sa-form-label" for="jobName">Name</label>
-            <input class="sa-input" id="jobName" maxlength="120" required>
+            <input class="sa-input auth-card-input" id="jobName" maxlength="120" required>
             <label class="sa-form-label" for="jobDocument">Upload scope document (TXT, Markdown, DOCX)</label>
             <input id="jobDocument" type="file" accept=".txt,.md,.markdown,.docx" hidden>
-            <button class="sa-btn" id="jobChooseDocument" type="button">Choose document</button>
+            <button class="sa-btn ui-action" id="jobChooseDocument" type="button">Choose document</button>
             <span class="sa-meta" id="jobDocumentName"></span>
             <label class="sa-form-label" for="jobScope">Scope: review the full text before creating the job</label>
-            <textarea class="sa-input sa-textarea" id="jobScope" maxlength="200000" required></textarea>
+            <textarea class="sa-input sa-textarea auth-card-input" id="jobScope" maxlength="200000" required></textarea>
             <label class="sa-form-label" for="jobMaxWorkers">Max workers</label>
-            <input class="sa-input" id="jobMaxWorkers" type="number" min="1" step="1" value="5" required>
+            <input class="sa-input settings-input" id="jobMaxWorkers" type="number" min="1" step="1" value="5" required>
             <div class="sa-meta">Parallel task slots, including tasks under review.</div>
             <label class="sa-form-label" for="jobReuseWorkers">Worker reuse</label>
-            <label class="auth-card-checkbox-row" id="jobReuseControl"><input type="checkbox" id="jobReuseWorkers"><span class="session-name">Reuse workers for up to 3 attempts per test</span></label>
+            <label class="auth-card-checkbox-row" id="jobReuseControl"><input type="checkbox" id="jobReuseWorkers" class="ui-checkbox"><span class="session-name">Reuse workers for up to 3 attempts per test</span></label>
             {% for role in ['worker', 'reviewer'] %}
             <label class="sa-form-label" for="{{ role }}Provider">{{ role | capitalize }} account</label>
-            <select class="sa-input" id="{{ role }}Provider"><option value="">Choose an account</option>{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }} · {{ account.backend }}</option>{% endfor %}</select>
+            <select class="sa-input settings-select" id="{{ role }}Provider"><option value="">Choose an account</option>{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }} · {{ account.backend }}</option>{% endfor %}</select>
             <label class="sa-form-label" for="{{ role }}Model">{{ role | capitalize }} model</label>
-            <select class="sa-input" id="{{ role }}Model" required></select>
+            <select class="sa-input settings-select" id="{{ role }}Model" required></select>
             {% endfor %}
-            <button class="sa-btn sa-btn-primary" id="jobCreateButton" type="submit">Create Job</button>
+            <button class="sa-btn sa-btn-primary ui-action" id="jobCreateButton" type="submit">Create Job</button>
         </form>
         <div id="jobView"></div>
     </main>

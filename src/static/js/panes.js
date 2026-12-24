@@ -289,7 +289,7 @@ const paneController = {
       ? () => {
           const oldName = title.textContent;
           const input = document.createElement("input");
-          input.className = "session-rename-input";
+          input.className = "session-rename-input steering-inline-input";
           input.value = oldName;
           label.replaceWith(input);
           input.focus();

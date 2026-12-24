@@ -358,11 +358,10 @@ function filterArchivedEntries(query) {
         hit?.snippet &&
         !item.querySelector(".conversation-search-preview")
       ) {
-        const preview = document.createElement("div");
+        const preview = document.createElement("button");
+        preview.type = "button";
         preview.className = "conversation-search-preview";
         preview.title = hit.match + " — open matching entry";
-        preview.tabIndex = 0;
-        preview.setAttribute("role", "button");
         preview.setAttribute(
           "aria-label",
           "Open matching " + hit.match.toLowerCase(),
@@ -370,13 +369,6 @@ function filterArchivedEntries(query) {
         preview.onclick = (event) => {
           event.stopPropagation();
           openConversationSearchResult(item.dataset.session.slice(5));
-        };
-        preview.onkeydown = (event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            event.stopPropagation();
-            openConversationSearchResult(item.dataset.session.slice(5));
-          }
         };
         preview.dataset.snippet = hit.snippet;
         highlightSearchText(preview, hit.snippet, parsed.text);

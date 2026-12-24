@@ -57,7 +57,13 @@
     return result;
   }
   function button(text, handler, className = "") {
-    const element = node("button", text, "modal-close " + className);
+    const element = node(
+      "button",
+      text,
+      className === "icon-btn"
+        ? "icon-btn"
+        : "ui-action modal-close " + className,
+    );
     element.type = "button";
     element.addEventListener("click", async () => {
       const owner = active;
@@ -132,7 +138,11 @@
       "modal-field-title",
     );
     label.append(caption);
-    const input = node("input", undefined, "settings-input");
+    const input = node(
+      "input",
+      undefined,
+      type === "number" ? "settings-input" : "auth-card-input",
+    );
     input.type = type;
     input.name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     if (type === "number") input.id = caption.htmlFor = "repositoryDuration";
@@ -186,7 +196,7 @@
     const save = node(
       "button",
       title,
-      "modal-close repository-primary " + className,
+      "ui-action modal-close repository-primary " + className,
     );
     save.type = "submit";
     controls.append(
@@ -479,7 +489,7 @@
       async () => {
         await api("delete", { repository_id: repository.id });
       },
-      "sa-btn-danger",
+      "danger",
     );
   }
   function cloneProgress(repository, job) {
@@ -535,7 +545,6 @@
   }
   function iconButton(title, handler, remove = false) {
     const element = button("", handler, "icon-btn");
-    element.classList.remove("modal-close");
     element.classList.toggle("danger", remove);
     element.title = title;
     element.setAttribute("aria-label", title);
@@ -641,11 +650,11 @@
       fields.remove();
       render();
     });
-    cancel.className = "template-btn";
+    cancel.className = "ui-action cancel template-btn";
     const save = node(
       "button",
       repository ? "Save" : "Continue",
-      "auth-add-btn",
+      "ui-action auth-add-btn",
     );
     save.type = "submit";
     controls.append(cancel, save);
@@ -777,7 +786,7 @@
       );
     const addRow = node("div", undefined, "settings-add-row");
     const add = button("+ Add Repository", () => renderRepositoryEditor(null));
-    add.className = "auth-add-btn";
+    add.className = "ui-action auth-add-btn";
     addRow.append(add);
     area().append(addRow);
   }

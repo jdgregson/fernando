@@ -56,7 +56,7 @@ test("custom panel uses themed input and Select button, saving only confirmed va
   assert.equal(button.textContent, "Select");
   assert.ok(button.classList.contains("sa-btn"));
   assert.equal(doc.querySelector("input[type=range]"), null);
-  assert.ok(hex.classList.contains("settings-input"));
+  assert.ok(hex.classList.contains("auth-card-input"));
   assert.equal(hex.value, "#ffffff");
   hex.value = "#bad";
   hex.dispatchEvent(new win.Event("input"));

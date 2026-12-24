@@ -41,12 +41,12 @@
     </div>
     <section class="mcp-alert" id="mcpAlert" role="alert" aria-live="assertive" aria-atomic="true" hidden></section>
     <div class="task-bar" id="taskBar" style="display:none">
-        <div class="task-bar-head" onclick="toggleTaskBar()">
+        <button type="button" class="task-bar-head" aria-expanded="false" onclick="toggleTaskBar()">
             <span class="tb-arrow" id="tbArrow"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span>
             <span class="tb-title">Tasks</span>
             <span class="tb-count" id="tbCount"></span>
             <span class="tb-summary" id="tbSummary"></span>
-        </div>
+        </button>
         <div class="task-bar-panel" id="taskBarPanel">
             <div class="tb-desc" id="tbDesc"></div>
             <div class="tb-list" id="tbList"></div>
@@ -63,20 +63,21 @@
         <div class="input-row">
             <div class="textarea-wrap">
                 <label id="chat-message-label" for="chat-message" hidden>Chat message</label>
-                <textarea id="chat-message" name="chat-message" aria-labelledby="chat-message-label" placeholder="Message Fernando..." rows="1" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
+                <textarea id="chat-message" name="chat-message" aria-labelledby="chat-message-label" placeholder="Message Fernando..." rows="1" autocomplete="off" autocorrect="on" spellcheck="true" class="chat-composer"></textarea>
                 <div id="response-border" aria-hidden="true"></div>
                 <div id="slashMenu" style="display:none;position:absolute;bottom:100%;left:0;margin-bottom:4px;background:var(--ui-surface);border:1px solid #333a50;border-radius:6px;padding:4px 0;z-index:100;min-width:160px;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:13px;"></div>
-                <div class="attach-btn" id="attachBtn" onclick="togglePlusMenu(event)"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/></svg>
+                <div class="attachment-menu">
+                    <button type="button" class="attach-btn" id="attachBtn" aria-label="Add" aria-expanded="false" onclick="togglePlusMenu(event)"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
                     <div class="plus-menu" id="plusMenu">
-                        <div class="plus-menu-item" onclick="event.stopPropagation(); openPromptModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>Prompt</div>
-                        <div class="plus-menu-item" onclick="plusMenuAttach()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>File or image</div>
-                        <div class="plus-menu-item" onclick="plusMenuTool()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>Tool call</div>
+                        <button type="button" class="plus-menu-item" onclick="event.stopPropagation(); openPromptModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>Prompt</button>
+                        <button type="button" class="plus-menu-item" onclick="plusMenuAttach()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>File or image</button>
+                        <button type="button" class="plus-menu-item" onclick="plusMenuTool()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>Tool call</button>
                     </div>
                 </div>
                 <input type="file" id="fileInput" multiple style="display:none" onchange="handleFiles(this.files)">
             </div>
-            <button type="button" id="queueSendBtn" disabled aria-hidden="true" aria-label="Queue message" title="Queue message" onclick="sendMessage()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-            <button type="button" id="sendBtn" tabindex="-1" class="disabled" onclick="sendMessage()">Send</button>
+            <button type="button" id="queueSendBtn" disabled aria-hidden="true" aria-label="Queue message" title="Queue message" onclick="sendMessage()" class="ui-action queue-action"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+            <button type="button" id="sendBtn" tabindex="-1" class="disabled ui-action send-action" onclick="sendMessage()">Send</button>
         </div>
     </form>
 
@@ -88,8 +89,8 @@
                 <div class="tool-exec-params" id="turnFields"></div>
                 <div id="turnError" role="alert" hidden></div>
                 <div class="tool-exec-footer">
-                    <button type="button" class="tool-exec-back" id="turnCancel">Cancel</button>
-                    <button type="button" class="tool-exec-run" id="turnSave" disabled>Save</button>
+                    <button type="button" class="tool-exec-back ui-action cancel" id="turnCancel">Cancel</button>
+                    <button type="button" class="tool-exec-run ui-action" id="turnSave" disabled>Save</button>
                 </div>
             </div>
         </div>
@@ -98,27 +99,27 @@
         <div class="tool-modal" onclick="event.stopPropagation()">
             <div class="tool-modal-header">
                 <span class="tool-modal-title" id="promptModalTitle">Prompt Library</span>
-                <span class="tool-modal-close" role="button" tabindex="0" aria-label="Close prompt library" onclick="closePromptModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closePromptModal()}"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></span>
+                <button type="button" class="tool-modal-close icon-btn" aria-label="Close prompt library" onclick="closePromptModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closePromptModal()}"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
             </div>
             <div class="tool-modal-body">
                 <div id="promptPickerView">
-                    <input type="text" class="tool-search" id="promptSearch" placeholder="Search prompts..." aria-label="Search prompts" oninput="renderPrompts()">
+                    <input type="text" class="tool-search auth-card-input" id="promptSearch" placeholder="Search prompts..." aria-label="Search prompts" oninput="renderPrompts()">
                     <div class="tool-list" id="promptList"></div>
                     <div class="tool-exec-footer">
-                        <button type="button" class="tool-exec-back" onclick="closePromptModal()">Cancel</button>
-                        <button type="button" class="tool-exec-run" onclick="showPromptEditor()">Add prompt</button>
+                        <button type="button" class="tool-exec-back ui-action cancel" onclick="closePromptModal()">Cancel</button>
+                        <button type="button" class="tool-exec-run ui-action" onclick="showPromptEditor()">Add prompt</button>
                     </div>
                 </div>
                 <div id="promptEditorView" hidden>
                     <div class="tool-exec-params">
                         <label for="promptTitle">Title <span class="param-optional">Optional</span></label>
-                        <input type="text" id="promptTitle" maxlength="200">
+                        <input type="text" id="promptTitle" maxlength="200" class="auth-card-input">
                         <label for="promptText">Prompt</label>
-                        <textarea id="promptText" rows="8" maxlength="100000" oninput="document.getElementById('promptSaveBtn').disabled=!this.value.trim()"></textarea>
+                        <textarea id="promptText" rows="8" maxlength="100000" oninput="document.getElementById('promptSaveBtn').disabled=!this.value.trim()" class="auth-card-input"></textarea>
                     </div>
                     <div class="tool-exec-footer">
-                        <button type="button" class="tool-exec-back" onclick="showPromptPicker()">Back</button>
-                        <button type="button" class="tool-exec-run" id="promptSaveBtn" onclick="savePrompt()" disabled>Save</button>
+                        <button type="button" class="tool-exec-back ui-action cancel" onclick="showPromptPicker()">Back</button>
+                        <button type="button" class="tool-exec-run ui-action" id="promptSaveBtn" onclick="savePrompt()" disabled>Save</button>
                     </div>
                 </div>
                 <div class="tool-exec-desc" id="promptStatus" role="status">&nbsp;</div>
@@ -130,11 +131,11 @@
         <div class="tool-modal" onclick="event.stopPropagation()">
             <div class="tool-modal-header">
                 <span class="tool-modal-title" id="toolModalTitle">Run Tool</span>
-                <span class="tool-modal-close" onclick="closeToolModal()"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></span>
+                <button type="button" class="tool-modal-close icon-btn" onclick="closeToolModal()" aria-label="Close"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
             </div>
             <div class="tool-modal-body" id="toolModalBody">
                 <div id="toolPickerView">
-                    <input type="text" class="tool-search" id="toolSearch" placeholder="Search tools..." oninput="filterTools()" autocapitalize="off" autocorrect="off" spellcheck="true">
+                    <input type="text" class="tool-search auth-card-input" id="toolSearch" placeholder="Search tools..." oninput="filterTools()" autocapitalize="off" autocorrect="off" spellcheck="true">
                     <div class="tool-list" id="toolList"></div>
                 </div>
                 <div id="toolExecView" style="display:none">
@@ -148,9 +149,9 @@
                         </div>
                     </div>
                     <div class="tool-exec-footer">
-                        <button type="button" class="tool-exec-back" onclick="showToolPicker()">Back</button>
-                        <button type="button" class="tool-exec-run" id="toolRunBtn" onclick="runSelectedTool()">Run</button>
-                        <button type="button" class="tool-exec-attach" id="toolAttachBtn" onclick="attachToolResult()" style="display:none">Attach to message</button>
+                        <button type="button" class="tool-exec-back ui-action cancel" onclick="showToolPicker()">Back</button>
+                        <button type="button" class="tool-exec-run ui-action" id="toolRunBtn" onclick="runSelectedTool()">Run</button>
+                        <button type="button" class="tool-exec-attach ui-action" id="toolAttachBtn" onclick="attachToolResult()" style="display:none">Attach to message</button>
                     </div>
                 </div>
             </div>
@@ -503,14 +504,13 @@
         const statsEl = document.getElementById('headerStats');
         statsEl.innerHTML = '';
         
-        const clickable = document.createElement('span');
+        const clickable = document.createElement('button');
         clickable.className = 'stats-clickable';
         clickable.appendChild(document.createTextNode(parts.join(' · ')));
         if (sessionTotalCost > 0 && window._sessionProvider?.capabilities.cost) {
             clickable.appendChild(document.createTextNode(' · '));
             const costSpan = document.createElement('span');
-            costSpan.style.fontStyle = 'italic';
-            costSpan.style.color = 'rgb(160, 48, 48)';
+            costSpan.className = 'stats-cost';
             costSpan.textContent = '$' + sessionTotalCost.toFixed(2);
             clickable.appendChild(costSpan);
         }
@@ -538,8 +538,9 @@
             const title = document.createElement('span');
             title.className = 'session-meta-title';
             title.textContent = 'Session Info';
-            const close = document.createElement('span');
-            close.className = 'session-meta-close';
+            const close = document.createElement('button');
+            close.className = 'icon-btn session-meta-close';
+            close.setAttribute('aria-label', 'Close');
             close.innerHTML = '<svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
             close.onclick = () => overlay.classList.remove('open');
             header.appendChild(title);
@@ -676,7 +677,7 @@
         const modelLabel = document.createElement('span');
         modelLabel.className = 'session-meta-label';
         modelLabel.textContent = 'Model';
-        const modelValue = document.createElement('span');
+        const modelValue = document.createElement('button');
         modelValue.className = 'session-meta-value clickable';
         modelValue.textContent = model;
         modelValue.onclick = () => {
@@ -756,7 +757,7 @@
         const labelEl = document.createElement('span');
         labelEl.className = 'session-meta-label';
         labelEl.textContent = label;
-        const valueEl = document.createElement('span');
+        const valueEl = document.createElement(onClick ? 'button' : 'span');
         valueEl.className = 'session-meta-value';
         valueEl.textContent = value || '-';
         if (onClick) {
@@ -824,7 +825,7 @@
         const statusEl = document.getElementById('statusText');
         if (ago > 90 && isWorking) {
             statusEl.innerHTML = `Stalled (${ago}s no data, proc=${data.proc_alive ? 'alive' : 'dead'}) ` +
-                `<a href="#" onclick="forceUnstick();return false" style="color:#f44747;text-decoration:underline">Force restart</a>`;
+                `<button type="button" class="ui-action danger" onclick="forceUnstick()">Force restart</button>`;
         }
     });
 
@@ -955,7 +956,7 @@
             }
             if (isRunning && !cancelBtn) {
                 const btn = document.createElement('button');
-                btn.className = 'pw-cancel';
+                btn.className = 'pw-cancel ui-action danger';
                 btn.textContent = 'Cancel';
                 btn.onclick = () => cancelPipeline(pid);
                 widget.appendChild(btn);
@@ -983,18 +984,18 @@
                 const barClass = status === 'running' ? 'pw-bar pw-bar-running' : 'pw-bar';
                 let barStyle = `width:${barWidth}`;
                 if (status === 'failed') barStyle += ';background:#552929d1';
-                html += `<div class="pw-step ${status}" data-status="${status}"${styleAttr}><div class="pw-step-header" onclick="togglePwStep('${pid}',${i})"><span class="${barClass}" style="${barStyle}"></span><span class="${arrowCls}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span><span class="pw-icon">${iconWrap}</span><span class="pw-label">${DOMPurify.sanitize(steps[i])}</span><span class="pw-duration">${duration}</span></div>`;
+                html += `<div class="pw-step ${status}" data-status="${status}"${styleAttr}><button type="button" class="pw-step-header" aria-expanded="${Boolean(expanded)}" onclick="togglePwStep('${pid}',${i})"><span class="${barClass}" style="${barStyle}"></span><span class="${arrowCls}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 4 10 8 6 12"/></svg></span><span class="pw-icon">${iconWrap}</span><span class="pw-label">${DOMPurify.sanitize(steps[i])}</span><span class="pw-duration">${duration}</span></button>`;
                 if (expanded && commands[i]) {
                     const stdout = r ? (r.stdout || '') : '';
                     const stderr = r ? (r.stderr || '') : '';
                     const output = (stderr ? (stdout + '\n' + stderr).trim() : stdout.trim()) || '(no output)';
-                    html += `<div class="pw-detail"><div class="pw-tabs"><div class="pw-tab active" onclick="event.stopPropagation();pwTabSwitch(this,0)">Input</div><div class="pw-tab" onclick="event.stopPropagation();pwTabSwitch(this,1)">Output</div></div><div class="pw-panel active">${DOMPurify.sanitize(commands[i])}</div><div class="pw-panel">${DOMPurify.sanitize(output)}</div></div>`;
+                    html += `<div class="pw-detail"><div class="pw-tabs"><button type="button" class="sa-tab pw-tab active" onclick="event.stopPropagation();pwTabSwitch(this,0)">Input</button><button type="button" class="sa-tab pw-tab" onclick="event.stopPropagation();pwTabSwitch(this,1)">Output</button></div><div class="pw-panel active">${DOMPurify.sanitize(commands[i])}</div><div class="pw-panel">${DOMPurify.sanitize(output)}</div></div>`;
                 }
                 html += `</div>`;
             }
             const isRunning = running >= 0 && results.length < steps.length;
             if (isRunning) {
-                html += `<button class="pw-cancel" onclick="cancelPipeline('${pid}')">Cancel</button>`;
+                html += `<button class="pw-cancel ui-action danger" onclick="cancelPipeline('${pid}')">Cancel</button>`;
             }
             const prevHeight = _isReplay ? 0 : widget.offsetHeight;
             widget.innerHTML = html;
@@ -1051,6 +1052,7 @@
         widget._expanded[index] = !widget._expanded[index];
         const step = widget.querySelectorAll('.pw-step')[index];
         if (!step) return;
+        step.querySelector('.pw-step-header').setAttribute('aria-expanded', String(widget._expanded[index]));
         const arrow = step.querySelector('.pw-arrow');
         if (widget._expanded[index]) {
             if (arrow) arrow.classList.add('open');
@@ -1063,11 +1065,11 @@
             const output = stderr ? (stdout + '\n' + stderr).trim() : stdout.trim();
             const tabs = document.createElement('div');
             tabs.className = 'pw-tabs';
-            const tabIn = document.createElement('div');
-            tabIn.className = 'pw-tab active';
+            const tabIn = document.createElement('button');
+            tabIn.className = 'sa-tab pw-tab active';
             tabIn.textContent = 'Input';
-            const tabOut = document.createElement('div');
-            tabOut.className = 'pw-tab';
+            const tabOut = document.createElement('button');
+            tabOut.className = 'sa-tab pw-tab';
             tabOut.textContent = 'Output';
             tabs.appendChild(tabIn);
             tabs.appendChild(tabOut);
@@ -1264,6 +1266,7 @@
             turnError.hidden = true;
             turnFields.replaceChildren(...blocks.map(block => {
                 const input = document.createElement('textarea');
+                input.className = 'auth-card-input';
                 input.rows = 10;
                 input.setAttribute('aria-label', block.tab || title);
                 const original = msgType === 'user' ? block.promptText : block._rawMarkdown;
@@ -1565,8 +1568,9 @@
         currentContentDiv = null;
         const wrap = document.createElement('div');
         wrap.className = 'thinking-block';
-        const header = document.createElement('div');
+        const header = document.createElement('button');
         header.className = 'thinking-header';
+        header.setAttribute('aria-expanded', 'true');
         const arrow = document.createElement('span');
         arrow.className = 'thinking-arrow';
         arrow.textContent = '▼';
@@ -1579,6 +1583,7 @@
         body.className = 'thinking-body';
         header.addEventListener('click', () => {
             const hidden = body.style.display === 'none';
+            header.setAttribute('aria-expanded', String(hidden));
             body.style.display = hidden ? '' : 'none';
             arrow.textContent = hidden ? '▼' : '▶';
         });
@@ -1601,6 +1606,7 @@
     function closeThought() {
         if (currentThoughtBody) {
             currentThoughtBody.style.display = 'none';
+            currentThoughtBody.previousElementSibling.setAttribute('aria-expanded', 'false');
             if (currentThoughtArrow) currentThoughtArrow.textContent = '▶';
         }
         currentThoughtBody = null;
@@ -1692,8 +1698,8 @@
         const div = document.createElement('div');
         div.className = 'tool-call';
 
-        const header = document.createElement('div');
-        header.className = 'tool-call-header';
+        const header = document.createElement('button');
+        header.className = 'tool-call-header'; header.setAttribute('aria-expanded', 'false');
 
         const arrow = document.createElement('span');
         arrow.className = 'arrow';
@@ -1718,14 +1724,14 @@
 
         const tabs = document.createElement('div');
         tabs.className = 'tc-tabs';
-        const tabIn = document.createElement('div');
-        tabIn.className = 'tc-tab active';
+        const tabIn = document.createElement('button');
+        tabIn.className = 'sa-tab tc-tab active';
         tabIn.textContent = 'Input';
-        const tabOut = document.createElement('div');
-        tabOut.className = 'tc-tab';
+        const tabOut = document.createElement('button');
+        tabOut.className = 'sa-tab tc-tab';
         tabOut.textContent = 'Output';
-        const jsonToggle = document.createElement('div');
-        jsonToggle.className = 'tc-json-toggle';
+        const jsonToggle = document.createElement('button');
+        jsonToggle.className = 'sa-tab tc-json-toggle';
         jsonToggle.textContent = 'JSON';
         jsonToggle.title = 'Toggle raw JSON view';
         tabs.appendChild(tabIn);
@@ -1816,7 +1822,7 @@
 
         header.addEventListener('click', () => {
             arrow.classList.toggle('open');
-            body.classList.toggle('open');
+            header.setAttribute('aria-expanded', String(body.classList.toggle('open')));
         });
 
         div.appendChild(header);
@@ -2127,17 +2133,17 @@
 
             const bar = document.createElement('div');
             bar.className = 'canvas-bar';
-            const tabR = document.createElement('span');
-            tabR.className = 'canvas-tab active';
+            const tabR = document.createElement('button');
+            tabR.className = 'sa-tab canvas-tab active';
             tabR.textContent = isStl ? 'STL Preview' : 'Rendered';
             bar.append(tabR);
 
             if (!isStl) {
-                const tabC = document.createElement('span');
-                tabC.className = 'canvas-tab';
+                const tabC = document.createElement('button');
+                tabC.className = 'sa-tab canvas-tab';
                 tabC.textContent = 'Code';
-                const copyBtn = document.createElement('span');
-                copyBtn.className = 'canvas-copy';
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'canvas-copy ui-action';
                 copyBtn.textContent = 'Copy';
                 copyBtn.onclick = () => { navigator.clipboard.writeText(src); copyBtn.textContent = 'Copied!'; setTimeout(() => copyBtn.textContent = 'Copy', 1500); };
                 bar.append(tabC, copyBtn);
@@ -2177,20 +2183,20 @@
 
     function showModelModal(models, currentModel) {
         const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center';
+        overlay.className = 'modal open';
         const modal = document.createElement('div');
-        modal.style.cssText = 'background:var(--ui-surface);border:1px solid var(--ui-divider);border-radius:8px;padding:16px;min-width:260px;max-width:90vw;max-height:80vh;overflow-y:auto';
+        modal.className = 'modal-content';
         const title = document.createElement('div');
-        title.style.cssText = 'color:#c0caf5;font-size:14px;font-weight:600;margin-bottom:12px';
+        title.className = 'modal-header';
         title.textContent = 'Switch Model';
         modal.appendChild(title);
         for (const m of models) {
-            const btn = document.createElement('div');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'context-menu-item';
             const isCurrent = m === currentModel;
-            btn.style.cssText = 'padding:10px 12px;margin:4px 0;border-radius:6px;cursor:pointer;font-size:13px;color:' + (isCurrent ? '#7aa2f7' : '#a9b1d6') + ';background:' + (isCurrent ? '#283457' : 'transparent');
-            btn.textContent = (isCurrent ? '→ ' : '  ') + m;
-            btn.onmouseenter = () => { if (!isCurrent) btn.style.background = '#24283b'; };
-            btn.onmouseleave = () => { if (!isCurrent) btn.style.background = 'transparent'; };
+            btn.setAttribute('aria-pressed', String(isCurrent));
+            btn.textContent = m;
             btn.onclick = () => {
                 overlay.remove();
                 if (!isCurrent) {
@@ -2467,8 +2473,8 @@
             const full = code.textContent;
             code._fullText = full;
             code.textContent = truncated;
-            const toggle = document.createElement('div');
-            toggle.style.cssText = 'color:#569cd6;cursor:pointer;font-size:12px;margin-top:4px;font-family:sans-serif';
+            const toggle = document.createElement('button');
+            toggle.className = 'ui-action code-expand';
             toggle.textContent = '▶ Show all ' + lines.length + ' lines';
             let expanded = false;
             toggle.onclick = () => {
@@ -2577,8 +2583,8 @@
                 }
                 const div = document.createElement('div');
                 div.className = 'tool-call';
-                const header = document.createElement('div');
-                header.className = 'tool-call-header';
+                const header = document.createElement('button');
+                header.className = 'tool-call-header'; header.setAttribute('aria-expanded', 'false');
                 const arrow = document.createElement('span');
                 arrow.className = 'arrow';
                 arrow.textContent = '▶';
@@ -2595,14 +2601,14 @@
                 tcBody.className = 'tool-call-body';
                 const tabs = document.createElement('div');
                 tabs.className = 'tc-tabs';
-                const tabIn = document.createElement('div');
-                tabIn.className = 'tc-tab' + (inputText ? ' active' : '');
+                const tabIn = document.createElement('button');
+                tabIn.className = 'sa-tab tc-tab' + (inputText ? ' active' : '');
                 tabIn.textContent = 'Input';
-                const tabOut = document.createElement('div');
-                tabOut.className = 'tc-tab' + (inputText ? '' : ' active');
+                const tabOut = document.createElement('button');
+                tabOut.className = 'sa-tab tc-tab' + (inputText ? '' : ' active');
                 tabOut.textContent = 'Output';
-                const jsonToggle = document.createElement('div');
-                jsonToggle.className = 'tc-json-toggle';
+                const jsonToggle = document.createElement('button');
+                jsonToggle.className = 'sa-tab tc-json-toggle';
                 jsonToggle.textContent = 'JSON';
                 tabs.appendChild(tabIn);
                 tabs.appendChild(tabOut);
@@ -2664,7 +2670,7 @@
                 });
                 tabIn.addEventListener('click', (e) => { e.stopPropagation(); tabIn.classList.add('active'); tabOut.classList.remove('active'); panelIn.classList.add('active'); panelOut.classList.remove('active'); jsonToggle.classList.toggle('active', jsonMode.input); });
                 tabOut.addEventListener('click', (e) => { e.stopPropagation(); tabOut.classList.add('active'); tabIn.classList.remove('active'); panelOut.classList.add('active'); panelIn.classList.remove('active'); jsonToggle.classList.toggle('active', jsonMode.output); });
-                header.addEventListener('click', () => { arrow.classList.toggle('open'); tcBody.classList.toggle('open'); });
+                header.addEventListener('click', () => { arrow.classList.toggle('open'); header.setAttribute('aria-expanded', String(tcBody.classList.toggle('open'))); });
                 tcBody.appendChild(tabs);
                 tcBody.appendChild(panelIn);
                 tcBody.appendChild(panelOut);
@@ -2728,14 +2734,16 @@
         addMsgContextMenu(label, currentTurnIndex, 'user');
         messagePins.register(el, 'user', currentTurnIndex);
         if (collapsed) {
-            const preview = document.createElement('span');
-            preview.style.cssText = 'color:#888;cursor:pointer';
+            const preview = document.createElement('button');
+            preview.className = 'ui-action';
+            preview.setAttribute('aria-expanded', 'false');
             const lines = text.split('\n').length;
             preview.textContent = '▶ Context message (' + lines + ' lines)';
             const full = document.createElement('div');
             full.style.display = 'none';
             full.textContent = text;
             preview.onclick = () => {
+                preview.setAttribute('aria-expanded', String(full.style.display === 'none'));
                 if (full.style.display === 'none') {
                     full.style.display = 'block';
                     preview.textContent = '▼ Context message (' + lines + ' lines)';
@@ -2775,8 +2783,14 @@
 
     function addSystemMessage(text, extraClass) {
         splitAssistantSegment();
-        const el = document.createElement('div');
-        el.className = 'msg system' + (extraClass ? ' ' + extraClass : '');
+        let el;
+        if (extraClass === 'continuation') {
+            el = document.createElement('button');
+            el.className = 'msg system continuation';
+        } else {
+            el = document.createElement('div');
+            el.className = 'msg system' + (extraClass ? ' ' + extraClass : '');
+        }
         let prefix = '⟳ ';
         if (extraClass === 'continuation') prefix = '⟳ Continuation: ';
         else if (extraClass === 'fork-boundary') prefix = '';
@@ -2817,8 +2831,9 @@
         const title = document.createElement('span');
         title.className = 'continuation-modal-title';
         title.textContent = modalTitle;
-        const closeBtn = document.createElement('span');
-        closeBtn.className = 'continuation-modal-close';
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'icon-btn continuation-modal-close';
+        closeBtn.setAttribute('aria-label', 'Close');
         closeBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
         closeBtn.onclick = () => overlay.remove();
         header.appendChild(title);
@@ -2834,6 +2849,7 @@
             for (const action of actions) {
                 const button = document.createElement('button');
                 button.type = 'button';
+                button.className = 'ui-action';
                 button.textContent = action.label;
                 button.onclick = () => action.run(overlay, controls);
                 controls.appendChild(button);
@@ -2886,20 +2902,12 @@
     function addScheduledResume(row) {
         const existing = Array.from(document.querySelectorAll('[data-resume-id]'))
             .find(element => element.dataset.resumeId === row.id);
-        const element = existing || document.createElement('div');
+        const element = existing || document.createElement('button');
         element.className = 'msg system continuation scheduled-resume';
         element.dataset.resumeId = row.id;
         element.resumeSchedule = row;
         element.textContent = resumeStatus(row) + ' · ' + resumeTime(row) + ' · ' + row.reason;
-        element.tabIndex = 0;
-        element.setAttribute('role', 'button');
         element.onclick = () => showResumeModal(element);
-        element.onkeydown = event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                showResumeModal(element);
-            }
-        };
         if (!existing) {
             splitAssistantSegment();
             document.getElementById('messages').appendChild(element);
@@ -2974,7 +2982,7 @@
 
     function addAgentMessage(fromSession, text, ts) {
         splitAssistantSegment();
-        const el = document.createElement('div');
+        const el = document.createElement('button');
         el.className = 'msg agent-message';
         if (ts) el.dataset.ts = ts;
         el.textContent = '⬡ Agent ' + fromSession + ': ' + text;
@@ -2997,8 +3005,9 @@
         const title = document.createElement('span');
         title.className = 'continuation-modal-title';
         title.textContent = 'Agent Message from ' + fromSession;
-        const closeBtn = document.createElement('span');
-        closeBtn.className = 'continuation-modal-close';
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'icon-btn continuation-modal-close';
+        closeBtn.setAttribute('aria-label', 'Close');
         closeBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>';
         closeBtn.onclick = () => overlay.remove();
         header.appendChild(title);
@@ -3350,6 +3359,7 @@
         const open = !bar.classList.contains('open');
         localStorage.setItem(TB_KEY, open ? '1' : '0');
         bar.classList.toggle('open', open);
+        bar.querySelector('.task-bar-head').setAttribute('aria-expanded', String(open));
     }
     window.toggleTaskBar = toggleTaskBar;
 
@@ -3386,6 +3396,7 @@
         if (taskGroups.length === 0) { bar.style.display = 'none'; return; }
         bar.style.display = 'block';
         bar.classList.toggle('open', isTaskBarOpen());
+        bar.querySelector('.task-bar-head').setAttribute('aria-expanded', String(isTaskBarOpen()));
         const allTasks = taskGroups.reduce((a, g) => a.concat(g.tasks), []);
         const total = allTasks.length;
         const done = allTasks.filter(t => t.completed).length;
@@ -3741,7 +3752,7 @@
         const matches = slashCommands.filter(c => c.cmd.startsWith(filter));
         if (!matches.length || filter === '') { menu.style.display = 'none'; slashIdx = -1; return; }
         menu.innerHTML = matches.map((c, i) =>
-            `<div class="slash-item${i === slashIdx ? ' active' : ''}" data-cmd="${c.cmd}" style="padding:6px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:12px;${i === slashIdx ? 'background:#2a2f45;' : ''}" onmousedown="completeSlash('${c.cmd}')"><span style="color:#e0e0e0">${c.cmd}</span><span style="color:#666;font-size:12px">${c.desc}</span></div>`
+            `<button type="button" class="context-menu-item slash-item" data-cmd="${c.cmd}" aria-pressed="${i === slashIdx}" onmousedown="event.preventDefault()" onclick="completeSlash('${c.cmd}')"><span>${c.cmd}</span><span class="command-description">${c.desc}</span></button>`
         ).join('');
         menu.style.display = 'block';
     }
@@ -3789,7 +3800,7 @@
                 slashIdx = e.key === 'ArrowDown'
                     ? Math.min(slashIdx + 1, items.length - 1)
                     : Math.max(slashIdx - 1, 0);
-                items.forEach((el, i) => { el.style.background = i === slashIdx ? '#2a2f45' : ''; });
+                items.forEach((el, i) => el.setAttribute('aria-pressed', String(i === slashIdx)));
                 return;
             }
             if ((e.key === 'Tab' || e.key === 'Enter') && slashIdx >= 0) {
@@ -3898,7 +3909,7 @@
     function renderAttached() {
         const container = document.getElementById('attachedFiles');
         let html = attachedFiles.map((f, i) =>
-            `<span class="attached-file"><span class="name">${escapeHtml(f.name)}</span><span class="remove" data-idx="${i}"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></span></span>`
+            `<span class="attached-file"><span class="name">${escapeHtml(f.name)}</span><button type="button" class="icon-btn danger remove" aria-label="Remove attachment" data-idx="${i}"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button></span>`
         ).join('');
         container.innerHTML = html;
         const chips = container.querySelectorAll('.attached-file');
@@ -4022,12 +4033,16 @@
     function togglePlusMenu(e) {
         e.stopPropagation();
         const menu = document.getElementById('plusMenu');
-        menu.classList.toggle('open');
-        if (menu.classList.contains('open')) {
+        const open = menu.classList.toggle('open');
+        document.getElementById('attachBtn').setAttribute('aria-expanded', String(open));
+        if (open) {
             document.addEventListener('click', _closePlusMenu, { once: true });
         }
     }
-    function _closePlusMenu() { document.getElementById('plusMenu').classList.remove('open'); }
+    function _closePlusMenu() {
+        document.getElementById('plusMenu').classList.remove('open');
+        document.getElementById('attachBtn').setAttribute('aria-expanded', 'false');
+    }
     function plusMenuAttach() {
         _closePlusMenu();
         document.getElementById('fileInput').click();
@@ -4098,8 +4113,9 @@
             }
             const section = document.createElement('div');
             section.className = 'tool-server-section';
-            const header = document.createElement('div');
+            const header = document.createElement('button');
             header.className = 'tool-server-header';
+            header.setAttribute('aria-expanded', 'false');
             header.innerHTML = '<span class="tool-server-arrow">▶</span><span class="tool-server-name">' + escapeHtml(server) + '</span>';
             const body = document.createElement('div');
             body.className = 'tool-server-body';
@@ -4108,6 +4124,7 @@
             header.addEventListener('click', () => {
                 const open = body.style.display !== 'none';
                 body.style.display = open ? 'none' : '';
+                header.setAttribute('aria-expanded', String(!open));
                 header.querySelector('.tool-server-arrow').classList.toggle('open', !open);
                 if (open) _mcpExpandedServers.delete(server);
                 else _mcpExpandedServers.add(server);
@@ -4119,6 +4136,7 @@
             list.appendChild(section);
 
             if ((q && _mcpToolsByServer[server]) || _mcpExpandedServers.has(server) || _mcpToolErrors[server]) {
+                header.setAttribute('aria-expanded', 'true');
                 body.style.display = '';
                 header.querySelector('.tool-server-arrow').classList.add('open');
                 loadServerTools(server, body, q);
@@ -4137,10 +4155,10 @@
         let tools = _mcpToolsByServer[server] || [];
         if (filter) tools = tools.filter(t => t.name.toLowerCase().includes(filter) || t.description.toLowerCase().includes(filter));
         for (const t of tools) {
-            const item = document.createElement('div');
+            const item = document.createElement('button');
             item.className = 'tool-list-item';
-            item.innerHTML = '<div class="tl-name">' + escapeHtml(t.name) + '</div>' +
-                (t.description ? '<div class="tl-desc">' + escapeHtml(t.description) + '</div>' : '');
+            item.innerHTML = '<span class="tl-name">' + escapeHtml(t.name) + '</span>' +
+                (t.description ? '<span class="tl-desc">' + escapeHtml(t.description) + '</span>' : '');
             item.addEventListener('click', () => selectTool(t));
             container.appendChild(item);
         }
@@ -4175,6 +4193,7 @@
             paramsDiv.appendChild(lbl);
             if (prop.type === 'string' && (prop.description || '').length > 80) {
                 const ta = document.createElement('textarea');
+                ta.className = 'auth-card-input';
                 ta.id = 'tp_' + name;
                 ta.placeholder = prop.description || '';
                 ta.autocapitalize = 'off';
@@ -4183,7 +4202,7 @@
             } else if (prop.enum) {
                 const sel = document.createElement('select');
                 sel.id = 'tp_' + name;
-                sel.style.cssText = 'width:100%;padding:6px 10px;border-radius:4px;border:1px solid var(--ui-divider);background:var(--ui-field);color:#c0caf5;font-size:12px;outline:none';
+                sel.className = 'settings-select';
                 if (!required.includes(name)) { const opt = document.createElement('option'); opt.value = ''; opt.textContent = '(none)'; sel.appendChild(opt); }
                 for (const v of prop.enum) { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; sel.appendChild(opt); }
                 paramsDiv.appendChild(sel);
@@ -4191,6 +4210,7 @@
                 const inp = document.createElement('input');
                 inp.id = 'tp_' + name;
                 inp.type = prop.type === 'integer' || prop.type === 'number' ? 'number' : 'text';
+                inp.className = inp.type === 'number' ? 'settings-input' : 'auth-card-input';
                 inp.placeholder = prop.description || '';
                 inp.autocapitalize = 'off';
                 inp.spellcheck = true;

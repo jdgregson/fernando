@@ -1429,9 +1429,8 @@ def notes_proxy(notebook, path):
 <script src="/static/js/notes-idb.js"></script>
 <script src="/static/js/fake-idb-persist.js"></script>"""
             focus_script = '<script src="/static/js/pane-bridge.js" data-activate-on="click"></script>'
-            breadcrumb_script = (
-                """<script src="/static/js/notes-breadcrumbs.js"></script>"""
-            )
+            breadcrumb_script = """<script src="/static/js/notes-controls.js"></script>
+<script src="/static/js/notes-breadcrumbs.js"></script>"""
             toc_refresh_script = """<script src="/static/js/notes-toc.js"></script>"""
             graph_btn_script = """<script src="/static/js/notes-graph.js"></script>
 <script src="/static/js/notes-layout.js"></script>
@@ -1441,7 +1440,6 @@ def notes_proxy(notebook, path):
 *::-webkit-scrollbar-track { background: transparent !important; }
 *::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.3) !important; border-radius: 3px !important; }
 *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.5) !important; }
-#f-graph-btn.f-active { background: #3465a3; border-radius: 4px; }
 #sb-main { overflow: hidden !important; }
 #sb-main .sb-panel { flex: 1 1 50% !important; min-width: 0 !important; }
 #sb-main #sb-editor { flex: 1 1 50% !important; min-width: 0 !important; overflow: hidden !important; --editor-width: 100% !important; }

@@ -1,5 +1,30 @@
 const messages = document.querySelector(".messages");
 CopyControls.observe(messages);
+const reply = messages.querySelector(".assistant");
+const actions = reply.querySelector(".msg-actions-button");
+const contextMenu = document.querySelector(".msg-context-menu");
+const pin = contextMenu.querySelector("button");
+const pins = new ChatPins({
+  messages,
+  navigation: document.querySelector(".pin-navigation"),
+  save(key, enabled, done) {
+    pins.receive(enabled ? [key] : []);
+    pin.textContent = enabled ? "Unpin message" : "Pin message";
+    done();
+  },
+  pauseFollowing() {},
+  bottom() {
+    messages.scrollTop = messages.scrollHeight;
+  },
+});
+pins.register(reply, "assistant", 1);
+pin.onclick = () => pins.toggle(reply);
+function setActions(open) {
+  contextMenu.hidden = !open;
+  actions.setAttribute("aria-expanded", String(open));
+  contextMenu.style.top = actions.getBoundingClientRect().bottom + "px";
+  contextMenu.style.right = "12px";
+}
 const tool = document.querySelector(".tool-call-header");
 tool.onclick = () => {
   const expanded = document
@@ -25,12 +50,16 @@ function setMenu(open) {
   attach.setAttribute("aria-expanded", String(open));
 }
 document.onclick = (event) => {
+  setActions(actions.contains(event.target) && contextMenu.hidden);
   const option = event.target.closest(".plus-menu-item");
   if (option) statusLabel.textContent = `Selected: ${option.textContent}`;
   setMenu(attach.contains(event.target) && !menu.classList.contains("open"));
 };
 document.onkeydown = (event) => {
-  if (event.key === "Escape") setMenu(false);
+  if (event.key === "Escape") {
+    setMenu(false);
+    setActions(false);
+  }
   if (
     event.target.matches('[role="button"]') &&
     ["Enter", " "].includes(event.key)
@@ -70,6 +99,23 @@ send.onclick = () => {
   update();
 };
 queue.onclick = () => {
+  const text = field.value;
+  const row = document
+    .querySelector("#sample-queue")
+    .content.firstElementChild.cloneNode(true);
+  const preview = row.querySelector(".queued-agent-preview");
+  preview.textContent = "Queued · You: " + text;
+  preview.onclick = () => {
+    statusLabel.textContent = text;
+  };
+  row.querySelector(".queued-agent-edit").onclick = () => {
+    field.value = text;
+    row.remove();
+    field.focus();
+    update();
+  };
+  row.querySelector(".queued-agent-remove").onclick = () => row.remove();
+  document.querySelector(".queued-messages").append(row);
   field.value = "";
   statusLabel.textContent = "Message queued";
   update();

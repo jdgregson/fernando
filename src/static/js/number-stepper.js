@@ -20,6 +20,7 @@ function bindNumberStepper(field) {
   function button(direction, action, path) {
     const control = document.createElement("button");
     control.type = "button";
+    control.className = "step-control";
     control.dataset.step = direction;
     control.setAttribute("aria-label", `${action} ${name}`);
     control.setAttribute("aria-controls", field.id);

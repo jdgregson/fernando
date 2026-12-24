@@ -187,9 +187,8 @@ function appendChatIdRow(menu, sessionKey) {
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
-  copyBtn.className = "context-menu-copy-btn";
-  copyBtn.style.cssText =
-    "background:none;border:none;padding:2px;cursor:pointer;display:flex;align-items:center;color:#666;";
+  copyBtn.className = "context-menu-copy-btn icon-btn";
+  copyBtn.setAttribute("aria-label", "Copy chat ID");
   copyBtn.innerHTML =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
   copyBtn.title = "Copy chat ID";

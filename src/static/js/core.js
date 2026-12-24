@@ -233,7 +233,7 @@ function showAlert(message) {
   return new Promise((resolve) => {
     document.getElementById("alertMessage").textContent = message;
     document.getElementById("alertButtons").innerHTML =
-      '<button onclick="closeAlert()">OK</button>';
+      '<button onclick="closeAlert()" class="ui-action">OK</button>';
     document.getElementById("alertModal").classList.add("open");
     window.alertResolve = resolve;
   });
@@ -244,7 +244,7 @@ function showConfirm(message, accept = "OK", decline = "Cancel") {
     document.getElementById("alertMessage").textContent = message;
     const buttons = document.getElementById("alertButtons");
     buttons.innerHTML =
-      '<button class="cancel" onclick="closeAlert(false)"></button><button onclick="closeAlert(true)"></button>';
+      '<button class="cancel ui-action" onclick="closeAlert(false)"></button><button onclick="closeAlert(true)" class="ui-action"></button>';
     buttons.firstElementChild.textContent = decline;
     buttons.lastElementChild.textContent = accept;
     document.getElementById("alertModal").classList.add("open");

@@ -36,10 +36,10 @@ function updateScheduleInput() {
   const container = document.getElementById("scheduleInputContainer");
   if (type === "at") {
     container.innerHTML =
-      '<input type="time" id="scheduleTime" class="sa-input" style="margin-top:8px">';
+      '<input type="time" id="scheduleTime" class="sa-input auth-card-input" style="margin-top:8px">';
   } else if (type === "every") {
     container.innerHTML = `
-            <select id="scheduleInterval" class="sa-input" style="margin-top:8px">
+            <select id="scheduleInterval" class="sa-input settings-select" style="margin-top:8px">
                 <option value="minute">Every minute</option>
                 <option value="5 minutes">Every 5 minutes</option>
                 <option value="10 minutes">Every 10 minutes</option>
@@ -87,9 +87,9 @@ socket.on("subagents_list", (data) => {
             ${s.schedule ? `<div class="sa-schedule"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M12 10v4M9 2h6M12 2v4M18 8l2-2"/></svg> ${escapeHtml(s.schedule)}</div>` : ""}
             ${s.current_step ? `<div class="sa-meta">${escapeHtml(s.current_step)}</div>` : ""}
             <div class="sa-actions">
-                <button class="sa-btn" onclick="viewSubagent('${escapeHtml(s.task_id)}')">View</button>
-                <button class="sa-btn" onclick="terminateSubagent('${escapeHtml(s.task_id)}')">Terminate</button>
-                <button class="sa-btn sa-btn-danger" onclick="deleteSubagent('${escapeHtml(s.task_id)}')">Delete</button>
+                <button class="sa-btn ui-action" onclick="viewSubagent('${escapeHtml(s.task_id)}')">View</button>
+                <button class="sa-btn ui-action" onclick="terminateSubagent('${escapeHtml(s.task_id)}')">Terminate</button>
+                <button class="sa-btn sa-btn-danger ui-action danger" onclick="deleteSubagent('${escapeHtml(s.task_id)}')">Delete</button>
             </div>
         </div>`;
     })
@@ -170,7 +170,7 @@ socket.on("subagent_status", (data) => {
     .join("");
   document.getElementById("alertMessage").innerHTML = sections;
   document.getElementById("alertButtons").innerHTML =
-    '<button onclick="closeAlert()">Close</button>';
+    '<button onclick="closeAlert()" class="ui-action cancel">Close</button>';
   document.getElementById("alertModal").classList.add("open");
 });
 
@@ -208,7 +208,7 @@ socket.on("at_jobs", (data) => {
                 <span class="sa-id">Job ${escapeHtml(String(job.job_id))}</span>
                 <span class="sa-status scheduled">${escapeHtml(job.scheduled_time)}</span>
             </div>
-            <div class="sa-actions"><button class="sa-btn sa-btn-danger" onclick="removeAtJob('${escapeHtml(String(job.job_id))}')">Remove</button></div>
+            <div class="sa-actions"><button class="sa-btn sa-btn-danger ui-action danger" onclick="removeAtJob('${escapeHtml(String(job.job_id))}')">Remove</button></div>
         </div>`,
     )
     .join("");
@@ -229,7 +229,7 @@ socket.on("cron_jobs", (data) => {
                 <span class="sa-status scheduled">${escapeHtml(job.cron_time)}</span>
             </div>
             <div class="sa-meta" style="overflow-wrap:break-word">${escapeHtml(job.command)}</div>
-            ${job.task_id ? `<div class="sa-actions"><button class="sa-btn sa-btn-danger" onclick="removeCronJob('${escapeHtml(job.task_id)}')">Remove</button></div>` : ""}
+            ${job.task_id ? `<div class="sa-actions"><button class="sa-btn sa-btn-danger ui-action danger" onclick="removeCronJob('${escapeHtml(job.task_id)}')">Remove</button></div>` : ""}
         </div>`,
     )
     .join("");

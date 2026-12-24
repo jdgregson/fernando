@@ -933,7 +933,7 @@ function startGroupRename(groupId, nameSpan) {
   const oldName = nameSpan.textContent;
   const input = document.createElement("input");
   input.value = oldName;
-  input.className = "group-rename-input";
+  input.className = "group-rename-input steering-inline-input";
   nameSpan.replaceWith(input);
   input.focus();
   input.select();
@@ -1201,6 +1201,7 @@ function showGroupContextMenu(groupId, x, y, sessionCount, archived = false) {
   autoArchiveLabel.onclick = (event) => event.stopPropagation();
   const autoArchiveCheckbox = document.createElement("input");
   autoArchiveCheckbox.type = "checkbox";
+  autoArchiveCheckbox.className = "ui-checkbox";
   autoArchiveCheckbox.checked =
     _cachedGroups.find((group) => group.id === groupId)
       ?.auto_archive_sleeping_chats === true;
@@ -1587,7 +1588,8 @@ function updateSessionList(sessions, chatSessions, data) {
     fragment.appendChild(ungroupedEl);
   }
 
-  const newGroupBtn = document.createElement("div");
+  const newGroupBtn = document.createElement("button");
+  newGroupBtn.type = "button";
   newGroupBtn.className = "new-group-btn";
   newGroupBtn.innerHTML =
     '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="5" y1="1" x2="5" y2="9"/><line x1="1" y1="5" x2="9" y2="5"/></svg> New Group';

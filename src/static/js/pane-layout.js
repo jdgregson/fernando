@@ -71,6 +71,7 @@ const paneLayout = {
     for (const [label, path, action] of actions) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "pane-control";
       button.title = label;
       button.setAttribute("aria-label", label);
       button.dataset.layoutAction = action;

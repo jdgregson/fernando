@@ -161,6 +161,12 @@ quota.data = {
   ],
 };
 quota.render();
+const quotaPreview = createOpenAIUsage(
+  document.querySelector(".quota-preview"),
+  null,
+);
+quotaPreview.data = quota.data;
+quotaPreview.render();
 quota.destroy();
 
 const sampleLogs = {
@@ -338,6 +344,41 @@ function dismissDialog() {
   document.querySelector("body > .open").classList.remove("open");
   catalog.inert = false;
   opener.focus({ preventScroll: true });
+}
+
+const targetGroup = document.querySelector(".group-target");
+targetGroup.onchange = () =>
+  targetGroup.style.setProperty("--target-group-color", targetGroup.value);
+targetGroup.onchange();
+const detailsSample = document.querySelector("#chat-disclosures");
+for (const header of detailsSample.querySelectorAll("[aria-expanded]")) {
+  header.onclick = () => {
+    const expanded = header.getAttribute("aria-expanded") !== "true";
+    header.setAttribute("aria-expanded", String(expanded));
+    if (header.matches(".stats-clickable")) {
+      detailsSample.querySelector(".session-meta-section").hidden = !expanded;
+    } else if (header.matches(".task-bar-head")) {
+      header.parentElement.classList.toggle("open", expanded);
+    } else {
+      header.nextElementSibling.hidden = !expanded;
+      if (header.matches(".thinking-header"))
+        header.querySelector(".thinking-arrow").textContent = expanded
+          ? "▼"
+          : "▶";
+      else
+        header
+          .querySelector(".tool-server-arrow")
+          .classList.toggle("open", expanded);
+    }
+  };
+}
+for (const choice of detailsSample.querySelectorAll(
+  ".tool-list-item, .session-meta-value, .msg",
+)) {
+  choice.onclick = () => {
+    detailsSample.querySelector("output").textContent =
+      `Selected: ${choice.firstChild.textContent}`;
+  };
 }
 
 function openDialog(id, trigger) {
@@ -733,6 +774,23 @@ document.querySelector(".restore-btn").onclick = () => {
 };
 
 const rail = document.querySelector("#sidebar-items");
+for (const action of rail.querySelectorAll(
+  ".conversation-search-preview, .new-group-btn",
+)) {
+  action.onclick = () =>
+    (rail.querySelector("output").textContent = action.textContent.trim());
+}
+const healthIndicator = document.querySelector(".health-indicator");
+healthIndicator.onclick = () => {
+  const status = healthIndicator.classList.contains("warning")
+    ? "unhealthy"
+    : healthIndicator.classList.contains("unhealthy")
+      ? "healthy"
+      : "warning";
+  healthIndicator.classList.toggle("warning", status === "warning");
+  healthIndicator.classList.toggle("unhealthy", status === "unhealthy");
+  healthIndicator.title = `System ${status}`;
+};
 for (const control of rail.querySelectorAll('[role="button"]'))
   bindSidebarButton(control);
 const group = rail.querySelector(".group-wrapper");
@@ -764,11 +822,20 @@ for (const row of rail.querySelectorAll(".group-header, .session-item")) {
 }
 const dot = rail.querySelector(".group-color-dot");
 const customColor = document.querySelector("#custom-color .sample");
+const terminalSample = document.querySelector("#terminal-controls");
+terminalSample.addEventListener("click", (event) => {
+  if (event.target.matches(".terminal-key"))
+    terminalSample.querySelector("output").textContent =
+      event.target.textContent;
+});
+terminalSample.addEventListener("input", (event) => {
+  terminalSample.querySelector("output").textContent = event.target.value;
+});
 const chatPreview = document.querySelector("#chat-controls iframe");
 function themePreview() {
   const color = group.style.getPropertyValue("--group-color");
   chatPreview.style.borderColor = color;
-  if (chatPreview.contentDocument)
+  if (chatPreview.contentDocument?.getElementById("chatHeader"))
     themeChatPane(chatPreview.contentDocument, color, true);
 }
 chatPreview.addEventListener("load", themePreview);

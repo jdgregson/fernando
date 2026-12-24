@@ -4,7 +4,7 @@
   dialog.className = "image-viewer";
   dialog.setAttribute("aria-label", "Image viewer");
   dialog.innerHTML =
-    '<div class="image-viewer-toolbar"><button type="button" data-action="out" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12"/></svg></button><button type="button" data-action="in" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12M10 4v12"/></svg></button><button type="button" data-action="fit">Fit</button><button type="button" data-action="actual" aria-label="Actual size">1:1</button><span class="image-viewer-zoom" aria-live="polite"></span><button type="button" data-action="close" aria-label="Close image viewer"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><div class="image-viewer-stage"><img alt="" draggable="false"></div>';
+    '<div class="image-viewer-toolbar"><button type="button" data-action="out" aria-label="Zoom out" class="image-control"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12"/></svg></button><button type="button" data-action="in" aria-label="Zoom in" class="image-control"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h12M10 4v12"/></svg></button><button type="button" data-action="fit" class="image-control">Fit</button><button type="button" data-action="actual" aria-label="Actual size" class="image-control">1:1</button><span class="image-viewer-zoom" aria-live="polite"></span><button type="button" data-action="close" aria-label="Close image viewer" class="image-control"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><div class="image-viewer-stage"><img alt="" draggable="false"></div>';
   document.body.appendChild(dialog);
   const stage = dialog.querySelector(".image-viewer-stage");
   const image = stage.querySelector("img");
@@ -99,6 +99,7 @@
       ? [root]
       : root.querySelectorAll?.("img") || [];
     for (const img of images) {
+      img.classList.add("image-trigger");
       img.tabIndex = 0;
       img.setAttribute("role", "button");
       img.setAttribute(
@@ -128,7 +129,7 @@
     .querySelector('[data-action="close"]')
     .insertAdjacentHTML(
       "beforebegin",
-      '<button type="button" data-action="download" title="Download" aria-label="Download image"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg></button>',
+      '<button type="button" data-action="download" title="Download" aria-label="Download image" class="image-control"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg></button>',
     );
   dialog
     .querySelector(".image-viewer-toolbar")

@@ -115,7 +115,8 @@ assert.ok(
     .querySelector(".continuation-modal-body")
     .textContent.includes("Inspect the job"),
 );
-let buttons = overlay.querySelectorAll("button");
+assert.equal(overlay.querySelectorAll("button")[0]["aria-label"], "Close");
+let buttons = overlay.querySelectorAll(".ui-action");
 assert.deepEqual(
   buttons.map((button) => button.textContent),
   ["Resume now", "Cancel"],
@@ -130,12 +131,12 @@ assert.ok(message.textContent.startsWith("Scheduled to resume"));
 sandbox.addScheduledResume({ ...row, status: "canceled" });
 assert.equal(messages.children.length, 1);
 assert.ok(message.textContent.startsWith("Resume canceled"));
-assert.equal(body.children.at(-1).querySelectorAll("button").length, 0);
+assert.equal(body.children.at(-1).querySelectorAll(".ui-action").length, 0);
 body.children.at(-1).remove();
 sandbox.addScheduledResume({ ...row, status: "queued" });
 message.onclick();
 overlay = body.children.at(-1);
-overlay.querySelectorAll("button")[0].onclick();
+overlay.querySelectorAll(".ui-action")[0].onclick();
 assert.equal(requests[1][1].action, "resume_now");
 requests[1][2](new Error("timeout"));
 assert.ok(
@@ -143,13 +144,13 @@ assert.ok(
     .querySelector(".continuation-modal-body")
     .textContent.includes("No confirmation received"),
 );
-assert.equal(overlay.querySelectorAll("button")[0].disabled, false);
+assert.equal(overlay.querySelectorAll(".ui-action")[0].disabled, false);
 sandbox.addScheduledResume({
   ...row,
   status: "failed",
   error: "Could not wake",
 });
-assert.equal(overlay.querySelectorAll("button").length, 0);
+assert.equal(overlay.querySelectorAll(".ui-action").length, 0);
 assert.ok(
   overlay
     .querySelector(".continuation-modal-body")
@@ -159,7 +160,7 @@ assert.equal(messages.children.length, 1);
 overlay.remove();
 sandbox.addScheduledResume({ ...row, session_id: "other-chat" });
 message.onclick();
-assert.equal(body.children.at(-1).querySelectorAll("button").length, 0);
+assert.equal(body.children.at(-1).querySelectorAll(".ui-action").length, 0);
 console.log(
   "Scheduled resume rows, modal controls, live updates, safe text, and failure states passed",
 );

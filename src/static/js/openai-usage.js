@@ -141,7 +141,7 @@ function createOpenAIUsage(
       title.textContent = "OpenAI Usage";
       const close = document.createElement("button");
       close.type = "button";
-      close.className = "quota-modal-close";
+      close.className = "icon-btn quota-modal-close";
       close.setAttribute("aria-label", "Close OpenAI usage");
       close.innerHTML =
         '<svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m1 1 8 8M9 1l-8 8"/></svg>';

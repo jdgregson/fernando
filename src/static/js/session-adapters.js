@@ -344,9 +344,10 @@ async function requestChatArchive(key) {
       ["Archive all", "all"],
     ]) {
       const button = document.createElement("button");
+      button.className = "ui-action";
       button.textContent = label;
-      if (value === null) button.className = "cancel archive-cancel";
-      if (value === "all") button.className = "danger";
+      if (value === null) button.classList.add("cancel", "archive-cancel");
+      if (value === "all") button.classList.add("danger");
       button.onclick = () => closeAlert(value);
       buttons.appendChild(button);
     }

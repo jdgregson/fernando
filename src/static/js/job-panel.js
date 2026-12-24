@@ -142,7 +142,7 @@ function node(tag, className, content) {
 }
 
 function button(label, action) {
-  const element = node("button", "sa-btn", label);
+  const element = node("button", "ui-action sa-btn", label);
   element.type = "button";
   element.onclick = async () => {
     element.disabled = true;
@@ -170,7 +170,7 @@ function field(parent, label, value) {
 function details(label, key) {
   const element = node("details", "subagent-card");
   element.dataset.key = key;
-  element.append(node("summary", "sa-id sa-meta", label));
+  element.append(node("summary", "ui-summary", label));
   return element;
 }
 
@@ -185,7 +185,7 @@ async function operator(action, data = {}) {
 
 function answerForm(parent, label, submit) {
   const form = node("form", "sa-detail-section");
-  const input = node("textarea", "sa-input sa-textarea");
+  const input = node("textarea", "auth-card-input sa-input sa-textarea");
   input.required = true;
   input.dataset.draft = parent.dataset.key + ":" + label;
   input.value =

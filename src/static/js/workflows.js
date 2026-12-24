@@ -63,8 +63,8 @@ socket.on("workflow_rules", (data) => {
             <div class="wf-match">${matchParts.join(" · ") || "any"}</div>
             ${r.expires_at ? `<div class="wf-meta">expires: ${new Date(r.expires_at).toLocaleString()}</div>` : ""}
             <div class="wf-actions">
-                <button class="wf-btn" onclick="toggleWorkflowRule('${escapeHtml(r.id)}', ${!r.enabled})">${r.enabled ? "Disable" : "Enable"}</button>
-                <button class="wf-btn wf-btn-danger" onclick="deleteWorkflowRule('${escapeHtml(r.id)}')">Delete</button>
+                <button class="wf-btn ui-action" onclick="toggleWorkflowRule('${escapeHtml(r.id)}', ${!r.enabled})">${r.enabled ? "Disable" : "Enable"}</button>
+                <button class="wf-btn wf-btn-danger ui-action danger" onclick="deleteWorkflowRule('${escapeHtml(r.id)}')">Delete</button>
             </div>
         </div>`;
     })
@@ -159,25 +159,25 @@ socket.on("workflow_meta_policy", (data) => {
   el.innerHTML = `
         <div class="wf-policy-field">
             <label>Allowed actions for agent rules</label>
-            <input type="text" id="mpActions" class="wf-input" value="${(p.allowed_actions || []).join(", ")}">
+            <input type="text" id="mpActions" class="wf-input auth-card-input" value="${(p.allowed_actions || []).join(", ")}">
         </div>
         <div class="wf-policy-field">
             <label>Allowed domains for agent rules</label>
-            <input type="text" id="mpDomains" class="wf-input" value="${(p.allowed_domains || []).join(", ")}">
+            <input type="text" id="mpDomains" class="wf-input auth-card-input" value="${(p.allowed_domains || []).join(", ")}">
         </div>
         <div class="wf-policy-field">
             <label for="mpTtl">Max TTL (hours) for agent rules</label>
-            <input type="number" id="mpTtl" class="wf-input" value="${p.max_ttl_hours || 72}">
+            <input type="number" id="mpTtl" class="wf-input settings-input" value="${p.max_ttl_hours || 72}">
         </div>
         <div class="wf-policy-field">
             <label for="mpMaxRules">Max active agent rules</label>
-            <input type="number" id="mpMaxRules" class="wf-input" value="${p.max_active_agent_rules || 10}">
+            <input type="number" id="mpMaxRules" class="wf-input settings-input" value="${p.max_active_agent_rules || 10}">
         </div>
         <div class="wf-checkbox-row">
-            <input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""}>
+            <input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""} class="ui-checkbox">
             <label for="mpFireOnce">Require fire_once for agent rules</label>
         </div>
-        <button class="wf-btn wf-btn-primary" onclick="saveMetaPolicy()">Save Policy</button>
+        <button class="wf-btn wf-btn-primary ui-action" onclick="saveMetaPolicy()">Save Policy</button>
     `;
   bindNumberStepper(document.getElementById("mpTtl"));
   bindNumberStepper(document.getElementById("mpMaxRules"));

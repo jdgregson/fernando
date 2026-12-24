@@ -98,42 +98,42 @@ function updateTriggerFields() {
     trigger.innerHTML = `
             <div class="modal-field">
                 <label for="autoSource">Source</label>
-                <select id="autoSource" class="sa-input"><option value="microsoft365">Microsoft 365 Inbox</option></select>
+                <select id="autoSource" class="sa-input settings-select"><option value="microsoft365">Microsoft 365 Inbox</option></select>
             </div>
             <div class="modal-field">
                 <label for="autoFrom">From (email or domain)</label>
-                <input type="text" id="autoFrom" class="sa-input">
+                <input type="text" id="autoFrom" class="sa-input auth-card-input">
             </div>
             <div class="modal-field">
                 <label for="autoSubject">Subject contains <span>(optional)</span></label>
-                <input type="text" id="autoSubject" class="sa-input">
+                <input type="text" id="autoSubject" class="sa-input auth-card-input">
             </div>
             <div class="modal-field">
                 <label for="autoBody">Body contains <span>(optional)</span></label>
-                <input type="text" id="autoBody" class="sa-input">
+                <input type="text" id="autoBody" class="sa-input auth-card-input">
             </div>`;
     action.innerHTML = `
             <div class="modal-heading"><h3>Message handling</h3></div>
             <div class="modal-field">
                 <label for="autoPurpose">Purpose</label>
-                <input type="text" id="autoPurpose" class="sa-input" placeholder="e.g. Summarize GitHub PR notifications">
+                <input type="text" id="autoPurpose" class="sa-input auth-card-input" placeholder="e.g. Summarize GitHub PR notifications">
             </div>
             <div class="modal-field">
                 <label for="autoAction">Action</label>
-                <select id="autoAction" class="sa-input">
+                <select id="autoAction" class="sa-input settings-select">
                     <option value="dispatch">Dispatch (notify agent to read email)</option>
                     <option value="summary">Summary (metadata only)</option>
                     <option value="drop">Drop</option>
                 </select>
             </div>
-            <label><input type="checkbox" id="autoFireOnce">Fire once</label>
+            <label><input type="checkbox" id="autoFireOnce" class="ui-checkbox">Fire once</label>
             <div class="modal-field">
-                <label><input type="checkbox" id="autoChatTargeting" aria-describedby="autoTargetHelp">Allow subject chat targeting</label>
+                <label><input type="checkbox" id="autoChatTargeting" aria-describedby="autoTargetHelp" class="ui-checkbox">Allow subject chat targeting</label>
                 <p id="autoTargetHelp">Matching senders can route subjects containing [chat:1234abcd] to any existing chat whose ID they know. Busy chats queue messages. The rule must match; the token does not bypass rules.</p>
             </div>
             <div class="modal-field">
                 <label for="autoBackend">Agent account</label>
-                <select id="autoBackend" class="sa-input"></select>
+                <select id="autoBackend" class="sa-input settings-select"></select>
             </div>`;
     const accounts = document.getElementById("autoBackend");
     accounts.replaceChildren(new Option("Subagents default", ""));
@@ -159,7 +159,7 @@ function updateTriggerFields() {
             <div class="modal-heading"><h3>Instructions</h3></div>
             <div class="modal-field">
                 <label for="autoTask">Task</label>
-                <textarea id="autoTask" class="sa-input" rows="4"></textarea>
+                <textarea id="autoTask" class="sa-input auth-card-input" rows="4"></textarea>
             </div>`;
     if (type === "schedule") {
       trigger.insertAdjacentHTML(
@@ -167,7 +167,7 @@ function updateTriggerFields() {
         `
             <div class="modal-field">
                 <label for="autoSchedType">Schedule type</label>
-                <select id="autoSchedType" class="sa-input" onchange="updateSchedInput()">
+                <select id="autoSchedType" class="sa-input settings-select" onchange="updateSchedInput()">
                     <option value="at">At specific time</option>
                     <option value="every">Recurring</option>
                 </select>
@@ -181,7 +181,7 @@ function updateTriggerFields() {
         `
             <div class="modal-field">
                 <label for="autoContext">Context file <span>(optional)</span></label>
-                <input type="text" id="autoContext" class="sa-input">
+                <input type="text" id="autoContext" class="sa-input auth-card-input">
             </div>`,
       );
     }
@@ -193,9 +193,9 @@ function updateSchedInput() {
   const c = document.getElementById("autoSchedFields");
   if (type === "at") {
     c.innerHTML =
-      '<label for="autoSchedTime">Start time</label><input type="time" id="autoSchedTime" class="sa-input">';
+      '<label for="autoSchedTime">Start time</label><input type="time" id="autoSchedTime" class="sa-input auth-card-input">';
   } else {
-    c.innerHTML = `<label for="autoSchedInterval">Interval</label><select id="autoSchedInterval" class="sa-input">
+    c.innerHTML = `<label for="autoSchedInterval">Interval</label><select id="autoSchedInterval" class="sa-input settings-select">
             <option value="minute">Every minute</option>
             <option value="5 minutes">Every 5 minutes</option>
             <option value="15 minutes">Every 15 minutes</option>
@@ -310,7 +310,7 @@ socket.on("subagent_status", (data) => {
       ])}
     </div></div>`;
   document.getElementById("alertButtons").innerHTML =
-    '<button onclick="closeAlert()">Close</button>';
+    '<button onclick="closeAlert()" class="ui-action cancel">Close</button>';
   document.getElementById("alertModal").classList.add("open");
 });
 
@@ -352,23 +352,23 @@ socket.on("automation_meta_policy", (data) => {
             <div class="modal-field">
               <span class="modal-field-title" id="mpActions">Allowed actions</span>
               <div class="auto-check-group" role="group" aria-labelledby="mpActions">
-                <label><input type="checkbox" id="mpActionDispatch" ${actions.includes("dispatch") ? "checked" : ""}>Dispatch</label>
-                <label><input type="checkbox" id="mpActionSummary" ${actions.includes("summary") ? "checked" : ""}>Summary</label>
+                <label><input type="checkbox" id="mpActionDispatch" ${actions.includes("dispatch") ? "checked" : ""} class="ui-checkbox">Dispatch</label>
+                <label><input type="checkbox" id="mpActionSummary" ${actions.includes("summary") ? "checked" : ""} class="ui-checkbox">Summary</label>
               </div>
             </div>
             <div class="modal-field" id="autoDomainField"></div>
             <div class="modal-field">
               <label for="mpTtl">Maximum TTL (hours)</label>
-              <input type="number" id="mpTtl" class="sa-input" value="${Number(p.max_ttl_hours || 72)}">
+              <input type="number" id="mpTtl" class="sa-input settings-input" value="${Number(p.max_ttl_hours || 72)}">
             </div>
             <div class="modal-field">
               <label for="mpMaxRules">Maximum active rules</label>
-              <input type="number" id="mpMaxRules" class="sa-input" value="${Number(p.max_active_agent_rules || 10)}">
+              <input type="number" id="mpMaxRules" class="sa-input settings-input" value="${Number(p.max_active_agent_rules || 10)}">
             </div>
-            <label><input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""}>Require agent rules to fire only once</label>
+            <label><input type="checkbox" id="mpFireOnce" ${p.require_fire_once_for_agent ? "checked" : ""} class="ui-checkbox">Require agent rules to fire only once</label>
           </div>
         </div>
-        <div class="modal-actions"><button class="sa-btn" onclick="saveMetaPolicy()">Save policy</button></div>
+        <div class="modal-actions"><button class="sa-btn ui-action" onclick="saveMetaPolicy()">Save policy</button></div>
     `;
   bindNumberStepper(document.getElementById("mpTtl"));
   bindNumberStepper(document.getElementById("mpMaxRules"));

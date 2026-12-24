@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="css/ui.css">
   <script defer src="js/chat-header.js"></script>
   <script defer src="js/copy-controls.js"></script>
+  <script defer src="js/chat-pins.js"></script>
   <script defer src="js/ui-chat.js"></script>
 </head>
 <body>
@@ -14,36 +15,46 @@
   <div class="messages-viewport">
     <div class="messages">
       <div class="msg assistant">
-        <div class="msg-label">Fernando</div>
+        <div class="msg-label">Fernando<button type="button" class="msg-actions-button" aria-label="Message actions" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
         <div class="markdown-table-copy" data-table-markdown="| File | Size |%0A|---|---|%0A| Notes.md | 3 KB |%0A| Preview.svg | 12 KB |">
           <table><thead><tr><th>File</th><th>Size</th></tr></thead><tbody><tr><td>Notes.md</td><td>3 KB</td></tr><tr><td>Preview.svg</td><td>12 KB</td></tr></tbody></table>
         </div>
         <div class="tool-call">
-          <div class="tool-call-header" tabindex="0" role="button" aria-expanded="false"><span class="arrow"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2l4 3-4 3"/></svg></span><span class="tool-name">Read file</span><span class="tool-duration">0.2s</span><span class="tool-status completed">Completed</span></div>
+          <button type="button" class="tool-call-header" aria-expanded="false"><span class="arrow"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2l4 3-4 3"/></svg></span><span class="tool-name">Read file</span><span class="tool-duration">0.2s</span><span class="tool-status completed">Completed</span></button>
           <div class="tool-call-body">
-            <div class="tc-tabs"><span class="tc-tab active" role="button" tabindex="0">Input</span><span class="tc-tab" role="button" tabindex="0">Output</span></div>
+            <div class="tc-tabs"><button type="button" class="sa-tab tc-tab active">Input</button><button type="button" class="sa-tab tc-tab">Output</button></div>
             <div class="tc-panel active">Notes.md</div>
             <div class="tc-panel">Review the new layout.</div>
           </div>
         </div>
       </div>
     </div>
+    <nav class="pin-navigation" aria-label="Message navigation"></nav>
   </div>
+  <div class="msg-context-menu" hidden><button class="msg-context-item">Pin message</button></div>
   <form class="input-area" id="chat-composer" autocomplete="off">
+    <div class="queued-messages" aria-label="Queued messages"></div>
+    <template id="sample-queue">
+      <div class="queued-agent-message">
+        <button type="button" class="queued-agent-preview"></button>
+        <button type="button" class="queued-agent-edit" aria-label="Edit queued message"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-13 13H3v-5zM13 6l5 5"/></svg></button>
+        <button type="button" class="queued-agent-remove" aria-label="Delete queued message"><svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1L9 9M9 1L1 9"/></svg></button>
+      </div>
+    </template>
     <div class="input-row">
       <div class="textarea-wrap">
-        <textarea id="chat-message" aria-label="Sample message" placeholder="Message Fernando..." rows="1"></textarea>
+        <textarea id="chat-message" aria-label="Sample message" placeholder="Message Fernando..." rows="1" class="chat-composer"></textarea>
         <div id="response-border" aria-hidden="true"></div>
-        <div class="attach-btn" id="attachBtn" tabindex="0" role="button" aria-label="Add" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+        <div class="attachment-menu">
+          <button type="button" class="attach-btn" id="attachBtn" aria-label="Add" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg></button>
           <div class="plus-menu">
             <button type="button" class="plus-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M8 13h8M8 17h6"/></svg>Prompt</button>
             <button type="button" class="plus-menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>File or image</button>
           </div>
         </div>
       </div>
-      <button type="button" id="queueSendBtn" disabled aria-label="Queue message"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      <button type="button" id="sendBtn">Send</button>
+      <button type="button" id="queueSendBtn" disabled aria-label="Queue message" class="ui-action queue-action"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <button type="button" id="sendBtn" class="ui-action send-action">Send</button>
     </div>
   </form>
 </body>

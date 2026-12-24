@@ -184,6 +184,7 @@
     const buttons = ["Recording", "Model frames"].map((label, index) => {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "sa-tab";
       button.textContent = label;
       button.id = id + "-tab-" + index;
       button.setAttribute("role", "tab");

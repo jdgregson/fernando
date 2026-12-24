@@ -44,23 +44,23 @@
     </script>
     <div class="top-bar">
         <div class="top-bar-left">
-            <button class="sidebar-toggle" onclick="toggleSidebar()"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+            <button class="sidebar-toggle pane-control" onclick="toggleSidebar()"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
             <span class="top-bar-title">Fernando</span>
             <span id="workingAgentCount" title="Number of agents running: unavailable" aria-label="Number of agents running: unavailable" style="font-size:10px; line-height:1; font-variant-numeric:tabular-nums; cursor: pointer; margin-left: 10px; margin-top: 2px; color: #3c77c2;">?</span>
-            <span id="healthDot" title="System healthy" onclick="openHealthModal()" class="health-indicator">●</span>
+            <button type="button" id="healthDot" title="System healthy" onclick="openHealthModal()" class="health-indicator">●</button>
             <span id="gitDirtyDot" class="git-indicator" title="Uncommitted changes" style="display:none">●</span>
         </div>
         <div class="top-bar-actions">
-            <button id="kbdBtn" onclick="toggleKasmKeyboard(); this.blur()" aria-label="Toggle keyboard" title="Toggle keyboard"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg></button>
-            <button id="resizeBtn" onclick="doFit(); this.blur()">⤢</button>
+            <button id="kbdBtn" onclick="toggleKasmKeyboard(); this.blur()" aria-label="Toggle keyboard" title="Toggle keyboard" class="pane-control"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg></button>
+            <button id="resizeBtn" onclick="doFit(); this.blur()" class="pane-control">⤢</button>
             <span id="workspaceLayoutActions" class="pane-layout-controls" aria-label="Pane layout"></span>
-            <button id="settingsBtn" onclick="openSettings()">&#8203;<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1.08 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.08z"/></svg></button>
+            <button id="settingsBtn" onclick="openSettings()" class="pane-control">&#8203;<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1.08 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.08z"/></svg></button>
         </div>
     </div>
     <div class="content-wrapper">
         <div class="sidebar" id="sidebar">
             <div class="sidebar-header">Fernando</div>
-            <div id="archiveSubagentFilter" hidden><label class="auth-card-checkbox-row session-item"><input type="checkbox" id="includeArchivedSubagents" checked onchange="filterArchivedEntries(document.getElementById('archiveSearch').value.trim())"><span class="session-name">Include subagents</span></label></div>
+            <div id="archiveSubagentFilter" hidden><label class="auth-card-checkbox-row session-item"><input type="checkbox" id="includeArchivedSubagents" checked onchange="filterArchivedEntries(document.getElementById('archiveSearch').value.trim())" class="ui-checkbox"><span class="session-name">Include subagents</span></label></div>
             <div class="session-list" id="sessionList">
                 <div class="session-item" data-session="desktop">
                     <span class="session-name">Desktop</span>
@@ -75,17 +75,17 @@
             </div>
             <div class="sidebar-fade"></div>
             <div id="conversationSearch" class="conversation-search">
-                <div class="conversation-search-field"><input type="text" id="archiveSearch" class="archive-search" maxlength="500" placeholder="Search active conversations…" aria-label="Search conversations" oninput="filterArchived()" onkeydown="if(event.key === 'Escape') clearConversationSearch()"><button id="clearConversationSearch" onclick="clearConversationSearch()" aria-label="Clear conversation search" title="Clear search (Escape)" hidden><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 2 8 8M10 2l-8 8"/></svg></button></div>
-                <button id="conversationSearchHelp" type="button" onclick="openConversationSearchHelp()" aria-label="Search operators" title="Search operators"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v2"/></svg></button>
+                <div class="conversation-search-field"><input type="text" id="archiveSearch" class="archive-search" maxlength="500" placeholder="Search active conversations…" aria-label="Search conversations" oninput="filterArchived()" onkeydown="if(event.key === 'Escape') clearConversationSearch()"><button id="clearConversationSearch" onclick="clearConversationSearch()" aria-label="Clear conversation search" title="Clear search (Escape)" hidden class="search-control search-clear"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 2 8 8M10 2l-8 8"/></svg></button></div>
+                <button id="conversationSearchHelp" type="button" onclick="openConversationSearchHelp()" aria-label="Search operators" title="Search operators" class="search-control search-help"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v2"/></svg></button>
                 <div id="conversationSearchStatus" role="status" hidden></div>
             </div>
             <div class="archive-switch" id="archivedToggleBtn">
-                <span class="archive-switch-label active" id="switchLabelActive" onclick="switchToActive()">Active</span>
-                <span class="archive-switch-label" id="switchLabelArchived" onclick="switchToArchived()">Archived</span>
+                <button type="button" class="archive-switch-label active" id="switchLabelActive" onclick="switchToActive()">Active</button>
+                <button type="button" class="archive-switch-label" id="switchLabelArchived" onclick="switchToArchived()">Archived</button>
             </div>
             <div class="new-session">
-                <button onclick="openNewSessionModal()">New Session</button>
-                <button onclick="openAutomationPanel()">Automation</button>
+                <button onclick="openNewSessionModal()" class="ui-action">New Session</button>
+                <button onclick="openAutomationPanel()" class="ui-action">Automation</button>
             </div>
         </div>
         <div class="sidebar-overlay"></div>
@@ -149,7 +149,7 @@
                     <p>Click a content result to jump to its message or tool call. Use <strong>Previous</strong> and <strong>Next</strong> in the chat to move through matches. Tool panels and reasoning expand automatically.</p>
                     <p class="search-help-note">Searches use the selected <strong>Active</strong> or <strong>Archived</strong> list. Title-only results open the conversation normally.</p>
                 </section>
-                <button class="modal-close" id="conversationSearchHelpClose" onclick="closeConversationSearchHelp()">Close</button>
+                <button class="modal-close ui-action cancel" id="conversationSearchHelpClose" onclick="closeConversationSearchHelp()">Close</button>
             </div>
         </div>
     </div>
@@ -159,35 +159,35 @@
             <div class="modal-header">New Session</div>
             <div class="modal-body">
                 <div class="session-cards">
-                    <div class="session-card session-card-half" onclick="createSessionType('shell')">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2 4 6 8 2 12"/><line x1="8" y1="12" x2="14" y2="12"/></svg>Shell</div>
-                        <div class="session-card-desc">Standard bash shell</div>
-                    </div>
-                    <div class="session-card session-card-half" id="notebookCard" onclick="showNotebookPicker()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Notebook</div>
-                        <div class="session-card-desc">SilverBullet notes</div>
-                    </div>
-                    <div class="session-card session-card-half" onclick="createFileSession()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 5h7l2 3h9v12H3z"/></svg>Files</div>
-                        <div class="session-card-desc">Browse files and edit text</div>
-                    </div>
-                    <div class="session-card session-card-half" onclick="openJupyter()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.157 22.201A1.784 1.799 0 0 1 5.374 24a1.784 1.799 0 0 1-1.784-1.799 1.784 1.799 0 0 1 1.784-1.799 1.784 1.799 0 0 1 1.783 1.799zM20.582 1.427a1.415 1.427 0 0 1-1.415 1.428 1.415 1.427 0 0 1-1.416-1.428A1.415 1.427 0 0 1 19.167 0a1.415 1.427 0 0 1 1.415 1.427zM4.992 3.336A1.047 1.056 0 0 1 3.946 4.39a1.047 1.056 0 0 1-1.047-1.055A1.047 1.056 0 0 1 3.946 2.28a1.047 1.056 0 0 1 1.046 1.056zm7.336 1.517c3.769 0 7.06 1.38 8.768 3.424a9.363 9.363 0 0 0-3.393-4.547 9.238 9.238 0 0 0-5.377-1.728A9.238 9.238 0 0 0 6.95 3.73a9.363 9.363 0 0 0-3.394 4.547c1.713-2.04 5.004-3.424 8.772-3.424zm.001 13.295c-3.768 0-7.06-1.381-8.768-3.425a9.363 9.363 0 0 0 3.394 4.547A9.238 9.238 0 0 0 12.33 21a9.238 9.238 0 0 0 5.377-1.729 9.363 9.363 0 0 0 3.393-4.547c-1.712 2.044-5.003 3.425-8.772 3.425Z"/></svg>Jupyter</div>
-                        <div class="session-card-desc">Interactive Python notebooks</div>
-                    </div>
-                    <div class="session-card" onclick="createJobSession()">
-                        <div class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</div>
-                        <div class="session-card-desc">Tracked work with independent review</div>
-                    </div>
+                    <button type="button" class="session-card session-card-half" onclick="createSessionType('shell')">
+                        <span class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><polyline points="2 4 6 8 2 12"/><line x1="8" y1="12" x2="14" y2="12"/></svg>Shell</span>
+                        <span class="session-card-desc">Standard bash shell</span>
+                    </button>
+                    <button type="button" class="session-card session-card-half" id="notebookCard" onclick="showNotebookPicker()">
+                        <span class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Notebook</span>
+                        <span class="session-card-desc">SilverBullet notes</span>
+                    </button>
+                    <button type="button" class="session-card session-card-half" onclick="createFileSession()">
+                        <span class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 5h7l2 3h9v12H3z"/></svg>Files</span>
+                        <span class="session-card-desc">Browse files and edit text</span>
+                    </button>
+                    <button type="button" class="session-card session-card-half" onclick="openJupyter()">
+                        <span class="session-card-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.157 22.201A1.784 1.799 0 0 1 5.374 24a1.784 1.799 0 0 1-1.784-1.799 1.784 1.799 0 0 1 1.784-1.799 1.784 1.799 0 0 1 1.783 1.799zM20.582 1.427a1.415 1.427 0 0 1-1.415 1.428 1.415 1.427 0 0 1-1.416-1.428A1.415 1.427 0 0 1 19.167 0a1.415 1.427 0 0 1 1.415 1.427zM4.992 3.336A1.047 1.056 0 0 1 3.946 4.39a1.047 1.056 0 0 1-1.047-1.055A1.047 1.056 0 0 1 3.946 2.28a1.047 1.056 0 0 1 1.046 1.056zm7.336 1.517c3.769 0 7.06 1.38 8.768 3.424a9.363 9.363 0 0 0-3.393-4.547 9.238 9.238 0 0 0-5.377-1.728A9.238 9.238 0 0 0 6.95 3.73a9.363 9.363 0 0 0-3.394 4.547c1.713-2.04 5.004-3.424 8.772-3.424zm.001 13.295c-3.768 0-7.06-1.381-8.768-3.425a9.363 9.363 0 0 0 3.394 4.547A9.238 9.238 0 0 0 12.33 21a9.238 9.238 0 0 0 5.377-1.729 9.363 9.363 0 0 0 3.393-4.547c-1.712 2.044-5.003 3.425-8.772 3.425Z"/></svg>Jupyter</span>
+                        <span class="session-card-desc">Interactive Python notebooks</span>
+                    </button>
+                    <button type="button" class="session-card" onclick="createJobSession()">
+                        <span class="session-card-title"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1"/><line x1="6" y1="1" x2="6" y2="15"/><line x1="1" y1="4" x2="3" y2="4"/><line x1="1" y1="8" x2="3" y2="8"/><line x1="1" y1="12" x2="3" y2="12"/></svg>Job</span>
+                        <span class="session-card-desc">Tracked work with independent review</span>
+                    </button>
                     <div class="session-card account-launch-card" tabindex="0" role="group" aria-label="Chat. Press Enter to launch with defaults.">
                         <div class="session-card-title">Chat</div>
                         <div id="chatAccountLauncher" class="repository-form"></div>
                     </div>
                 </div>
                 <div class="new-session-actions">
-                    <button class="modal-close" onclick="closeNewSessionModal()">Cancel</button>
+                    <button class="modal-close ui-action cancel" onclick="closeNewSessionModal()">Cancel</button>
                     <label class="new-session-target" for="newSessionTarget">Target group:
-                        <select class="settings-select" id="newSessionTarget" onchange="updateNewSessionTarget()"></select>
+                        <select class="settings-select group-target" id="newSessionTarget" onchange="updateNewSessionTarget()"></select>
                     </label>
                 </div>
             </div>
@@ -199,12 +199,12 @@
             <div class="modal-header" id="jobPickerTitle">Jobs</div>
             <div class="modal-body">
                 <label class="sa-form-label" for="jobPickerSelect">Saved jobs</label>
-                <select class="sa-input" id="jobPickerSelect"></select>
+                <select class="sa-input settings-select" id="jobPickerSelect"></select>
                 <div class="notebook-actions">
-                    <button class="modal-close" id="jobPickerOpen" onclick="openSelectedJob()">Open</button>
-                    <button class="modal-close" onclick="createNewJob()">New Job</button>
+                    <button class="modal-close ui-action" id="jobPickerOpen" onclick="openSelectedJob()">Open</button>
+                    <button class="modal-close ui-action" onclick="createNewJob()">New Job</button>
                 </div>
-                <button class="modal-close" onclick="closeJobPicker()">Cancel</button>
+                <button class="modal-close ui-action cancel" onclick="closeJobPicker()">Cancel</button>
             </div>
         </div>
     </div>
@@ -215,7 +215,7 @@
             <div class="modal-header" id="groupMoveWarningTitle">Unable to move chat</div>
             <div class="modal-body">
                 <p id="groupMoveWarningMessage"></p>
-                <button class="modal-close" id="groupMoveWarningClose" onclick="document.getElementById('groupMoveWarningModal').classList.remove('open')">OK</button>
+                <button class="modal-close ui-action" id="groupMoveWarningClose" onclick="document.getElementById('groupMoveWarningModal').classList.remove('open')">OK</button>
             </div>
         </div>
     </div>
@@ -225,16 +225,16 @@
             <div class="modal-header">Open Notebook</div>
             <div class="modal-body">
                 <div class="notebook-select-row">
-                    <select id="notebookSelect">
+                    <select id="notebookSelect" class="settings-select">
                         <option value="">Loading...</option>
                     </select>
-                    <button class="notebook-delete-btn" onclick="deleteSelectedNotebook()" title="Delete notebook"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 4 13 4"/><path d="M6 4V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1"/><path d="M4 4l1 10h6l1-10"/></svg></button>
+                    <button class="icon-btn danger" onclick="deleteSelectedNotebook()" title="Delete notebook"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 4 13 4"/><path d="M6 4V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1"/><path d="M4 4l1 10h6l1-10"/></svg></button>
                 </div>
                 <div class="notebook-actions">
-                    <button class="modal-close" style="flex:1" onclick="openSelectedNotebook()">Open</button>
-                    <button class="modal-close" style="flex:1" onclick="promptCreateNotebook()">+ New</button>
+                    <button class="modal-close ui-action" style="flex:1" onclick="openSelectedNotebook()">Open</button>
+                    <button class="modal-close ui-action" style="flex:1" onclick="promptCreateNotebook()">+ New</button>
                 </div>
-                <button class="modal-close" onclick="closeNotebookPicker()">Cancel</button>
+                <button class="modal-close ui-action cancel" onclick="closeNotebookPicker()">Cancel</button>
             </div>
         </div>
     </div>
@@ -246,8 +246,8 @@
                 <input type="text" id="notebookNameInput" class="modal-input" placeholder="my-notebook" autocomplete="off" onkeydown="if(event.key==='Enter')submitCreateNotebook()">
                 <div class="modal-input-hint">Lowercase letters, numbers, hyphens, and underscores only.</div>
                 <div class="notebook-actions">
-                    <button class="modal-close" style="flex:1" onclick="submitCreateNotebook()">Create</button>
-                    <button class="modal-close cancel" style="flex:1" onclick="closeCreateNotebook()">Cancel</button>
+                    <button class="modal-close ui-action" style="flex:1" onclick="submitCreateNotebook()">Create</button>
+                    <button class="modal-close cancel ui-action" style="flex:1" onclick="closeCreateNotebook()">Cancel</button>
                 </div>
             </div>
         </div>
@@ -282,7 +282,7 @@
                             <option value="tile">Tiles</option>
                         </select>
                     </div>
-                    <label for="settingsFileHidden"><input type="checkbox" id="settingsFileHidden" onchange="saveFileBrowserSetting('file_browser_hidden', this.checked)">Show hidden files by default</label>
+                    <label for="settingsFileHidden"><input type="checkbox" id="settingsFileHidden" onchange="saveFileBrowserSetting('file_browser_hidden', this.checked)" class="ui-checkbox">Show hidden files by default</label>
                     </div>
                     </section>
                     <section class="modal-section">
@@ -329,16 +329,16 @@
                             <option value="0">Disabled</option>
                         </select>
                     </div>
-                    <label for="settingsSubagentsCanSpawn"><input type="checkbox" id="settingsSubagentsCanSpawn" onchange="saveBoolSetting('subagents_can_spawn', this.checked)">Allow subagents to spawn subagents</label>
-                    <label for="settingsAutoArchiveChats"><input type="checkbox" id="settingsAutoArchiveChats" onchange="saveBoolSetting('auto_archive_sleeping_chats', this.checked)">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
+                    <label for="settingsSubagentsCanSpawn"><input type="checkbox" id="settingsSubagentsCanSpawn" onchange="saveBoolSetting('subagents_can_spawn', this.checked)" class="ui-checkbox">Allow subagents to spawn subagents</label>
+                    <label for="settingsAutoArchiveChats"><input type="checkbox" id="settingsAutoArchiveChats" onchange="saveBoolSetting('auto_archive_sleeping_chats', this.checked)" class="ui-checkbox">Automatically archive sleeping, ungrouped chats after two weeks without interaction</label>
                     </div>
                     </section>
                     <section class="modal-section" aria-labelledby="settingsDiskCleanupHeading">
                     <div class="modal-heading"><h3 id="settingsDiskCleanupHeading">Disk cleanup</h3><p>Selected cleanups run within a minute of enabling, then once every 24 hours. Cached downloads and build layers may need to be recreated.</p></div>
                     <div class="modal-fields aligned">
-                    <label for="settingsCleanupDockerBuild"><input type="checkbox" id="settingsCleanupDockerBuild" data-cleanup-setting="cleanup_docker_build_cache" onchange="saveCleanupSetting(this)">Clear unused Docker build cache</label>
-                    <label for="settingsCleanupDockerImages"><input type="checkbox" id="settingsCleanupDockerImages" data-cleanup-setting="cleanup_docker_dangling_images" onchange="saveCleanupSetting(this)">Remove dangling Docker images (untagged and unused)</label>
-                    <label for="settingsCleanupPip"><input type="checkbox" id="settingsCleanupPip" data-cleanup-setting="cleanup_pip_cache" onchange="saveCleanupSetting(this)">Clear pip download and wheel cache</label>
+                    <label for="settingsCleanupDockerBuild"><input type="checkbox" id="settingsCleanupDockerBuild" data-cleanup-setting="cleanup_docker_build_cache" onchange="saveCleanupSetting(this)" class="ui-checkbox">Clear unused Docker build cache</label>
+                    <label for="settingsCleanupDockerImages"><input type="checkbox" id="settingsCleanupDockerImages" data-cleanup-setting="cleanup_docker_dangling_images" onchange="saveCleanupSetting(this)" class="ui-checkbox">Remove dangling Docker images (untagged and unused)</label>
+                    <label for="settingsCleanupPip"><input type="checkbox" id="settingsCleanupPip" data-cleanup-setting="cleanup_pip_cache" onchange="saveCleanupSetting(this)" class="ui-checkbox">Clear pip download and wheel cache</label>
                     </div>
                     </section>
                     </div>
@@ -362,7 +362,7 @@
                                 </span>
                             </div></template>
                         </div>
-                        <div class="settings-add-row"><button class="auth-add-btn" id="connectorAdd" onclick="showConnector('connectorPicker')">+ Add Connector</button></div>
+                        <div class="settings-add-row"><button class="auth-add-btn ui-action" id="connectorAdd" onclick="showConnector('connectorPicker')">+ Add Connector</button></div>
                     </div>
                     <div id="connectorPicker" class="modal-sections" hidden>
                         <div class="modal-section"><div class="modal-heading"><h3>Add connector</h3></div>
@@ -373,7 +373,7 @@
                             <option value="apiKey">API Key</option>
                             <option value="sshKey">SSH Key</option>
                         </select></div></div>
-                        <div class="modal-actions"><button class="template-btn" onclick="showConnector('connectorList')">Cancel</button></div>
+                        <div class="modal-actions"><button class="template-btn ui-action cancel" onclick="showConnector('connectorList')">Cancel</button></div>
                     </div>
                     <form class="modal-sections" id="msAccess" hidden novalidate>
                         <div class="modal-section"><div class="modal-heading"><h3>Microsoft 365</h3></div>
@@ -399,7 +399,7 @@
                             <input class="auth-card-input" id="msKey" type="password" autocomplete="off" required disabled>
                         </div>
                         <div class="modal-check" id="msPolicy">
-                            <input type="checkbox" id="msEncrypted" checked>
+                            <input type="checkbox" id="msEncrypted" checked class="ui-checkbox">
                             <label for="msEncrypted">Encrypt credentials (one-hour unlock)</label>
                         </div>
                         <div class="modal-field" id="msSecret">
@@ -411,12 +411,12 @@
                             <input class="auth-card-input" id="msConfirm" type="password" autocomplete="new-password" required minlength="12">
                         </div>
                         <div class="modal-field" id="msSkipHostRow" hidden>
-                            <label><input type="checkbox" id="msSkipHost"><span>Skip host key verification for this connector</span></label>
+                            <label><input type="checkbox" id="msSkipHost" class="ui-checkbox"><span>Skip host key verification for this connector</span></label>
                         </div>
                         </div>
                         <div class="modal-actions">
-                            <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
-                            <button class="auth-add-btn" id="msProceed">Continue</button>
+                            <button class="template-btn ui-action cancel" type="button" onclick="showConnector('connectorList')">Cancel</button>
+                            <button class="auth-add-btn ui-action" id="msProceed">Continue</button>
                         </div>
                     </form>
                     <section id="msEditor" class="modal-sections" hidden>
@@ -424,11 +424,11 @@
                         <div class="modal-field">
                             <p class="context-item-name" id="msStatus" role="status"></p>
                             <div id="msDefaultRow" hidden>
-                                <button type="button" class="template-btn" id="msDefault"></button>
+                                <button type="button" class="template-btn ui-action cancel" id="msDefault"></button>
                                 <p class="context-item-desc" id="msDefaultInfo"></p>
                             </div>
                             <details id="msPermissions" hidden>
-                                <summary></summary>
+                                <summary class="ui-summary"></summary>
                                 <dl class="context-item-desc"></dl>
                             </details>
                         </div>
@@ -455,15 +455,15 @@
                                 <a id="msLogin" hidden target="_blank" rel="noopener noreferrer" style="color:inherit">Open Microsoft sign-in</a>
                             </div>
                             <div class="modal-actions">
-                                <button hidden type="button" class="template-btn danger" style="margin-right:auto" id="msDisconnect" onclick="if(confirm('Disconnect Microsoft 365 for all agents and automation on this instance?')) microsoftAction('disconnect')">Disconnect</button>
-                                <button class="template-btn" type="button" onclick="showConnector('connectorList')">Cancel</button>
-                                <button class="auth-add-btn" id="msStart">Continue</button>
+                                <button hidden type="button" class="template-btn danger ui-action" style="margin-right:auto" id="msDisconnect" onclick="if(confirm('Disconnect Microsoft 365 for all agents and automation on this instance?')) microsoftAction('disconnect')">Disconnect</button>
+                                <button class="template-btn ui-action cancel" type="button" onclick="showConnector('connectorList')">Cancel</button>
+                                <button class="auth-add-btn ui-action" id="msStart">Continue</button>
                             </div>
                         </form>
                         <div id="msDevice" hidden>
                             <p class="context-item-name">Enter <strong id="msCode"></strong> at Microsoft. Only enter a code you requested here.</p>
                             <div class="modal-actions">
-                                <button class="template-btn" onclick="microsoftAction('cancel')">Cancel</button>
+                                <button class="template-btn ui-action cancel" onclick="microsoftAction('cancel')">Cancel</button>
                                 <a class="auth-add-btn" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer">Open Microsoft sign-in</a>
                             </div>
                         </div>
@@ -472,7 +472,7 @@
                 </div>
                 <div class="settings-tab-content" id="settingsTabProviders">
                     <div id="authenticatedProfiles"></div>
-                    <button class="modal-close" onclick="providerProfiles.add()">+ Add account</button>
+                    <button class="modal-close ui-action" onclick="providerProfiles.add()">+ Add account</button>
                     <div class="modal-sections account-defaults-section">
                       <div class="modal-pair">
                         <section class="modal-section">
@@ -485,7 +485,7 @@
                             {% for provider in provider_settings.providers %}
                                 <div class="modal-check">
                                     <label for="provider-{{ provider.id }}">
-                                        <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %}>{{ provider.name }}
+                                        <input type="checkbox" id="provider-{{ provider.id }}" data-provider-enabled="{{ provider.id }}" data-setting="{{ provider.enabled_setting }}" onchange="setProviderEnabled(this)"{% if provider.enabled %} checked{% endif %} class="ui-checkbox">{{ provider.name }}
                                     </label>
                                     <span data-provider-status="{{ provider.id }}">{{ 'Installed' if provider.installed else 'Not installed' }}</span>
                                 </div>
@@ -546,14 +546,14 @@
                     </section>
                     <section class="modal-section">
                         <div class="modal-heading"><h3>Microsoft Defender</h3></div>
-                        <label for="healthDefenderEnabled"><input type="checkbox" id="healthDefenderEnabled" onchange="saveDefenderIntegration(this)">Enable Microsoft Defender integration</label>
+                        <label for="healthDefenderEnabled"><input type="checkbox" id="healthDefenderEnabled" onchange="saveDefenderIntegration(this)" class="ui-checkbox">Enable Microsoft Defender integration</label>
                         <div id="healthDefenderTargets" class="modal-fields aligned" hidden></div>
                     </section>
                   </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="modal-close" onclick="closeSettings()">Close</button>
+                <button class="modal-close ui-action cancel" onclick="closeSettings()">Close</button>
             </div>
         </div>
     </div>
@@ -606,12 +606,12 @@
                     <div class="sa-panel-tabs-wrapper">
                         <div id="healthLogTabs" class="sa-panel-tabs" role="tablist" aria-label="Log source" onscroll="updateTabsOverflow(this)"></div>
                     </div>
-                    <label id="healthLogTargetLabel" hidden>Source <select id="healthLogTarget" onchange="selectHealthLogTarget()"></select></label>
+                    <label id="healthLogTargetLabel" hidden>Source <select id="healthLogTarget" onchange="selectHealthLogTarget()" class="settings-select"></select></label>
                     <div id="healthLogStatus" role="status"></div>
                     <pre class="health-logs"><code id="healthLogs">--</code></pre>
                 </div>
                 <div class="health-timestamp" id="healthTimestamp">Last updated: --</div>
-                <button class="modal-close" onclick="closeHealthModal()">Close</button>
+                <button class="modal-close ui-action cancel" onclick="closeHealthModal()">Close</button>
             </div>
         </div>
     </div>
@@ -620,16 +620,16 @@
         <div class="modal-content">
         <div class="modal-header" id="automationTitle">Automation</div>
         <div class="sa-panel-tabs">
-            <button class="auto-tab active" onclick="switchAutoTab('rules',this)">Rules</button>
-            <button class="auto-tab" onclick="switchAutoTab('subagents',this)">Subagents</button>
-            <button class="auto-tab" onclick="switchAutoTab('history',this)">History</button>
-            <button class="auto-tab" onclick="switchAutoTab('policy',this)">Policy</button>
+            <button class="auto-tab active sa-tab" onclick="switchAutoTab('rules',this)">Rules</button>
+            <button class="auto-tab sa-tab" onclick="switchAutoTab('subagents',this)">Subagents</button>
+            <button class="auto-tab sa-tab" onclick="switchAutoTab('history',this)">History</button>
+            <button class="auto-tab sa-tab" onclick="switchAutoTab('policy',this)">Policy</button>
         </div>
         <div class="modal-body">
             <div class="auto-tab-content active" id="autoTabRules">
               <div class="settings-table">
                 <div id="automationRulesList" data-index-table></div>
-                <div class="settings-add-row"><button class="auth-add-btn">+ Add rule</button></div>
+                <div class="settings-add-row"><button class="auth-add-btn ui-action">+ Add rule</button></div>
               </div>
               <form class="modal-sections" id="autoRuleEditor" hidden>
               <div class="modal-pair">
@@ -637,11 +637,11 @@
                 <div class="modal-heading"><h3>New rule</h3></div>
                 <div class="modal-field">
                     <label for="autoRuleName">Name <span>(optional)</span></label>
-                    <input type="text" id="autoRuleName" class="sa-input">
+                    <input type="text" id="autoRuleName" class="sa-input auth-card-input">
                 </div>
                 <div class="modal-field">
                     <label for="autoTriggerType">Trigger type</label>
-                    <select id="autoTriggerType" class="sa-input" onchange="updateTriggerFields()">
+                    <select id="autoTriggerType" class="sa-input settings-select" onchange="updateTriggerFields()">
                         <option value="immediate">Immediate (run now)</option>
                         <option value="schedule">Schedule (cron/at)</option>
                         <option value="inbound">Inbound (email match)</option>
@@ -651,7 +651,7 @@
                 </div>
                 <div id="autoRuleAction" class="modal-section"></div>
               </div>
-                <div class="modal-actions"><button type="button" class="template-btn">Cancel</button><button type="submit" class="sa-btn">Create</button></div>
+                <div class="modal-actions"><button type="button" class="template-btn ui-action cancel">Cancel</button><button type="submit" class="sa-btn ui-action">Create</button></div>
               </form>
             </div>
             <div class="auto-tab-content settings-table" id="autoTabSubagents">
@@ -665,20 +665,20 @@
             </div>
         </div>
         <div class="modal-footer">
-            <button class="modal-close" onclick="closeAutomationPanel()">Close</button>
+            <button class="modal-close ui-action cancel" onclick="closeAutomationPanel()">Close</button>
         </div>
         </div>
     </div>
 
     <div class="mobile-controls" id="mobileControls">
-        <button onmousedown="event.preventDefault(); sendKey('\x03', 'ctrl+c')">^C</button>
-        <button onmousedown="event.preventDefault(); sendKey('\x1b', 'Escape')">ESC</button>
-        <button onmousedown="event.preventDefault(); sendKey('\t', 'Tab')">TAB</button>
-        <button onmousedown="event.preventDefault(); sendKey('\x1b[D', 'Left')">←</button>
-        <button onmousedown="event.preventDefault(); sendKey('\x1b[A', 'Up')">↑</button>
-        <button onmousedown="event.preventDefault(); sendKey('\x1b[B', 'Down')">↓</button>
-        <button onmousedown="event.preventDefault(); sendKey('\x1b[C', 'Right')">→</button>
-        <input type="text" id="dictationInput" placeholder="Dictate..." autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true">
+        <button onmousedown="event.preventDefault(); sendKey('\x03', 'ctrl+c')" class="terminal-key">^C</button>
+        <button onmousedown="event.preventDefault(); sendKey('\x1b', 'Escape')" class="terminal-key">ESC</button>
+        <button onmousedown="event.preventDefault(); sendKey('\t', 'Tab')" class="terminal-key">TAB</button>
+        <button onmousedown="event.preventDefault(); sendKey('\x1b[D', 'Left')" class="terminal-key">←</button>
+        <button onmousedown="event.preventDefault(); sendKey('\x1b[A', 'Up')" class="terminal-key">↑</button>
+        <button onmousedown="event.preventDefault(); sendKey('\x1b[B', 'Down')" class="terminal-key">↓</button>
+        <button onmousedown="event.preventDefault(); sendKey('\x1b[C', 'Right')" class="terminal-key">→</button>
+        <input type="text" id="dictationInput" placeholder="Dictate..." autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" class="terminal-input">
     </div>
 
     <div class="mutate-overlay" id="mutateOverlay">

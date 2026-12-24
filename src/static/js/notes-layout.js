@@ -4,23 +4,19 @@
   function createModal() {
     const host = document.createElement("div");
     host.id = "f-new-page-modal";
-    const root = host.attachShadow({ mode: "open" });
-    const stylesheet = document.createElement("link");
-    stylesheet.rel = "stylesheet";
-    stylesheet.href = "/static/css/ui.css";
+    const root = notebookControlRoot(host);
     modalEl = document.createElement("div");
     modalEl.dataset.ui = "notes";
     modalEl.style.display = "none";
     modalEl.innerHTML =
-      '<div class="f-np-backdrop"></div><div class="f-np-card"><div class="f-np-title">New Page</div><input class="f-np-input" type="text" placeholder="Page name" autocomplete="off"><div class="alert-modal-buttons"><button class="cancel f-np-cancel">Cancel</button><button class="f-np-create">Create</button></div></div>';
+      '<div class="f-np-backdrop"></div><div class="f-np-card"><div class="f-np-title">New Page</div><input class="f-np-input modal-input" type="text" placeholder="Page name" autocomplete="off"><div class="alert-modal-buttons"><button class="cancel f-np-cancel ui-action">Cancel</button><button class="f-np-create ui-action">Create</button></div></div>';
     var style = document.createElement("style");
     style.textContent =
       ".f-np-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9998}" +
       '.f-np-card{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;background:#0d2848;border:1px solid #143151;border-radius:8px;max-width:400px;width:90%;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
       ".f-np-title{color:#d4d4d4;font-size:16px;font-weight:600;margin-bottom:16px}" +
-      '.f-np-input{width:100%;padding:8px;background:#0a1d35;color:#d4d4d4;border:1px solid #143151;border-radius:4px;font-size:14px;margin-bottom:16px;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
-      ".f-np-input:focus{outline:none;border-color:#3465a3}";
-    root.append(stylesheet, style, modalEl);
+      ".f-np-input{margin-bottom:16px}";
+    root.append(style, modalEl);
     document.body.appendChild(host);
   }
 
@@ -77,18 +73,14 @@
     var actions = document.querySelector(".sb-actions");
     if (!actions || document.getElementById("f-new-btn")) return;
     if (!modalEl) createModal();
-    var btn = document.createElement("button");
-    btn.id = "f-new-btn";
-    btn.type = "button";
+    var btn = notebookToolbarButton(actions, "f-new-btn", "New Page");
     btn.innerHTML =
       '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
-    btn.title = "New Page";
     btn.onclick = function (e) {
       e.preventDefault();
       e.stopPropagation();
       showNewPageModal();
     };
-    actions.prepend(btn);
   }
   setInterval(addNewBtn, 1000);
 })();

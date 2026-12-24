@@ -61,7 +61,7 @@ window.providerProfiles = (() => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
     if (className) node.className = className;
-    else if (tag === "button") node.className = "modal-close";
+    else if (tag === "button") node.className = "ui-action modal-close";
     else if (tag === "input") node.className = "auth-card-input";
     else if (tag === "select") node.className = "settings-select";
     else if (tag === "a") node.className = "repository-link";
@@ -77,7 +77,7 @@ window.providerProfiles = (() => {
     const body = element("div", "", "modal-body repository-form modal-section");
     const status = element("div", "", "repository-description");
     const actions = element("div", "", "template-form-actions modal-actions");
-    const close = element("button", "Close", "modal-close cancel");
+    const close = element("button", "Close", "ui-action modal-close cancel");
     close.onclick = () => overlay.remove();
     actions.append(close);
     body.append(status);
@@ -301,7 +301,11 @@ window.providerProfiles = (() => {
         "repository-description",
       ),
     );
-    const remove = element("button", "Delete account", "modal-close danger");
+    const remove = element(
+      "button",
+      "Delete account",
+      "ui-action modal-close danger",
+    );
     remove.onclick = async () => {
       remove.disabled = true;
       await request(base + "/" + account.id + "/delete", {})
@@ -450,6 +454,7 @@ window.providerProfiles = (() => {
       const label = element("label");
       const input = document.createElement("input");
       input.type = "checkbox";
+      input.className = "ui-checkbox";
       input.name = tool.name;
       input.checked = tool.enabled;
       input.onchange = async () => {
@@ -673,7 +678,11 @@ window.providerProfiles = (() => {
       value.type = "password";
       value.autocomplete = "new-password";
       if (savedName) value.placeholder = "Keep saved value";
-      const remove = element("button", "Remove", "modal-close danger");
+      const remove = element(
+        "button",
+        "Remove",
+        "ui-action modal-close danger",
+      );
       remove.type = "button";
       remove.onclick = () => {
         rows.delete(row);

@@ -12,7 +12,6 @@
 }
 .mcp-alert[hidden] { display: none; }
 .mcp-alert-header { display: flex; align-items: center; gap: 12px; font-size: 16px; }
-.mcp-alert-dismiss { background: none; border: 0; color: inherit; flex-shrink: 0; }
 .split-pane .mcp-alert {
     border-right: 0;
     border-left: 0;

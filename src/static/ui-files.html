@@ -16,13 +16,13 @@
   </defs></svg>
   <header>
     <div class="navigation">
-      <button id="refreshButton" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button>
-      <div id="pathBox"><div id="pathDisplay"><nav id="breadcrumbs" aria-label="Directory breadcrumbs"><a href="#projects">Projects</a><span>/</span><a href="#demo">Demo</a></nav></div></div>
-      <button id="tileButton" title="Tile mode" aria-label="Tile mode" aria-pressed="false"><svg><use href="#tiles"/></svg></button>
+      <button id="refreshButton" title="Refresh" aria-label="Refresh" class="icon-btn"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button>
+      <div id="pathBox"><div id="pathDisplay"><nav id="breadcrumbs" aria-label="Directory breadcrumbs"><a class="breadcrumb-link" href="#projects">Projects</a><span>/</span><a class="breadcrumb-link" href="#demo">Demo</a></nav></div></div>
+      <button id="tileButton" title="Tile mode" aria-label="Tile mode" aria-pressed="false" class="icon-btn"><svg><use href="#tiles"/></svg></button>
     </div>
   </header>
   <div id="fileList">
-    <table id="fileTable"><thead><tr><th><button data-sort="name">Name</button></th><th class="size"><button data-sort="size">Size</button></th><th class="modified"><button data-sort="modified">Modified</button></th></tr></thead><tbody id="rows"></tbody></table>
+    <table id="fileTable"><thead><tr><th><button data-sort="name" class="file-sort">Name</button></th><th class="size"><button data-sort="size" class="file-sort">Size</button></th><th class="modified"><button data-sort="modified" class="file-sort">Modified</button></th></tr></thead><tbody id="rows"></tbody></table>
     <div id="tileGrid" hidden></div>
   </div>
 </body>

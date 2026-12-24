@@ -83,8 +83,8 @@ function renderMcpServerList() {
                     : ""
                 }
                 </div><div class="modal-actions">
-                    <button class="template-btn" onclick="cancelMcpEdit()">Cancel</button>
-                    <button class="auth-add-btn" onclick="saveMcpServer()">${isNew ? "Create" : "Save"}</button>
+                    <button class="template-btn ui-action cancel" onclick="cancelMcpEdit()">Cancel</button>
+                    <button class="auth-add-btn ui-action" onclick="saveMcpServer()">${isNew ? "Create" : "Save"}</button>
                 </div>
             </div>
         `;
@@ -104,7 +104,7 @@ function renderMcpServerList() {
           const jsId = id.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
           return `<div class="context-list-row">
                     <label class="context-col-name" for="mcp_${escapeHtml(id)}"><div class="context-item-name">${escapeHtml(id)}</div><div class="context-item-desc">${escapeHtml(s.description || "")}</div></label>
-                    <span class="context-col-enable"><input type="checkbox" id="mcp_${escapeHtml(id)}" ${s.global ? "checked" : ""} onchange="toggleMcpServerGlobal('${jsId}', this.checked)"></span>
+                    <span class="context-col-enable"><input type="checkbox" id="mcp_${escapeHtml(id)}" ${s.global ? "checked" : ""} onchange="toggleMcpServerGlobal('${jsId}', this.checked)" class="ui-checkbox"></span>
                     <span class="context-col-actions">
                         <button class="icon-btn" onclick="startEditMcpServer('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
                         <button class="icon-btn danger" onclick="removeMcpServer('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
@@ -114,7 +114,7 @@ function renderMcpServerList() {
         .join("");
     }
     html +=
-      '<div class="settings-add-row"><button class="auth-add-btn" onclick="startNewMcpServer()">+ Add Server</button></div>';
+      '<div class="settings-add-row"><button class="auth-add-btn ui-action" onclick="startNewMcpServer()">+ Add Server</button></div>';
   }
 
   container.innerHTML = html;
@@ -278,8 +278,8 @@ function renderSteeringList() {
             <input id="steeringNameInput" class="auth-card-input" value="${escapeHtml(entry.name || "")}"></div>
             <div class="modal-field"><label for="steeringPathInput">File path</label>
             <input id="steeringPathInput" class="auth-card-input" value="${escapeHtml(entry.path || "")}"></div>
-            </div><div class="modal-actions"><button class="template-btn" onclick="cancelSteeringEdit()">Cancel</button>
-            <button class="auth-add-btn" onclick="saveSteeringEdit()">${editingSteeringId === "new" ? "Create" : "Save"}</button></div></div>`;
+            </div><div class="modal-actions"><button class="template-btn ui-action cancel" onclick="cancelSteeringEdit()">Cancel</button>
+            <button class="auth-add-btn ui-action" onclick="saveSteeringEdit()">${editingSteeringId === "new" ? "Create" : "Save"}</button></div></div>`;
     document.getElementById("steeringNameInput").focus();
     return;
   }
@@ -305,7 +305,7 @@ function renderSteeringList() {
                     <div class="context-item-name">${escapeHtml(d.name || id)}</div>
                     <div class="context-item-desc">${escapeHtml(d.path || "")}</div>
                 </div>
-                <span class="context-col-enable"><input type="checkbox" id="doc_${safeId}" ${d.global ? "checked" : ""} onchange="toggleSteeringGlobal('${jsId}', this.checked)"></span>
+                <span class="context-col-enable"><input type="checkbox" id="doc_${safeId}" ${d.global ? "checked" : ""} onchange="toggleSteeringGlobal('${jsId}', this.checked)" class="ui-checkbox"></span>
                 <span class="context-col-actions">
                     <button class="icon-btn" onclick="startEditSteering('${jsId}')" title="Edit"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg></button>
                     <button class="icon-btn danger" onclick="removeSteering('${jsId}')" title="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg></button>
@@ -315,7 +315,7 @@ function renderSteeringList() {
       .join("");
   }
   html +=
-    '<div class="settings-add-row"><button class="auth-add-btn" onclick="addNewSteering()">+ Add Document</button></div>';
+    '<div class="settings-add-row"><button class="auth-add-btn ui-action" onclick="addNewSteering()">+ Add Document</button></div>';
 
   container.innerHTML = html;
 }
@@ -435,7 +435,7 @@ function renderTemplatesList() {
                             .map(
                               ([id, doc]) => `
                             <label class="template-check-item">
-                                <input type="checkbox" value="${id}" ${template.documents?.includes(id) ? "checked" : ""}>
+                                <input type="checkbox" value="${id}" ${template.documents?.includes(id) ? "checked" : ""} class="ui-checkbox">
                                 <span>${escapeHtml(doc.name || id)}</span>
                             </label>
                         `,
@@ -451,8 +451,8 @@ function renderTemplatesList() {
                     <p>Sent once to new chats without another initial prompt. Excludes subagents, forks, wakes, and restarts. Multiple templates combine prompts in template order.</p>
                 </div>
                 </div><div class="modal-actions">
-                    <button class="template-btn" onclick="cancelTemplateEdit()">Cancel</button>
-                    <button class="auth-add-btn" onclick="saveTemplate()">${isNew ? "Create" : "Save"}</button>
+                    <button class="template-btn ui-action cancel" onclick="cancelTemplateEdit()">Cancel</button>
+                    <button class="auth-add-btn ui-action" onclick="saveTemplate()">${isNew ? "Create" : "Save"}</button>
                 </div>
             </div>
         `;
@@ -481,7 +481,7 @@ function renderTemplatesList() {
         .join("");
     }
     html +=
-      '<div class="settings-add-row"><button class="auth-add-btn" onclick="startNewTemplate()">+ Add Template</button></div>';
+      '<div class="settings-add-row"><button class="auth-add-btn ui-action" onclick="startNewTemplate()">+ Add Template</button></div>';
   }
 
   container.innerHTML = html;
@@ -583,6 +583,7 @@ async function showGroupTemplatesSubmenu(groupId, parentMenu, x, y) {
 
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
+        checkbox.className = "ui-checkbox";
         checkbox.checked = selected.has(id);
         checkbox.id = "tpl_" + id;
         checkbox.onchange = async () => {

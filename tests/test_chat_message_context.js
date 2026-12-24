@@ -13,6 +13,9 @@ function element() {
   return {
     dataset: {},
     style: {},
+    setAttribute(name, value) {
+      this[name] = value;
+    },
     querySelectorAll() {
       return [];
     },

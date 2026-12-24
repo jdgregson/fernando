@@ -17,14 +17,17 @@ class ChatSearchNavigation {
     this.navigation.hidden = true;
     this.navigation.setAttribute("aria-label", "Search matches");
     this.previousButton = document.createElement("button");
+    this.previousButton.className = "ui-action";
     this.previousButton.textContent = "Previous";
     this.previousButton.onclick = () => this.move(-1);
     this.counter = document.createElement("span");
     this.counter.setAttribute("role", "status");
     this.nextButton = document.createElement("button");
+    this.nextButton.className = "ui-action";
     this.nextButton.textContent = "Next";
     this.nextButton.onclick = () => this.move(1);
     this.closeButton = document.createElement("button");
+    this.closeButton.className = "ui-action cancel";
     this.closeButton.textContent = "Close";
     this.closeButton.onclick = () => {
       this.navigation.hidden = true;

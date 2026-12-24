@@ -29,7 +29,7 @@ function renderAllowedDomains(domains) {
   const field = document.getElementById("autoDomainField");
   field.innerHTML = `
     <label for="mpDomains">Allowed domains</label>
-    <textarea id="mpDomains" class="sa-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="mpDomainHelp" placeholder="example.com&#10;mail.example.org"></textarea>
+    <textarea id="mpDomains" class="sa-input auth-card-input" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="mpDomainHelp" placeholder="example.com&#10;mail.example.org"></textarea>
     <p id="mpDomainHelp">Enter one exact domain per line. Leave blank to allow all domains.</p>`;
   field.querySelector("textarea").value = domains.join("\n");
 }
@@ -69,6 +69,7 @@ const automationTables = (() => {
   function check(id, label, checked, change) {
     const input = document.createElement("input");
     input.type = "checkbox";
+    input.className = "ui-checkbox";
     input.id = id;
     input.checked = checked;
     input.setAttribute("aria-label", label);

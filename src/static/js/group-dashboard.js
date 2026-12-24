@@ -19,9 +19,9 @@ paneController.register("group", {
     <button class="icon-btn" data-edit aria-label="Edit group" title="Edit group" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4"/></svg></button>
     <button class="icon-btn" data-reset hidden disabled aria-label="Reset context" title="Reset context"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button></header>
     <p data-description></p>
-    <form data-settings hidden><div><label>Name<input name="title" required></label><label>Color<button type="button" class="color-swatch" name="color" aria-label="Group color"></button></label></div>
-    <label>Description<textarea name="description" rows="2"></textarea></label><footer><button type="button" data-cancel>Cancel</button><button>Save</button></footer></form>
-    <section data-setup hidden><h3>Project features</h3><p>Use a SilverBullet notebook to track tasks and ask questions about this group.</p><button data-enable>Enable Project Features</button></section>
+    <form data-settings hidden><div><label>Name<input name="title" required class="modal-input"></label><label>Color<button type="button" class="color-swatch" name="color" aria-label="Group color"></button></label></div>
+    <label>Description<textarea name="description" rows="2" class="modal-input"></textarea></label><footer><button type="button" data-cancel class="ui-action cancel">Cancel</button><button class="ui-action">Save</button></footer></form>
+    <section data-setup hidden><h3>Project features</h3><p>Use a SilverBullet notebook to track tasks and ask questions about this group.</p><button data-enable class="ui-action">Enable Project Features</button></section>
     <output role="status"></output>
     <section data-project hidden>
     <div class="sa-panel-tabs" role="group" aria-label="Project view">
@@ -32,10 +32,10 @@ paneController.register("group", {
     <section data-panel="conversations" hidden>
       <div class="chat-header collapsed" data-index-header>
         <span class="status-text">Enable Background in Settings &gt; Providers for automatic summaries.</span>
-        <button type="button" data-dismiss-index aria-label="Dismiss summary reminder" title="Dismiss"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+        <button type="button" data-dismiss-index aria-label="Dismiss summary reminder" title="Dismiss" class="icon-btn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
       </div>
-      <div data-filters><input type="search" placeholder="Search chats, topics, and summaries" aria-label="Search conversations">
-        <select class="modal-input" aria-label="Conversation status"><option value="all">All chats</option><option value="active">Active</option><option value="archived">Archived</option></select></div>
+      <div data-filters><input type="search" placeholder="Search chats, topics, and summaries" aria-label="Search conversations" class="modal-input">
+        <select class="settings-select" aria-label="Conversation status"><option value="all">All chats</option><option value="active">Active</option><option value="archived">Archived</option></select></div>
       <div data-count role="status"></div>
       <div class="settings-table" data-index-table>
         <div class="context-list-header"><span class="context-col-name">Conversation</span><span class="context-col-meta conversation-id">ID</span><span class="context-col-meta">Status</span><span class="context-col-meta">Last activity</span></div>
@@ -45,14 +45,10 @@ paneController.register("group", {
     <section data-panel="todo" hidden>
     <div class="chat-header"><span class="status-text">Notebook: <a data-book></a></span></div>
     <div data-items><div data-active></div>
-    <form data-add><input required aria-label="New action item" placeholder="New action item"><button>Add</button></form>
-    <details><summary></summary><div data-done></div></details></div>
+    <form data-add><input required aria-label="New action item" placeholder="New action item" class="modal-input"><button class="ui-action">Add</button></form>
+    <details><summary class="ui-summary"></summary><div data-done></div></details></div>
     </section><section data-panel="manager"></section></section>`;
-    root
-      .querySelectorAll(
-        "button:not(.icon-btn,.sa-tab,.color-swatch,[data-dismiss-index])",
-      )
-      .forEach((b) => b.classList.add("sa-btn"));
+
     const tabs = root.querySelectorAll("[data-view]");
     for (const tab of tabs)
       tab.onclick = () => {
@@ -65,9 +61,7 @@ paneController.register("group", {
         clearTimeout(refreshIndex);
         if (tab.dataset.view === "conversations") loadIndex();
       };
-    root
-      .querySelectorAll("input,textarea")
-      .forEach((f) => f.classList.add("modal-input"));
+
     const $ = (s) => root.querySelector(s),
       id = key.slice(6),
       settings = $("[data-settings]");
@@ -238,7 +232,9 @@ paneController.register("group", {
       for (const [title, action] of choices) {
         const button = document.createElement("button");
         button.textContent = title;
-        button.className = action ? "item-action" : "cancel";
+        button.className = action
+          ? "ui-action item-action"
+          : "ui-action cancel";
         button.onclick = () => closeAlert(action);
         controls.append(button);
       }
@@ -309,6 +305,7 @@ paneController.register("group", {
             for (const task of data.items) {
               const box = document.createElement("input");
               box.type = "checkbox";
+              box.className = "ui-checkbox";
               box.checked = task.done;
               box.onchange = () => {
                 box.checked = task.done;
@@ -317,6 +314,7 @@ paneController.register("group", {
               if (!task.done) {
                 const row = document.createElement("div"),
                   text = document.createElement("button");
+                text.className = "task-title";
                 box.setAttribute("aria-label", `Complete ${task.text}`);
                 text.textContent = task.text;
                 row.onclick = (e) => {
@@ -368,7 +366,7 @@ paneController.register("group", {
     const swatch = settings.elements.color;
     function setColor(color) {
       swatch.value = color;
-      swatch.style.background = color;
+      swatch.style.setProperty("--swatch-color", color);
     }
     swatch.onclick = () =>
       showGroupColorPicker(id, swatch, {

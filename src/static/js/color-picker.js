@@ -35,7 +35,7 @@ function createColorPalette(onSelect, onCustom) {
     swatch.type = "button";
     swatch.setAttribute("aria-label", color);
     swatch.className = "color-swatch";
-    swatch.style.background = color;
+    swatch.style.setProperty("--swatch-color", color);
     swatch.addEventListener("click", () => onSelect(color));
     picker.appendChild(swatch);
   });
@@ -110,7 +110,7 @@ function createCustomColorPanel(color, onSelect) {
     brightness = 0;
   const hex = document.createElement("input");
   hex.type = "text";
-  hex.className = "settings-input";
+  hex.className = "auth-card-input";
   hex.maxLength = 7;
   hex.spellcheck = false;
   hex.setAttribute("aria-label", "Hex color");
@@ -118,7 +118,7 @@ function createCustomColorPanel(color, onSelect) {
   controls.className = "group-color-controls";
   const selectButton = document.createElement("button");
   selectButton.type = "button";
-  selectButton.className = "sa-btn";
+  selectButton.className = "ui-action sa-btn";
   selectButton.textContent = "Select";
   const save = () => {
     if (!/^#[0-9a-f]{6}$/i.test(hex.value)) return;
